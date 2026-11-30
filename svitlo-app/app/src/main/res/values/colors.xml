@@ -17,6 +17,8 @@
     <color name="chip_text">#FFFFFF</color>
     <color name="on_track">#0F1113</color>
     <color name="on_knob">#FFFFFF</color>
+    <color name="seg_on">#0F1113</color>
+    <color name="seg_on_text">#FFFFFF</color>
     <color name="off_track">#E3E6EA</color>
     <color name="off_border">#9AA1AA</color>
     <color name="off_knob">#9AA1AA</color>

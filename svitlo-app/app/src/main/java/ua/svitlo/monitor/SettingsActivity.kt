@@ -260,8 +260,8 @@ class SettingsActivity : AppCompatActivity() {
             segViews.forEachIndexed { i, v ->
                 v.text = AppIcons.bulbTitle(bg, i)
                 val on = i == bulb
-                v.background = if (on) rounded(col(R.color.on_track), 18f) else null
-                v.setTextColor(col(if (on) R.color.on_knob else R.color.text_muted))
+                v.background = if (on) rounded(col(R.color.seg_on), 18f) else null
+                v.setTextColor(col(if (on) R.color.seg_on_text else R.color.text_muted))
                 v.typeface = font(if (on) R.font.eukraine_medium else R.font.eukraine_regular)
             }
             preview.setImageResource(AppIcons.iconRes(this, bg, bulb))
