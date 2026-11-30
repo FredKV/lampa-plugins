@@ -153,7 +153,8 @@ class MonitorService : Service() {
                 lastError != null -> st.text + " · " + lastError
                 else -> st.text + checked
             }
-            return NotificationCompat.Builder(ctx, Notifier.CH_MONITOR)
+            val channel = if (Store(ctx).statusIcon) Notifier.CH_MONITOR else Notifier.CH_MONITOR_QUIET
+            return NotificationCompat.Builder(ctx, channel)
                 // status bar: filled bulb = power on, empty bulb = power off
                 .setSmallIcon(if (st.powerOn == false) R.drawable.ic_notify_empty else R.drawable.ic_notify)
                 .setContentTitle(icon + st.title)

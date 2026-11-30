@@ -110,6 +110,17 @@ class SettingsActivity : AppCompatActivity() {
                 } else MonitorService.stop(this@SettingsActivity)
                 build()
             })
+            if (store.monitorEnabled) {
+                addView(divider())
+                addView(row(R.drawable.ic_bulb_on, R.color.text, "Значок у рядку стану",
+                    value = "лампочка біля годинника",
+                    checked = store.statusIcon) { on ->
+                    store.statusIcon = on
+                    // re-post the ongoing notification on the other channel
+                    MonitorService.stop(this@SettingsActivity)
+                    MonitorService.start(this@SettingsActivity)
+                })
+            }
             addView(divider())
             addView(row(R.drawable.ic_theme, R.color.text, "Тема",
                 value = themeNames[store.theme.coerceIn(0, 2)], onValue = ::pickTheme, chevron = true))

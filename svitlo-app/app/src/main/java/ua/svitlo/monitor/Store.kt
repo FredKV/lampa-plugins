@@ -95,6 +95,11 @@ class Store(ctx: Context) {
         get() = p.getBoolean("monitor", false)
         set(v) = p.edit().putBoolean("monitor", v).apply()
 
+    /** Show the bulb icon in the status bar while frequent monitoring runs. */
+    var statusIcon: Boolean
+        get() = p.getBoolean("status_icon", true)
+        set(v) = p.edit().putBoolean("status_icon", v).apply()
+
     var monitorInterval: Int
         get() = p.getInt("monitor_interval", 5)
         set(v) = p.edit().putInt("monitor_interval", v).apply()

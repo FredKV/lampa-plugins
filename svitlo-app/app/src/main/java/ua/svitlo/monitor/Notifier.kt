@@ -17,6 +17,8 @@ import androidx.core.content.ContextCompat
 
 object Notifier {
     const val CH_MONITOR = "monitor_v2"
+    /** Same notification without a status-bar icon (minimum importance). */
+    const val CH_MONITOR_QUIET = "monitor_quiet"
     private const val CH_OFF = "power_off_v2"
     private const val CH_ON = "power_on_v2"
     private const val CH_CHANGES = "changes"
@@ -52,6 +54,15 @@ object Notifier {
         )
         // v2: default importance so the status-bar icon is shown; still silent (no sound, no vibration)
         runCatching { nm.deleteNotificationChannel("monitor") }
+        nm.createNotificationChannel(
+            NotificationChannel(CH_MONITOR_QUIET, "Постійний стан без значка", NotificationManager.IMPORTANCE_MIN)
+                .apply {
+                    description = "Стан світла в шторці, без значка в рядку стану"
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
+        )
         nm.createNotificationChannel(
             NotificationChannel(CH_MONITOR, "Постійний стан (частий моніторинг)", NotificationManager.IMPORTANCE_DEFAULT)
                 .apply {
