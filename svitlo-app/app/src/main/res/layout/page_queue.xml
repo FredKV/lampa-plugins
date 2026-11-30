@@ -267,7 +267,7 @@
         android:paddingStart="20dp"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:paddingTop="40dp"
+        android:paddingTop="44dp"
         android:paddingEnd="16dp"
         android:paddingBottom="12dp">
 

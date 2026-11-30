@@ -32,7 +32,7 @@
     <color name="ic_bg_white">#FFFFFF</color>
     <color name="ic_bg_lightgrey">#E6E8EB</color>
     <color name="bg_fade_top">#00EEF1F4</color>
-    <color name="bg_fade_mid">#E6EEF1F4</color>
+    <color name="bg_fade_mid">#B3EEF1F4</color>
     <color name="notif_btn_bg">#1F0F1113</color>
     <color name="notif_btn_text">#0F1113</color>
     <color name="notif_btn_ripple">#330F1113</color>

@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- transparent at the top, page background from the middle down -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:angle="270"
-        android:centerColor="@color/bg_fade_mid"
-        android:centerY="0.45"
-        android:endColor="@color/bg"
-        android:startColor="@color/bg_fade_top" />
-</shape>
+<!-- Short fade at the top edge, then solid page background behind the footer text -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="32dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/bg" />
+        </shape>
+    </item>
+    <item android:gravity="top" android:height="33dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="@color/bg_fade_mid"
+                android:centerY="0.55"
+                android:endColor="@color/bg"
+                android:startColor="@color/bg_fade_top" />
+        </shape>
+    </item>
+</layer-list>
