@@ -27,4 +27,7 @@
     <color name="notif_btn_ripple">#40FFFFFF</color>
     <color name="bulb_disc">#2C3137</color>
     <color name="notif_link">#8AB4F8</color>
+    <color name="sw_knob_on">#0F1113</color>
+    <color name="sw_knob_off">#D5D9DE</color>
+    <color name="sw_off_track">#3A3F46</color>
 </resources>

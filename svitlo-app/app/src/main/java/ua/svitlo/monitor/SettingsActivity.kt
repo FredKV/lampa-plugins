@@ -420,13 +420,16 @@ class SettingsActivity : AppCompatActivity() {
 
     // ---- view builders ----
 
-    /** Off state needs an outline and a visible thumb, especially in the dark theme. */
+    /** Low iOS-style switch: 48×24 track, round knob with a soft shadow. */
     private fun styleSwitch(s: MaterialSwitch) {
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        fun csl(on: Int, off: Int) = android.content.res.ColorStateList(states, intArrayOf(col(on), col(off)))
-        s.trackTintList = csl(R.color.on_track, R.color.off_track)
-        s.trackDecorationTintList = csl(R.color.on_track, R.color.off_border)
-        s.thumbTintList = csl(R.color.on_knob, R.color.off_knob)
+        s.trackDrawable = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.sw_track)
+        s.trackTintList = android.content.res.ColorStateList(states, intArrayOf(col(R.color.on_track), col(R.color.sw_off_track)))
+        s.trackDecorationDrawable = null
+        s.thumbDrawable = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.sw_thumb)
+        s.thumbTintList = null
+        s.thumbIconDrawable = null
+        s.minimumHeight = 0
     }
 
     private fun font(id: Int) = ResourcesCompat.getFont(this, id)
