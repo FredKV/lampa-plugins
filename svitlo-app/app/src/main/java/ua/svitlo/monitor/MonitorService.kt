@@ -45,11 +45,17 @@ class MonitorService : Service() {
             startForeground(ID, n)
         }
         running = true
-        if (job?.isActive != true) job = scope.launch { check() }
+        val manual = intent?.action == ACTION_REFRESH
+        if (manual) {
+            refreshing = true
+            updateNotification(this)
+        }
+        if (job?.isActive != true) job = scope.launch { check(manual) }
         return START_STICKY
     }
 
-    private fun check() {
+    private suspend fun check(manual: Boolean) {
+        val started = System.currentTimeMillis()
         val wl = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "svitlo:check")
         wl.acquire(60_000)
@@ -59,6 +65,9 @@ class MonitorService : Service() {
         } catch (e: Exception) {
             lastError = "не вдалося оновити о ${Schedule.hm(ZonedDateTime.now(KYIV))}"
         } finally {
+            // keep "Оновлюю…" visible long enough to be noticed after a tap
+            if (manual) kotlinx.coroutines.delay((900 - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+            refreshing = false
             scheduleTick(this)
             updateNotification(this)
             if (wl.isHeld) wl.release()
@@ -80,9 +89,11 @@ class MonitorService : Service() {
     companion object {
         private const val ID = 10
         private const val ACTION_CHECK = "ua.svitlo.monitor.CHECK"
+        private const val ACTION_REFRESH = "ua.svitlo.monitor.REFRESH"
 
         @Volatile private var running = false
         @Volatile private var lastError: String? = null
+        @Volatile private var refreshing = false
 
         private fun checkIntent(ctx: Context) =
             Intent(ctx, MonitorService::class.java).setAction(ACTION_CHECK)
@@ -135,7 +146,13 @@ class MonitorService : Service() {
                 false -> ""
                 null -> ""
             }
-            val text = st.text + (lastError?.let { " · $it" } ?: "")
+            val checked = Store(ctx).lastFetch.takeIf { it > 0 }
+                ?.let { " · перевірено о " + Schedule.hm(java.time.Instant.ofEpochMilli(it).atZone(KYIV)) } ?: ""
+            val text = when {
+                refreshing -> st.text + " · оновлюю…"
+                lastError != null -> st.text + " · " + lastError
+                else -> st.text + checked
+            }
             return NotificationCompat.Builder(ctx, Notifier.CH_MONITOR)
                 .setSmallIcon(if (st.powerOn == false) R.drawable.ic_notify_off else R.drawable.ic_notify)
                 .setContentTitle(icon + st.title)
@@ -148,8 +165,9 @@ class MonitorService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setContentIntent(Notifier.openApp(ctx))
-                .addAction(0, "Оновити", PendingIntent.getForegroundService(
-                    ctx, 101, checkIntent(ctx), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                .addAction(0, if (refreshing) "Оновлюю…" else "Оновити", PendingIntent.getForegroundService(
+                    ctx, 101, Intent(ctx, MonitorService::class.java).setAction(ACTION_REFRESH),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 ))
                 .build()
         }
