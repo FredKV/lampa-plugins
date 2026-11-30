@@ -1,25 +1,123 @@
+/* =====================================================================
+   ДИЗАЙН-ТОКЕНИ ЛАД (Етап 1). Три рівні:
+   1) базові — палітра і шкали, однакові для обох тем;
+   2) семантичні — за призначенням, окремі значення для світлої й темної теми
+      (тема завжди задана атрибутом data-theme на <html>; «авто» вирішує JS);
+   3) сумісність — старі імена посилаються на семантичні, тож чинні правила не змінюються.
+   Значення відтворюють поточне оформлення один в один.
+   ===================================================================== */
+
+/* ---------- Рівень 1. Базові токени ---------- */
 :root {
-  --sat: 0px; --sab: 0px;
-  --bg1: #dcecfd; --bg2: #e9f6ee; --bg3: #f8eaf3;
-  --card: #ffffff; --card2: #f6f6f8;
-  --text: #0a0a0a; --muted: #75757d; --line: #ececf1;
-  --primary: #000000; --onprimary: #ffffff;
-  --chip: #f1f1f4; --chip-on: #000; --chip-on-text: #fff;
-  --green: #18a058; --red: #e5484d; --blue: #3b6cff; --amber: #f5a524;
-  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 24px rgba(20,30,60,.06);
-  --tab-bg: rgba(255,255,255,.86);
-  --radius: 22px;
-  --solid-bg: #e6f0fb;
+  /* графіт */
+  --c-graphite-1000: #000000; --c-graphite-950: #0a0a0a; --c-graphite-925: #0b0b0d; --c-graphite-900: #111114;
+  --c-graphite-850: #16161a; --c-graphite-800: #1b1b1f; --c-graphite-750: #242429; --c-graphite-700: #26262c;
+  --c-graphite-650: #2a2a30; --c-graphite-600: #2c2c33; --c-graphite-550: #3a3a42;
+  /* молочні та білі */
+  --c-white: #ffffff; --c-milk-50: #f6f6f8; --c-milk-100: #f4f4f6; --c-milk-150: #f1f1f4; --c-milk-200: #ececf1;
+  /* сірі */
+  --c-gray-400: #9b9ba3; --c-gray-500: #75757d;
+  /* блакитні */
+  --c-blue-50: #e6f0fb; --c-blue-100: #dcecfd; --c-blue-500: #3b6cff;
+  /* рожеві */
+  --c-pink-50: #f8eaf3; --c-pink-300: #ee7ab3; --c-pink-500: #e0569a;
+  /* м'ятний (середина фонового градієнта) */
+  --c-mint-50: #e9f6ee;
+  /* фіолетові */
+  --c-violet-300: #9085e9; --c-violet-500: #6250d6;
+  /* кольори категорій */
+  --c-success: #18a058; --c-important: #e5484d; --c-event: #3b6cff; --c-plan: #18a058; --c-goal: #6250d6; --c-warning: #f5a524;
+  /* напівпрозорі */
+  --c-white-a86: rgba(255,255,255,.86); --c-graphite-a90: rgba(22,22,26,.9);
+  --c-important-a14: rgba(229,72,77,.14); --c-important-a25: rgba(229,72,77,.25);
+  --c-success-a14: rgba(24,160,88,.14); --c-success-a22: rgba(24,160,88,.22);
+
+  /* відступи */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 32px;
+  /* радіуси */
+  --r-sm: 12px; --r-md: 16px; --r-lg: 22px; --r-xl: 26px; --r-pill: 999px;
+  /* тіні */
+  --sh-subtle: 0 1px 2px rgba(0,0,0,.04);
+  --sh-card: 0 1px 2px rgba(0,0,0,.04), 0 6px 24px rgba(20,30,60,.06);
+  --sh-floating: 0 8px 24px rgba(0,0,0,.22);
+  /* типографіка */
+  --font-family: "e-Ukraine", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-2xs: 10px; --fs-xs: 11px; --fs-sm: 12px; --fs-body-sm: 13px; --fs-body: 14px; --fs-md: 15px;
+  --fs-lg: 16px; --fs-xl: 18px; --fs-2xl: 20px; --fs-3xl: 22px;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700; --fw-heavy: 800;
+  --lh-tight: 1.2; --lh-snug: 1.3; --lh-normal: 1.4; --lh-relaxed: 1.5;
+  /* анімації */
+  --dur-instant: .1s; --dur-fast: .15s; --dur-base: .2s; --dur-slow: .25s; --dur-sheet: .3s;
+  --ease-standard: ease; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-emphasized: cubic-bezier(.25,.9,.3,1);
+  --ease-spring: cubic-bezier(.3,1.25,.6,1); --ease-bounce: cubic-bezier(.34,1.45,.64,1);
+  /* шари */
+  --z-base: 1; --z-sticky: 5; --z-sticky-cta: 6; --z-fab: 20; --z-tabbar: 30; --z-popover-bg: 60; --z-popover: 61;
+  --z-sheet: 100; --z-toast: 200; --z-picker: 300; --z-lock: 500; --z-undo: 600; --z-overlay: 900;
 }
+
+/* ---------- Рівень 2. Семантичні токени: світла тема ---------- */
+:root, [data-theme="light"] {
+  --surface: var(--c-blue-50);                 /* суцільний фон екрана */
+  --surface-gradient-1: var(--c-blue-100); --surface-gradient-2: var(--c-mint-50); --surface-gradient-3: var(--c-pink-50);
+  --surface-card: var(--c-white);
+  --surface-card-alt: var(--c-milk-50);
+  --surface-glass: var(--c-white-a86);         /* нижня панель */
+  --surface-sunken: var(--c-milk-150);         /* чіпи, поля, неактивні сегменти */
+  --surface-popover: var(--surface-card);
+  --border-popover: transparent;
+  --text-primary: var(--c-graphite-950);
+  --text-secondary: var(--c-gray-500);
+  --border-subtle: var(--c-milk-200);
+  --action-primary: var(--c-graphite-1000); --on-action-primary: var(--c-white);
+  --action-secondary: var(--c-milk-150);
+  --action-selected: var(--c-graphite-1000); --on-action-selected: var(--c-white);
+  --focus: var(--action-primary);
+  --shadow-card: var(--sh-card);
+  --shadow-floating: var(--sh-floating);
+  --status-success: var(--c-success); --status-danger: var(--c-important); --status-info: var(--c-event); --status-warning: var(--c-warning);
+  --accent-violet: var(--c-violet-500); --accent-pink: var(--c-pink-500);
+  --cycle-period: var(--c-important); --cycle-period-bg: var(--c-important-a14); --cycle-fertile-bg: var(--c-success-a14);
+  --radius-card: var(--r-lg);
+}
+
+/* ---------- Рівень 2. Семантичні токени: темна тема (та сама структура) ---------- */
 [data-theme="dark"] {
-  --bg1: #0b0b0d; --bg2: #0b0b0d; --bg3: #111114;
-  --card: #1b1b1f; --card2: #242429;
-  --text: #f4f4f6; --muted: #9b9ba3; --line: #2a2a30;
-  --primary: #ffffff; --onprimary: #000000;
-  --chip: #26262c; --chip-on: #fff; --chip-on-text: #000;
-  --shadow: none;
-  --tab-bg: rgba(22,22,26,.9);
-  --solid-bg: #0b0b0d;
+  --surface: var(--c-graphite-925);
+  --surface-gradient-1: var(--c-graphite-925); --surface-gradient-2: var(--c-graphite-925); --surface-gradient-3: var(--c-graphite-900);
+  --surface-card: var(--c-graphite-800);
+  --surface-card-alt: var(--c-graphite-750);
+  --surface-glass: var(--c-graphite-a90);
+  --surface-sunken: var(--c-graphite-700);
+  --surface-popover: var(--c-graphite-600);
+  --border-popover: var(--c-graphite-550);
+  --text-primary: var(--c-milk-100);
+  --text-secondary: var(--c-gray-400);
+  --border-subtle: var(--c-graphite-650);
+  --action-primary: var(--c-white); --on-action-primary: var(--c-graphite-1000);
+  --action-secondary: var(--c-graphite-700);
+  --action-selected: var(--c-white); --on-action-selected: var(--c-graphite-1000);
+  --focus: var(--action-primary);
+  --shadow-card: none;
+  --shadow-floating: var(--sh-floating);
+  --status-success: var(--c-success); --status-danger: var(--c-important); --status-info: var(--c-event); --status-warning: var(--c-warning);
+  --accent-violet: var(--c-violet-300); --accent-pink: var(--c-pink-300);
+  --cycle-period: var(--c-important); --cycle-period-bg: var(--c-important-a25); --cycle-fertile-bg: var(--c-success-a22);
+  --radius-card: var(--r-lg);
+}
+
+/* ---------- Рівень 3. Сумісність: старі імена → семантичні токени ---------- */
+:root {
+  --sat: 0px; --sab: 0px;   /* системні області Android: задає JS (__setInsets) */
+  --bg1: var(--surface-gradient-1); --bg2: var(--surface-gradient-2); --bg3: var(--surface-gradient-3);
+  --card: var(--surface-card); --card2: var(--surface-card-alt);
+  --text: var(--text-primary); --muted: var(--text-secondary); --line: var(--border-subtle);
+  --primary: var(--action-primary); --onprimary: var(--on-action-primary);
+  --chip: var(--action-secondary); --chip-on: var(--action-selected); --chip-on-text: var(--on-action-selected);
+  --green: var(--status-success); --red: var(--status-danger); --blue: var(--status-info); --amber: var(--status-warning);
+  --shadow: var(--shadow-card);
+  --tab-bg: var(--surface-glass);
+  --radius: var(--radius-card);
+  --solid-bg: var(--surface);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -223,8 +321,8 @@ details.steps li { margin-bottom: 6px; }
 .silpo { font-size: 12px; font-weight: 600; color: #f37021; }
 
 /* ===================== Танічка v2 ===================== */
-:root { --violet: #6250d6; --pink: #e0569a; --period: #e5484d; --period-bg: rgba(229,72,77,.14); --fertile-bg: rgba(24,160,88,.14); }
-[data-theme="dark"] { --violet: #9085e9; --pink: #ee7ab3; --period-bg: rgba(229,72,77,.25); --fertile-bg: rgba(24,160,88,.22); }
+/* сумісність: значення для обох тем — у семантичних токенах */
+:root { --violet: var(--accent-violet); --pink: var(--accent-pink); --period: var(--cycle-period); --period-bg: var(--cycle-period-bg); --fertile-bg: var(--cycle-fertile-bg); }
 .violet { color: var(--violet); }
 .brand { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .2px; }
 .top { gap: 12px; min-height: 64px; }
@@ -779,8 +877,8 @@ h2 { font-size: 20px; }
 .daypop { border: 1px solid var(--pop-line, transparent); }
 .pop-share { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
 .pop-share svg { width: 18px; height: 18px; }
-:root[data-theme="dark"] { --pop-bg: #2c2c33; --pop-line: #3a3a42; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pop-bg: #2c2c33; --pop-line: #3a3a42; } }
+:root[data-theme="dark"] { --pop-bg: var(--surface-popover); --pop-line: var(--border-popover); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pop-bg: var(--c-graphite-600); --pop-line: var(--c-graphite-550); } }
 
 /* price tag scanner */
 .scan-photo { border-radius: 16px; overflow: hidden; background: var(--chip); height: 150px; margin-bottom: 12px; }
