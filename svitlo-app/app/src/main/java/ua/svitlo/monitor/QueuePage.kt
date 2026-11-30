@@ -46,7 +46,6 @@ class QueuePage(val root: View) {
     private val error: TextView = root.findViewById(R.id.error_text)
     private val todayBar: DayBar = root.findViewById(R.id.today_bar)
     private val timeline: LinearLayout = root.findViewById(R.id.timeline)
-    private val daySwitch: View = root.findViewById(R.id.day_switch)
     private val dayIndicator: View = root.findViewById(R.id.day_indicator)
     private val dayToday: TextView = root.findViewById(R.id.day_today)
     private val dayTomorrow: TextView = root.findViewById(R.id.day_tomorrow)
@@ -77,9 +76,9 @@ class QueuePage(val root: View) {
         timeline.clipToPadding = false
         dayToday.setOnClickListener { selectDay(0) }
         dayTomorrow.setOnClickListener { selectDay(1) }
-        // size the sliding indicator to half of the switch once it is laid out
-        daySwitch.addOnLayoutChangeListener { v, l, _, rr, _, ol, _, or_, _ ->
-            if (rr - l != or_ - ol) placeIndicator(animate = false)
+        // keep the indicator on the selected half whenever the pill gets (re)laid out
+        dayIndicator.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ ->
+            if (r - l != or_ - ol) placeIndicator(animate = false)
         }
         paintSwitch()
     }
@@ -87,12 +86,8 @@ class QueuePage(val root: View) {
     // ---- today / tomorrow switch ----
 
     private fun placeIndicator(animate: Boolean) {
-        val inner = daySwitch.width - daySwitch.paddingLeft - daySwitch.paddingRight
-        if (inner <= 0) return
-        val half = inner / 2
-        val lp = dayIndicator.layoutParams
-        if (lp.width != half) { lp.width = half; dayIndicator.layoutParams = lp }
-        val x = (half * selectedDay).toFloat()
+        val x = (dayIndicator.width * selectedDay).toFloat()
+        dayIndicator.animate().cancel()
         if (animate) dayIndicator.animate().translationX(x).setDuration(260)
             .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         else dayIndicator.translationX = x
@@ -128,6 +123,14 @@ class QueuePage(val root: View) {
 
     fun bind(s: QueueState) {
         val dataChanged = state?.let { it.queue != s.queue || it.days !== s.days || it.lastFetch != s.lastFetch } ?: true
+        // a page reused for another queue starts again on "Сьогодні"
+        if (state != null && state?.queue != s.queue && selectedDay != 0) {
+            selectedDay = 0
+            dayContent.animate().cancel(); dayContent.alpha = 1f; dayContent.translationX = 0f
+            dayDate.animate().cancel(); dayDate.alpha = 1f
+            paintSwitch()
+            placeIndicator(animate = false)
+        }
         state = s
         swipe.isRefreshing = s.loading
         if (s.error != null) {

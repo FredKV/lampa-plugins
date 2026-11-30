@@ -232,11 +232,20 @@
                     android:background="@drawable/bg_day_pill"
                     android:padding="3dp">
 
-                    <View
-                        android:id="@+id/day_indicator"
-                        android:layout_width="0dp"
+                    <!-- the indicator always takes exactly half of the pill (weight), only its position moves -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:background="@drawable/bg_day_pill_on" />
+                        android:orientation="horizontal"
+                        android:weightSum="2">
+
+                        <View
+                            android:id="@+id/day_indicator"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_day_pill_on" />
+                    </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
