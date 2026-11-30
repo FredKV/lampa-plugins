@@ -44,6 +44,26 @@ class Store(ctx: Context) {
         return if (s == e) false else if (s < e) m in s until e else (m >= s || m < e)
     }
 
+    /** Extra queues shown as additional carousel pages, in page order (main queue excluded). */
+    var extraQueues: List<String>
+        get() = QueueList.parse(p.getString("extra_queues", ""), queue)
+        set(v) = p.edit().putString("extra_queues", QueueList.serialize(v)).apply()
+
+    /** Last carousel page the user had open. */
+    var lastPage: Int
+        get() = p.getInt("last_page", 0)
+        set(v) = p.edit().putInt("last_page", v).apply()
+
+    /** Per-queue cache for extra queues (kept apart from the main queue's cache). */
+    fun extraJson(q: String): String? = p.getString("x_json_$q", null)
+    fun extraFetch(q: String): Long = p.getLong("x_fetch_$q", 0L)
+    fun saveExtra(q: String, json: String) {
+        p.edit().putString("x_json_$q", json).putLong("x_fetch_$q", System.currentTimeMillis()).apply()
+    }
+    fun extraDays(q: String): List<Day>? =
+        extraJson(q)?.let { runCatching { Schedule.parse(it, q) }.getOrNull() }
+    fun dropExtra(q: String) { p.edit().remove("x_json_$q").remove("x_fetch_$q").apply() }
+
     /** Launcher icon background (index into AppIcons.BGS) and bulb colour. */
     var iconBg: Int
         get() = p.getInt("icon_bg", AppIcons.DEFAULT_BG).coerceIn(0, AppIcons.BGS.lastIndex)

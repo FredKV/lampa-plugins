@@ -13,8 +13,8 @@ android {
         applicationId = "ua.svitlo.monitor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "2.14"
+        versionCode = 19
+        versionName = "3.0"
     }
 
     signingConfigs {
@@ -52,6 +52,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

@@ -154,7 +154,8 @@ class MonitorService : Service() {
                 else -> st.text + checked
             }
             return NotificationCompat.Builder(ctx, Notifier.CH_MONITOR)
-                .setSmallIcon(if (st.powerOn == false) R.drawable.ic_notify_off else R.drawable.ic_notify)
+                // status bar: filled bulb = power on, empty bulb = power off
+                .setSmallIcon(if (st.powerOn == false) R.drawable.ic_notify_empty else R.drawable.ic_notify)
                 .setContentTitle(icon + st.title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

@@ -16,7 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 object Notifier {
-    const val CH_MONITOR = "monitor"
+    const val CH_MONITOR = "monitor_v2"
     private const val CH_OFF = "power_off_v2"
     private const val CH_ON = "power_on_v2"
     private const val CH_CHANGES = "changes"
@@ -33,7 +33,7 @@ object Notifier {
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.deleteNotificationChannel("alerts") // pre-1.2 channel without custom sound
+        runCatching { nm.deleteNotificationChannel("alerts") } // pre-1.2 channel without custom sound
         nm.createNotificationChannel(
             NotificationChannel(CH_OFF, "Вимкнення світла", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Нагадування перед вимкненням і в момент вимкнення"
@@ -50,9 +50,16 @@ object Notifier {
             NotificationChannel(CH_CHANGES, "Зміни графіка", NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = "Коли обленерго оновило графік для вашої черги" }
         )
+        // v2: default importance so the status-bar icon is shown; still silent (no sound, no vibration)
+        runCatching { nm.deleteNotificationChannel("monitor") }
         nm.createNotificationChannel(
-            NotificationChannel(CH_MONITOR, "Постійний стан (частий моніторинг)", NotificationManager.IMPORTANCE_LOW)
-                .apply { description = "Тихе сповіщення зі станом світла"; setShowBadge(false) }
+            NotificationChannel(CH_MONITOR, "Постійний стан (частий моніторинг)", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply {
+                    description = "Стан світла в шторці й значок у рядку стану"
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
         )
     }
 

@@ -16,6 +16,8 @@ import java.time.ZonedDateTime
  * 24-hour strip: soft green = power on, red = planned outage.
  * Hour ticks below, labels every 3 hours; for today a "now" line with a time bubble above.
  */
+private val HMS: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+
 class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     private val d = resources.displayMetrics.density
     private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
@@ -96,8 +98,9 @@ class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null
             val now = ZonedDateTime.now(KYIV)
             val nx = x(now).coerceIn(1 * d, w - 1 * d)
             c.drawLine(nx, top, nx, top + barH, nowP)
-            val txt = Schedule.hm(now)
-            val bw = bubbleText.measureText(txt) + 12 * d
+            val txt = now.format(HMS)
+            // width from a fixed sample so the bubble does not jitter as digits change
+            val bw = bubbleText.measureText("00:00:00") + 14 * d
             val bh = 18 * d
             val bx = (nx - bw / 2).coerceIn(0f, w - bw)
             rect.set(bx, 0f, bx + bw, bh)
