@@ -85,11 +85,9 @@ class SettingsActivity : AppCompatActivity() {
                 checked = store.remindEnabled) { store.remindEnabled = it; rearm() })
             addView(divider())
             addView(row(R.drawable.ic_bulb_off, R.color.red, "Світло вимкнули",
-                play = { Notifier.playSound(this@SettingsActivity, false) },
                 checked = store.notifyOff) { store.notifyOff = it })
             addView(divider())
             addView(row(R.drawable.ic_bulb_on, R.color.green, "Світло з'явилося",
-                play = { Notifier.playSound(this@SettingsActivity, true) },
                 checked = store.notifyRestore) { store.notifyRestore = it })
             addView(divider())
             addView(row(R.drawable.ic_calendar, R.color.text, "Графік змінився",
@@ -300,7 +298,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun row(
         iconRes: Int, iconColor: Int, label: String,
         value: String? = null, onValue: (() -> Unit)? = null, chevron: Boolean = false,
-        play: (() -> Unit)? = null, preview: Int? = null,
+        preview: Int? = null,
         checked: Boolean? = null, onChange: ((Boolean) -> Unit)? = null,
     ): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -360,16 +358,6 @@ class SettingsActivity : AppCompatActivity() {
             isClickable = true
             setOnClickListener { onValue?.invoke() }
         }
-
-        if (play != null) addView(ImageButton(this@SettingsActivity).apply {
-            setImageResource(R.drawable.ic_play)
-            setColorFilter(col(R.color.text))
-            background = oval(col(R.color.tile))
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-            contentDescription = "Прослухати звук: $label"
-            setOnClickListener { play() }
-        }, LinearLayout.LayoutParams(dp(32), dp(32)))
 
         if (checked != null && onChange != null) addView(MaterialSwitch(this@SettingsActivity).apply {
             styleSwitch(this)

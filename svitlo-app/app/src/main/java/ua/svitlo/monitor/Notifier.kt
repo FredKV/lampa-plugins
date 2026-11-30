@@ -88,17 +88,6 @@ object Notifier {
         }
     }
 
-    private var player: android.media.MediaPlayer? = null
-
-    /** Preview a notification sound in settings. */
-    fun playSound(ctx: Context, powerOn: Boolean) {
-        player?.release()
-        player = android.media.MediaPlayer.create(ctx, if (powerOn) R.raw.power_on else R.raw.power_off)?.apply {
-            setOnCompletionListener { it.release(); if (player === it) player = null }
-            start()
-        }
-    }
-
     fun scheduleChanged(ctx: Context, queue: String, days: List<Day>) =
         post(ctx, CH_CHANGES, ID_CHANGES, "Графік для черги $queue оновлено", Schedule.summary(days))
 
