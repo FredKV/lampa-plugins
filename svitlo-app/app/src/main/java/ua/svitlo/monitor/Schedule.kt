@@ -144,6 +144,17 @@ object Schedule {
     }
 
     /** "сьогодні о 09:30" / "завтра о 09:30" / "05.12 о 09:30". */
+    /** "сьогодні до 13:00" / "завтра до 02:30" / "05.12 до 09:00". */
+    fun untilLabel(t: ZonedDateTime, today: LocalDate = LocalDate.now(KYIV)): String {
+        val d = t.withZoneSameInstant(KYIV).toLocalDate()
+        val day = when (d) {
+            today -> "сьогодні"
+            today.plusDays(1) -> "завтра"
+            else -> d.format(DM)
+        }
+        return "$day до ${hm(t)}"
+    }
+
     fun whenLabel(t: ZonedDateTime, today: LocalDate = LocalDate.now(KYIV)): String {
         val d = t.withZoneSameInstant(KYIV).toLocalDate()
         val day = when (d) {

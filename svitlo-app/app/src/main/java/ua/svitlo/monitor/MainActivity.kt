@@ -192,9 +192,9 @@ class MainActivity : AppCompatActivity() {
             s.current != null -> {
                 setIcon(false)
                 statusTitle.text = "Світла немає"
-                val until = if (s.current.end.toLocalDate() == today) Schedule.hm(s.current.end)
-                else Schedule.whenLabel(s.current.end, today)
-                statusSub.text = "до $until · ще ${Schedule.duration(Duration.between(now, s.current.end))}"
+                val until = if (s.current.end.toLocalDate() == today) "до ${Schedule.hm(s.current.end)}"
+                else Schedule.untilLabel(s.current.end, today)
+                statusSub.text = "$until · ще ${Schedule.duration(Duration.between(now, s.current.end))}"
                 statusSub.setTextColor(col(R.color.red))
             }
             !s.hasData -> {

@@ -166,7 +166,7 @@ data class StatusText(val powerOn: Boolean?, val title: String, val text: String
             val s = Schedule.status(days)
             return when {
                 s.current != null ->
-                    StatusText(false, "Світла немає", "$q · до ${Schedule.whenLabel(s.current.end)}")
+                    StatusText(false, "Світла немає", "$q · ${Schedule.untilLabel(s.current.end)}")
                 !s.hasData -> StatusText(null, "Немає даних", "$q · графік ще не опубліковано")
                 else -> StatusText(true, "Світло є", "$q · " + (s.next?.let {
                     "вимкнення ${Schedule.whenLabel(it.start)}–${Schedule.hm(it.end)}"

@@ -47,4 +47,11 @@ class ScheduleTest {
         assertEquals(ZonedDateTime.of(LocalDate.of(2026, 12, 1), LocalTime.of(2, 30), KYIV), merged[0].end)
         assertEquals("10:00–12:00", Schedule.range(merged[1]))
     }
+
+    @Test fun untilLabelWording() {
+        val today = LocalDate.of(2026, 11, 30)
+        assertEquals("сьогодні до 13:00", Schedule.untilLabel(t(30, 13, 0), today))
+        assertEquals("завтра до 02:30",
+            Schedule.untilLabel(ZonedDateTime.of(LocalDate.of(2026, 12, 1), LocalTime.of(2, 30), KYIV), today))
+    }
 }
