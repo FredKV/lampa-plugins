@@ -80,7 +80,7 @@ class SettingsActivity : AppCompatActivity() {
         // Card 1: what to notify about
         card {
             addView(row(R.drawable.ic_bell, R.color.red, "Нагадування",
-                value = "за ${leadLabel(store.leadMinutes)}", onValue = ::pickLead,
+                value = "за ${leadLabel(store.leadMinutes)} до вимкнення", onValue = ::pickLead,
                 checked = store.remindEnabled) { store.remindEnabled = it; rearm() })
             addView(divider())
             addView(row(R.drawable.ic_bulb_off, R.color.red, "Світло вимкнули",
@@ -97,11 +97,11 @@ class SettingsActivity : AppCompatActivity() {
         gap(12)
         card {
             addView(row(R.drawable.ic_moon, R.color.text, "Тихі години",
-                value = "${hm(store.quietStart)}–${hm(store.quietEnd)}", onValue = ::pickQuiet,
+                value = "з ${hm(store.quietStart)} до ${hm(store.quietEnd)}", onValue = ::pickQuiet,
                 checked = store.quietEnabled) { store.quietEnabled = it })
             addView(divider())
             addView(row(R.drawable.ic_activity, R.color.text, "Частий моніторинг",
-                value = "${store.monitorInterval} хв", onValue = ::pickInterval,
+                value = "кожні ${store.monitorInterval} хв", onValue = ::pickInterval,
                 checked = store.monitorEnabled) { on ->
                 store.monitorEnabled = on
                 if (on) {
@@ -302,28 +302,87 @@ class SettingsActivity : AppCompatActivity() {
     private var refreshAllHook: (() -> Unit)? = null
     private fun refreshAll() = refreshAllHook?.invoke()
 
-    private fun timePicker(title: String, minutes: Int, onPicked: (Int) -> Unit) {
-        val p = com.google.android.material.timepicker.MaterialTimePicker.Builder()
-            .setTimeFormat(com.google.android.material.timepicker.TimeFormat.CLOCK_24H)
-            .setHour(minutes / 60)
-            .setMinute(minutes % 60)
-            .setTitleText(title)
-            .setPositiveButtonText("Готово")
-            .setNegativeButtonText("Скасувати")
-            .build()
-        p.addOnPositiveButtonClickListener { onPicked(p.hour * 60 + p.minute) }
-        p.show(supportFragmentManager, title)
-    }
-
+    /** Quiet hours: "З" and "До" wheels side by side, a 24-hour bar underneath shows the quiet span. */
     private fun pickQuiet() {
-        timePicker("Початок тихих годин", store.quietStart) { start ->
-            store.quietStart = start
-            timePicker("Кінець тихих годин", store.quietEnd) { end ->
-                store.quietEnd = end
-                store.quietEnabled = true
-                build()
+        val steps = (0 until 48).map { it * 30 }               // every 30 minutes
+        val labels = steps.map { hm(it) }.toTypedArray()
+        fun idx(m: Int) = steps.indexOfFirst { it >= m }.let { if (it < 0) 0 else it }
+
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(16))
+            background = rounded(col(R.color.surface), 24f)
+        }
+        root.addView(View(this).apply { background = rounded(col(R.color.off_track), 2f) },
+            LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(14) })
+        root.addView(TextView(this).apply {
+            text = "Тихі години"; textSize = 18f; typeface = font(R.font.eukrainehead_bold)
+            setTextColor(col(R.color.text))
+        })
+
+        val bar = QuietBar(this).apply { set(store.quietStart, store.quietEnd) }
+        fun wheel(start: Int) = android.widget.NumberPicker(this).apply {
+            minValue = 0; maxValue = labels.lastIndex
+            displayedValues = labels
+            value = idx(start)
+            wrapSelectorWheel = true
+            descendantFocusability = android.widget.NumberPicker.FOCUS_BLOCK_DESCENDANTS
+            if (Build.VERSION.SDK_INT >= 29) {
+                textColor = col(R.color.text)
+                textSize = dp(22).toFloat()
+                selectionDividerHeight = dp(1)
             }
         }
+        val from = wheel(store.quietStart)
+        val to = wheel(store.quietEnd)
+        val update = android.widget.NumberPicker.OnValueChangeListener { _, _, _ -> bar.set(steps[from.value], steps[to.value]) }
+        from.setOnValueChangedListener(update)
+        to.setOnValueChangedListener(update)
+
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
+            listOf("З" to from, "До" to to).forEachIndexed { i, (title, picker) ->
+                addView(LinearLayout(this@SettingsActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = rounded(col(R.color.tile), 16f)
+                    setPadding(0, dp(8), 0, dp(4))
+                    addView(TextView(this@SettingsActivity).apply {
+                        text = title; textSize = 13f; setTextColor(col(R.color.text_muted))
+                    })
+                    addView(picker)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (i == 1) marginStart = dp(12)
+                })
+            }
+        })
+        root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(16), 0, 0)
+            fun btn(t: String, color: Int, action: () -> Unit) = TextView(this@SettingsActivity).apply {
+                text = t; textSize = 15f; typeface = font(R.font.eukraine_medium)
+                setTextColor(col(color)); gravity = Gravity.CENTER
+                setPadding(dp(14), dp(10), dp(14), dp(10)); isClickable = true
+                setOnClickListener { action() }
+            }
+            addView(btn("Скасувати", R.color.text_muted) { sheet.dismiss() })
+            addView(btn("Готово", R.color.text) {
+                store.quietStart = steps[from.value]
+                store.quietEnd = steps[to.value]
+                store.quietEnabled = true
+                sheet.dismiss()
+                build()
+            })
+        })
+        sheet.setContentView(root)
+        (root.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        sheet.show()
     }
 
     // ---- view builders ----
@@ -377,30 +436,32 @@ class SettingsActivity : AppCompatActivity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(20), dp(20)))
 
-        addView(TextView(this@SettingsActivity).apply {
-            text = label
-            textSize = 15f
-            setTextColor(col(R.color.text))
+        val sub = if (!chevron) value else null
+        addView(LinearLayout(this@SettingsActivity).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(8), 0)
+            addView(TextView(this@SettingsActivity).apply {
+                text = label
+                textSize = 15f
+                setTextColor(col(R.color.text))
+            })
+            if (sub != null) addView(TextView(this@SettingsActivity).apply {
+                text = sub
+                textSize = 12.5f
+                setTextColor(col(R.color.text_muted))
+                setPadding(0, dp(2), 0, 0)
+            })
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
-        if (value != null && !chevron) addView(TextView(this@SettingsActivity).apply {
-            text = value
-            textSize = 13f
-            maxLines = 1
-            typeface = font(R.font.eukraine_medium)
-            setTextColor(col(if (checked == false) R.color.text_muted else R.color.text))
-            background = rounded(col(R.color.tile), 16f, col(R.color.line), 1.5f)
-            gravity = Gravity.CENTER
-            setPadding(dp(10), 0, dp(6), 0)
-            val chev = androidx.core.content.ContextCompat.getDrawable(this@SettingsActivity, R.drawable.ic_chevron_down)!!.mutate()
-            chev.setBounds(0, 0, dp(12), dp(12))
-            chev.setTint(col(R.color.text_muted))
-            setCompoundDrawables(null, null, chev, null)
-            compoundDrawablePadding = dp(2)
-            contentDescription = "$label: $value, змінити"
-            setOnClickListener { onValue?.invoke() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)))
+        if (sub != null && onValue != null) {
+            isClickable = true
+            background = android.util.TypedValue().let { tv ->
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+                androidx.core.content.ContextCompat.getDrawable(context, tv.resourceId)
+            }
+            contentDescription = "$label: $sub, змінити"
+            setOnClickListener { onValue() }
+        }
 
         if (preview != null) addView(ImageView(this@SettingsActivity).apply {
             setImageResource(preview)
