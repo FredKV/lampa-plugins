@@ -272,9 +272,11 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="20dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:paddingTop="40dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="12dp">
 
         <TextView
             android:id="@+id/meta_text"
@@ -290,7 +292,6 @@
             android:layout_height="56dp"
             android:background="@drawable/bg_circle"
             android:contentDescription="Налаштування сповіщень"
-            android:elevation="2dp"
             android:src="@drawable/ic_gear"
             app:tint="@color/text" />
     </LinearLayout>

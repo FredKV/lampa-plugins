@@ -154,12 +154,30 @@ class MonitorService : Service() {
                 else -> st.text + checked
             }
             val channel = if (Store(ctx).statusIcon) Notifier.CH_MONITOR else Notifier.CH_MONITOR_QUIET
+            val refreshPi = PendingIntent.getForegroundService(
+                ctx, 101, Intent(ctx, MonitorService::class.java).setAction(ACTION_REFRESH),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val title = icon + st.title
+            // custom body so the "Оновити" button is a visible rounded pill (system action buttons can't be styled)
+            val big = android.widget.RemoteViews(ctx.packageName, R.layout.notif_monitor).apply {
+                setTextViewText(R.id.n_title, title)
+                setTextViewText(R.id.n_text, text)
+                setTextViewText(R.id.n_refresh, if (refreshing) "Оновлюю…" else "Оновити")
+                setOnClickPendingIntent(R.id.n_refresh, refreshPi)
+            }
+            val small = android.widget.RemoteViews(ctx.packageName, R.layout.notif_monitor_small).apply {
+                setTextViewText(R.id.n_title, title)
+                setTextViewText(R.id.n_text, text)
+            }
             return NotificationCompat.Builder(ctx, channel)
                 // status bar: filled bulb = power on, empty bulb = power off
                 .setSmallIcon(if (st.powerOn == false) R.drawable.ic_notify_empty else R.drawable.ic_notify)
-                .setContentTitle(icon + st.title)
+                .setContentTitle(title)
                 .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(small)
+                .setCustomBigContentView(big)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
@@ -167,10 +185,6 @@ class MonitorService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setContentIntent(Notifier.openApp(ctx))
-                .addAction(0, if (refreshing) "Оновлюю…" else "Оновити", PendingIntent.getForegroundService(
-                    ctx, 101, Intent(ctx, MonitorService::class.java).setAction(ACTION_REFRESH),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                ))
                 .build()
         }
     }
