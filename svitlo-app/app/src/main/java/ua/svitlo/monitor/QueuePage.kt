@@ -34,7 +34,8 @@ data class QueueState(
 class QueuePage(val root: View) {
     private val ctx: Context = root.context
     val swipe: SwipeRefreshLayout = root.findViewById(R.id.swipe)
-    val queueBtn: TextView = root.findViewById(R.id.queue_btn)
+    val queueBtn: View = root.findViewById(R.id.queue_btn)
+    private val queueNum: TextView = root.findViewById(R.id.queue_num)
     val settingsBtn: ImageButton = root.findViewById(R.id.btn_settings)
     private val dateText: TextView = root.findViewById(R.id.date_text)
     private val iconBox: FrameLayout = root.findViewById(R.id.status_icon_box)
@@ -117,7 +118,8 @@ class QueuePage(val root: View) {
         val s = state ?: return
         val today = now.toLocalDate()
         dateText.text = Schedule.longDate(today)
-        queueBtn.text = "Черга ${s.queue}"
+        queueNum.text = s.queue
+        queueBtn.contentDescription = "Черга ${s.queue}, змінити"
         renderStatus(now)
         renderedMinute = now.toEpochSecond() / 60
         val todayDay = s.days?.firstOrNull { it.date == today }

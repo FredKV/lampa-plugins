@@ -296,13 +296,21 @@ class MainActivity : AppCompatActivity() {
         val cur = pager.currentItem
         for (i in 0 until n) {
             val on = i == cur
-            dots.addView(View(this).apply {
-                background = oval(col(if (on) R.color.text else R.color.off_track))
-                contentDescription = if (i == n - 1) "Сторінка додавання черги" else "Сторінка ${i + 1}"
-                setOnClickListener { pager.setCurrentItem(i, true) }
-            }, LinearLayout.LayoutParams(dp(if (on) 8 else 6), dp(if (on) 8 else 6)).apply {
-                marginStart = dp(5); marginEnd = dp(5)
-            })
+            val isAdd = i == n - 1
+            val v: View = if (isAdd) TextView(this).apply {
+                text = "+"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukraine_medium)
+                setTextColor(col(if (on) R.color.text else R.color.off_border))
+            } else View(this).apply {
+                background = rounded(col(if (on) R.color.text else R.color.off_border), 4f)
+            }
+            v.contentDescription = if (isAdd) "Сторінка додавання черги" else "Сторінка ${i + 1}"
+            v.setOnClickListener { pager.setCurrentItem(i, true) }
+            val w = if (isAdd) 20 else if (on) 22 else 8
+            val h = if (isAdd) 20 else 8
+            dots.addView(v, LinearLayout.LayoutParams(dp(w), dp(h)).apply { marginStart = dp(4); marginEnd = dp(4) })
         }
     }
 
