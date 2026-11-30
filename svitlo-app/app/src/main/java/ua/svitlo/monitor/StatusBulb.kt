@@ -75,7 +75,7 @@ class StatusBulb @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val cx = w / 2; val cy = h / 2; val r = minOf(w, h) / 2
         val k = 0.5f - 0.5f * cos(2 * Math.PI * phase).toFloat()        // 0..1..0
         val ctx = context
-        disc.color = ctx.col(when (state) { true -> R.color.green_soft; false -> R.color.red_soft; null -> R.color.tile })
+        disc.color = ctx.col(when (state) { true -> R.color.bulb_disc; false -> R.color.red_soft; null -> R.color.tile })
         c.drawCircle(cx, cy, r, disc)
 
         val s = r * 2 / 24f * 0.62f                                       // bulb ~62% of the circle

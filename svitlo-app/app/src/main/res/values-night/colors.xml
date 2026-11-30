@@ -25,4 +25,5 @@
     <color name="notif_btn_bg">#33FFFFFF</color>
     <color name="notif_btn_text">#FFFFFF</color>
     <color name="notif_btn_ripple">#40FFFFFF</color>
+    <color name="bulb_disc">#2C3137</color>
 </resources>
