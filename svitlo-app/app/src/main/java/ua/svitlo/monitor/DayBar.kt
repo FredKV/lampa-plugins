@@ -14,9 +14,8 @@ import java.time.ZonedDateTime
 
 /**
  * 24-hour strip: soft green = power on, red = planned outage.
- * Hour ticks below, labels every 3 hours; for today a "now" line with a time bubble above.
+ * Hour ticks below, labels every 3 hours; for today a "now" line.
  */
-private val HMS: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
 
 class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     private val d = resources.displayMetrics.density
@@ -32,20 +31,13 @@ class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null
         textSize = sp(11f)
         typeface = ResourcesCompat.getFont(ctx, R.font.eukraine_regular)
     }
-    private val bubbleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.col(R.color.text) }
-    private val bubbleText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ctx.col(R.color.bg)
-        textSize = sp(11f)
-        textAlign = Paint.Align.CENTER
-        typeface = ResourcesCompat.getFont(ctx, R.font.eukraine_medium)
-    }
     private val rect = RectF()
 
     private var date: LocalDate = LocalDate.now(KYIV)
     private var outages: List<Outage>? = null
 
     private val isToday get() = date == ZonedDateTime.now(KYIV).toLocalDate()
-    private val bubbleH get() = 24 * d     // same height for every day: no jump when switching days
+    private val bubbleH get() = 3 * d      // the "now" line pokes a little above the bar; same for every day
 
     fun bind(date: LocalDate, outages: List<Outage>?) {
         this.date = date; this.outages = outages
@@ -53,7 +45,7 @@ class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // bubble + bar 24 + ticks 8 + gap 3 + labels
+        // now-line overhang + bar 24 + ticks 8 + gap 3 + labels
         val h = bubbleH + 24 * d + 8 * d + 3 * d + sp(13f)
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), h.toInt() + 1)
     }
@@ -97,16 +89,7 @@ class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null
         if (isToday) {
             val now = ZonedDateTime.now(KYIV)
             val nx = x(now).coerceIn(1 * d, w - 1 * d)
-            c.drawLine(nx, top, nx, top + barH, nowP)
-            val txt = now.format(HMS)
-            // width from a fixed sample so the bubble does not jitter as digits change
-            val bw = bubbleText.measureText("00:00:00") + 14 * d
-            val bh = 18 * d
-            val bx = (nx - bw / 2).coerceIn(0f, w - bw)
-            rect.set(bx, 0f, bx + bw, bh)
-            c.drawRoundRect(rect, bh / 2, bh / 2, bubbleBg)
-            val fm = bubbleText.fontMetrics
-            c.drawText(txt, bx + bw / 2, bh / 2 - (fm.ascent + fm.descent) / 2, bubbleText)
+            c.drawLine(nx, top - 3 * d, nx, top + barH, nowP)
         }
     }
 }

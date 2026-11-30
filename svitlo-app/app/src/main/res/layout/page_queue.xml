@@ -217,37 +217,13 @@
                 android:textSize="13sp"
                 android:visibility="gone" />
 
-            <!-- Day heading on the left, compact Сьогодні | Завтра pill on the right -->
+            <!-- Compact Сьогодні | Завтра pill on the left; the date shows on the right for tomorrow -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="4dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/day_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/eukrainehead_medium"
-                        android:text="Сьогодні"
-                        android:textColor="@color/text"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/day_date"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textColor="@color/text_muted"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                android:orientation="horizontal">
 
                 <FrameLayout
                     android:id="@+id/day_switch"
@@ -290,6 +266,16 @@
                             android:textSize="12sp" />
                     </LinearLayout>
                 </FrameLayout>
+
+                <TextView
+                    android:id="@+id/day_date"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:paddingEnd="4dp"
+                    android:textColor="@color/text_muted"
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -304,7 +290,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="14dp"
                     android:layout_marginEnd="4dp" />
 
                 <LinearLayout

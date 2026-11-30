@@ -52,7 +52,6 @@ class QueuePage(val root: View) {
     private val dayTomorrow: TextView = root.findViewById(R.id.day_tomorrow)
     private val dayContent: View = root.findViewById(R.id.day_content)
     private val dayDate: TextView = root.findViewById(R.id.day_date)
-    private val dayTitle: TextView = root.findViewById(R.id.day_title)
 
     /** 0 = today, 1 = tomorrow */
     private var selectedDay = 0
@@ -113,8 +112,8 @@ class QueuePage(val root: View) {
         placeIndicator(animate = true)
         val shift = ctx.dp(24) * dir
         dayContent.animate().cancel()
-        dayTitle.animate().alpha(0f).setDuration(130).withEndAction {
-            dayTitle.animate().alpha(1f).setDuration(220).start()
+        dayDate.animate().alpha(0f).setDuration(130).withEndAction {
+            dayDate.animate().alpha(1f).setDuration(220).start()
         }.start()
         dayContent.animate().alpha(0f).translationX(-shift).setDuration(130)
             .setInterpolator(android.view.animation.AccelerateInterpolator())
@@ -183,10 +182,9 @@ class QueuePage(val root: View) {
         renderedMinute = now.toEpochSecond() / 60
         val date = today.plusDays(selectedDay.toLong())
         val day = s.days?.firstOrNull { it.date == date }
-        dayTitle.text = if (selectedDay == 0) "Сьогодні" else "Завтра"
         dayDate.text = Schedule.dayLabel(date, today).substringAfter(", ")
         // today's date is already in the header: show it here only for tomorrow
-        dayDate.visibility = if (selectedDay == 0) View.GONE else View.VISIBLE
+        dayDate.visibility = if (selectedDay == 0) View.INVISIBLE else View.VISIBLE
         todayBar.bind(date, day?.outages)
         renderTimeline(day, date, s.days, now)
         val fetched = if (s.lastFetch > 0) Schedule.hm(Instant.ofEpochMilli(s.lastFetch).atZone(KYIV)) else "—"
