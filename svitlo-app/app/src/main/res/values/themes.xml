@@ -12,9 +12,7 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
-        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
         <item name="colorSurfaceContainerHigh">@color/surface</item>
-        <item name="colorSurfaceContainerHighest">@color/off_track</item>
         <item name="colorSurfaceContainer">@color/surface</item>
         <item name="colorSurfaceContainerLow">@color/surface</item>
         <item name="android:fontFamily">@font/eukraine</item>

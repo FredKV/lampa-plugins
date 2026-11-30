@@ -114,10 +114,8 @@ class SettingsActivity : AppCompatActivity() {
             addView(row(R.drawable.ic_theme, R.color.text, "Тема",
                 value = themeNames[store.theme.coerceIn(0, 2)], onValue = ::pickTheme, chevron = true))
             addView(divider())
-            val bgTitle = AppIcons.BGS[store.iconBg].title
-            val bulbTitle = AppIcons.bulbTitle(store.iconBg, store.iconBulb).lowercase()
-            addView(row(R.drawable.ic_app_icon, R.color.text, "Іконка",
-                value = "$bgTitle, $bulbTitle", onValue = ::pickIcon, chevron = true,
+            addView(row(R.drawable.ic_bulb_on, R.color.text, "Іконка",
+                onValue = ::pickIcon, chevron = true,
                 preview = AppIcons.iconRes(this@SettingsActivity, store.iconBg, store.iconBulb)))
         }
 
