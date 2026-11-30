@@ -70,13 +70,39 @@ fun com.google.android.material.bottomsheet.BottomSheetDialog.keepSystemBars(act
     blurBehind(activity)
 }
 
-/** Soft blur of the screen behind a dialog or sheet (Android 12+, where the device supports it). */
+/**
+ * Soft blur of the app behind a dialog or sheet. The app's own content is blurred with RenderEffect
+ * (Android 12+), which works even when the system disables window blur (e.g. battery saver).
+ * Also keeps the status-bar icons in the app's style while the dialog has focus.
+ */
 fun android.app.Dialog.blurBehind(activity: Activity) {
     val w = window ?: return
-    if (android.os.Build.VERSION.SDK_INT >= 31) {
-        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        w.attributes = w.attributes.apply { blurBehindRadius = activity.dp(14) }
-        w.setDimAmount(0.25f)
+    val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    WindowCompat.getInsetsController(w, w.decorView).apply {
+        isAppearanceLightStatusBars = !night
+        isAppearanceLightNavigationBars = !night
+    }
+    w.setDimAmount(0.18f)
+    if (android.os.Build.VERSION.SDK_INT < 31) return
+    val target = activity.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+    val maxR = activity.dp(16).toFloat()
+    fun set(r: Float) {
+        target.setRenderEffect(if (r < 0.5f) null
+            else android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP))
+    }
+    val anim = android.animation.ValueAnimator.ofFloat(0f, maxR).apply {
+        duration = 220
+        addUpdateListener { set(it.animatedValue as Float) }
+    }
+    setOnShowListener { anim.start() }
+    setOnDismissListener {
+        anim.cancel()
+        android.animation.ValueAnimator.ofFloat(maxR, 0f).apply {
+            duration = 160
+            addUpdateListener { set(it.animatedValue as Float) }
+            start()
+        }
     }
 }
 
