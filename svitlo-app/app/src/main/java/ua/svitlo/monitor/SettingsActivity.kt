@@ -1,7 +1,6 @@
 package ua.svitlo.monitor
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -305,15 +304,28 @@ class SettingsActivity : AppCompatActivity() {
     private var refreshAllHook: (() -> Unit)? = null
     private fun refreshAll() = refreshAllHook?.invoke()
 
+    private fun timePicker(title: String, minutes: Int, onPicked: (Int) -> Unit) {
+        val p = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+            .setTimeFormat(com.google.android.material.timepicker.TimeFormat.CLOCK_24H)
+            .setHour(minutes / 60)
+            .setMinute(minutes % 60)
+            .setTitleText(title)
+            .setPositiveButtonText("Готово")
+            .setNegativeButtonText("Скасувати")
+            .build()
+        p.addOnPositiveButtonClickListener { onPicked(p.hour * 60 + p.minute) }
+        p.show(supportFragmentManager, title)
+    }
+
     private fun pickQuiet() {
-        TimePickerDialog(this, { _, h, m ->
-            store.quietStart = h * 60 + m
-            TimePickerDialog(this, { _, h2, m2 ->
-                store.quietEnd = h2 * 60 + m2
+        timePicker("Початок тихих годин", store.quietStart) { start ->
+            store.quietStart = start
+            timePicker("Кінець тихих годин", store.quietEnd) { end ->
+                store.quietEnd = end
                 store.quietEnabled = true
                 build()
-            }, store.quietEnd / 60, store.quietEnd % 60, true).apply { setTitle("Кінець тихих годин") }.show()
-        }, store.quietStart / 60, store.quietStart % 60, true).apply { setTitle("Початок тихих годин") }.show()
+            }
+        }
     }
 
     // ---- view builders ----
