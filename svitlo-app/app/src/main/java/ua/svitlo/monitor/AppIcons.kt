@@ -16,9 +16,10 @@ object AppIcons {
         Bg("white", "Білий", 0xFFFFFFFF.toInt(), true),
         Bg("lightgrey", "Світло-сірий", 0xFFE6E8EB.toInt(), true),
     )
-    const val DEFAULT_BG = 2          // steel blue
+    const val DEFAULT_BG = 0          // black
     const val BULB_YELLOW = 0
     const val BULB_PLAIN = 1          // white on dark backgrounds, black on light ones
+    const val DEFAULT_BULB = BULB_PLAIN
 
     fun bulbTitle(bg: Int, bulb: Int): String =
         if (bulb == BULB_YELLOW) "Жовта" else if (BGS[bg].light) "Чорна" else "Біла"

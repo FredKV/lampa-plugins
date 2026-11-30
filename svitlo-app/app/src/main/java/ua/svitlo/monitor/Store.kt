@@ -50,7 +50,7 @@ class Store(ctx: Context) {
         set(v) = p.edit().putInt("icon_bg", v).apply()
 
     var iconBulb: Int
-        get() = p.getInt("icon_bulb", AppIcons.BULB_YELLOW)
+        get() = p.getInt("icon_bulb", AppIcons.DEFAULT_BULB)
         set(v) = p.edit().putInt("icon_bulb", v).apply()
 
     /** ThemeMode.SYSTEM / LIGHT / DARK */
