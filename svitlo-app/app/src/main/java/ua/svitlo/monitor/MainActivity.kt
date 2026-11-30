@@ -153,31 +153,28 @@ class MainActivity : AppCompatActivity() {
 
     // ---- queues ----
 
-    private fun pickMainQueue() {
-        val labels = Api.QUEUES.map { "Черга $it" }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Ваша черга")
-            .setSingleChoiceItems(labels, Api.QUEUES.indexOf(mainQueue)) { dlg, which ->
-                val q = Api.QUEUES[which]
-                if (q != mainQueue) {
-                    val extras = store.extraQueues
-                    store.queue = q
-                    store.extraQueues = QueueList.onMainChanged(q, extras)   // never show one queue twice
-                    states.clear()
-                    loadCached()
-                    adapter.submit(queues())
-                    renderDots()
-                    refresh(q)
-                }
-                dlg.dismiss()
-            }
-            .show()
+    private fun changeMainQueue(q: String) {
+        if (q == mainQueue) return
+        val extras = store.extraQueues
+        store.queue = q
+        store.extraQueues = QueueList.onMainChanged(q, extras)   // never show one queue twice
+        states.clear()
+        loadCached()
+        adapter.submit(queues())
+        renderDots()
+        pager.setCurrentItem(0, true)
+        refresh(q)
     }
 
-    private fun showAddSheet() {
-        val free = QueueList.free(mainQueue, store.extraQueues)
+    /**
+     * The single queue sheet (design 2): a segmented switch "Моя черга" / "Додати ще" over the same grid.
+     * [fromExtra] — opened from an added queue's page: shows a "Видалити чергу X" action.
+     */
+    private fun showQueuesSheet(addMode: Boolean, fromExtra: String? = null) {
         val sheet = BottomSheetDialog(this)
+        var add = addMode
         var chosen: String? = null
+        val font = { id: Int -> ResourcesCompat.getFont(this, id) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(16))
@@ -186,35 +183,70 @@ class MainActivity : AppCompatActivity() {
         root.addView(View(this).apply { background = rounded(col(R.color.off_track), 2f) },
             LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(14) })
         root.addView(TextView(this).apply {
-            text = "Додати чергу"; textSize = 18f
-            typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukrainehead_bold)
+            text = "Черги"; textSize = 18f; typeface = font(R.font.eukrainehead_bold)
             setTextColor(col(R.color.text))
         })
-        root.addView(TextView(this).apply {
-            text = if (free.isEmpty()) "Усі черги вже додано" else "Оберіть чергу, щоб стежити за її графіком"
-            textSize = 13f; setTextColor(col(R.color.text_muted)); setPadding(0, dp(4), 0, dp(14))
-        })
-        val addBtn = TextView(this)
-        val chips = ArrayList<TextView>()
-        fun paint() = chips.forEach { c ->
-            val q = c.tag as String
-            val isFree = q in free
-            val sel = q == chosen
-            c.background = when {
-                sel -> rounded(col(R.color.seg_on), 16f)
-                else -> rounded(col(R.color.tile), 16f, col(R.color.line), 1f)
-            }
-            c.setTextColor(col(if (sel) R.color.seg_on_text else R.color.text))
-            c.alpha = if (isFree) 1f else 0.3f
-            c.typeface = ResourcesCompat.getFont(this, if (sel) R.font.eukraine_medium else R.font.eukraine_regular)
+
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(col(R.color.tile), 18f)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
+        val segViews = listOf("Моя черга", "Додати ще").mapIndexed { i, t ->
+            TextView(this).apply {
+                text = t; textSize = 14f; gravity = Gravity.CENTER; isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
+            }.also { seg.addView(it) }
+        }
+        root.addView(seg, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        val hint = TextView(this).apply {
+            textSize = 13f; setTextColor(col(R.color.text_muted)); setPadding(0, dp(10), 0, dp(8))
+        }
+        root.addView(hint)
+
+        val okBtn = TextView(this)
+        val chips = ArrayList<TextView>()
+        fun enabled(q: String) = if (add) q in QueueList.free(mainQueue, store.extraQueues) else true
+        fun paint() {
+            segViews.forEachIndexed { i, v ->
+                val on = (i == 1) == add
+                v.background = if (on) rounded(col(R.color.seg_on), 14f) else null
+                v.setTextColor(col(if (on) R.color.seg_on_text else R.color.text_muted))
+                v.typeface = font(if (on) R.font.eukraine_medium else R.font.eukraine_regular)
+            }
+            val free = QueueList.free(mainQueue, store.extraQueues)
+            hint.text = when {
+                !add -> "Основна черга: для неї приходять сповіщення"
+                free.isEmpty() -> "Усі черги вже додано"
+                else -> "Оберіть ще одну чергу, щоб стежити за графіком"
+            }
+            chips.forEach { c ->
+                val q = c.tag as String
+                val sel = q == chosen
+                val en = enabled(q)
+                c.isEnabled = en
+                c.alpha = if (en) 1f else 0.3f
+                c.background = if (sel) rounded(col(R.color.seg_on), 14f)
+                else rounded(col(R.color.tile), 14f, col(R.color.line), 1f)
+                c.setTextColor(col(if (sel) R.color.seg_on_text else R.color.text))
+                c.typeface = font(if (sel) R.font.eukraine_medium else R.font.eukraine_regular)
+                c.contentDescription = "Черга $q" + if (!en) ", вже додано" else ""
+            }
+            okBtn.text = if (add) "Додати" else "Готово"
+            val ready = if (add) chosen != null else chosen != null && chosen != mainQueue
+            okBtn.isEnabled = ready
+            okBtn.alpha = if (ready) 1f else 0.4f
+        }
+        fun setMode(a: Boolean) { add = a; chosen = if (a) null else mainQueue; paint() }
+        segViews[0].setOnClickListener { setMode(false) }
+        segViews[1].setOnClickListener { setMode(true) }
+
         val grid = GridLayout(this).apply { columnCount = 4 }
         Api.QUEUES.forEach { q ->
             val c = TextView(this).apply {
                 tag = q; text = q; textSize = 15f; gravity = Gravity.CENTER
-                isEnabled = q in free
-                contentDescription = if (q in free) "Черга $q" else "Черга $q, вже додано"
-                setOnClickListener { chosen = q; paint(); addBtn.alpha = 1f; addBtn.isEnabled = true }
+                setOnClickListener { chosen = q; paint() }
             }
             chips += c
             grid.addView(c, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f),
@@ -222,29 +254,35 @@ class MainActivity : AppCompatActivity() {
                 width = 0; height = dp(46); setMargins(dp(4), dp(4), dp(4), dp(4))
             })
         }
-        paint()
         root.addView(grid)
+
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, dp(16), 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, 0)
+            if (fromExtra != null) addView(TextView(this@MainActivity).apply {
+                text = "Видалити $fromExtra"; textSize = 14f; setTextColor(col(R.color.red))
+                typeface = font(R.font.eukraine_medium)
+                setPadding(dp(4), dp(10), dp(14), dp(10))
+                setOnClickListener { sheet.dismiss(); confirmRemove(fromExtra) }
+            })
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(TextView(this@MainActivity).apply {
                 text = "Скасувати"; textSize = 15f; setTextColor(col(R.color.text_muted))
-                typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukraine_medium)
+                typeface = font(R.font.eukraine_medium)
                 setPadding(dp(14), dp(10), dp(14), dp(10)); setOnClickListener { sheet.dismiss() }
             })
-            addView(addBtn.apply {
-                text = "Додати"; textSize = 15f; setTextColor(col(R.color.text))
-                typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukraine_medium)
+            addView(okBtn.apply {
+                textSize = 15f; setTextColor(col(R.color.text)); typeface = font(R.font.eukraine_medium)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
-                isEnabled = false; alpha = 0.4f
                 setOnClickListener {
                     val q = chosen ?: return@setOnClickListener
                     sheet.dismiss()
-                    addQueue(q)
+                    if (add) addQueue(q) else changeMainQueue(q)
                 }
             })
         })
+        setMode(addMode)
         sheet.setContentView(root)
         (root.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         sheet.show()
@@ -275,15 +313,6 @@ class MainActivity : AppCompatActivity() {
                 adapter.submit(queues())
                 pager.setCurrentItem(QueueList.pageAfterRemoval(idx), true)
                 renderDots()
-            }
-            .show()
-    }
-
-    private fun extraMenu(q: String) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Черга $q")
-            .setItems(arrayOf("Оновити графік", "Видалити чергу")) { _, i ->
-                if (i == 0) refresh(q) else confirmRemove(q)
             }
             .show()
     }
@@ -335,7 +364,7 @@ class MainActivity : AppCompatActivity() {
                 QueueVH(QueuePage(v))
             } else {
                 val v = inf.inflate(R.layout.page_add, parent, false)
-                v.findViewById<View>(R.id.add_button).setOnClickListener { showAddSheet() }
+                v.findViewById<View>(R.id.add_button).setOnClickListener { showQueuesSheet(addMode = true) }
                 object : RecyclerView.ViewHolder(v) {}
             }
         }
@@ -346,7 +375,7 @@ class MainActivity : AppCompatActivity() {
             val page = holder.page
             page.bind(states[q] ?: QueueState(q, null, 0))
             page.swipe.setOnRefreshListener { refresh(q) }
-            page.queueBtn.setOnClickListener { if (q == mainQueue) pickMainQueue() else extraMenu(q) }
+            page.queueBtn.setOnClickListener { showQueuesSheet(addMode = false, fromExtra = q.takeIf { it != mainQueue }) }
             page.settingsBtn.setOnClickListener {
                 startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
             }

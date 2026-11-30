@@ -54,46 +54,35 @@
                     android:id="@+id/queue_btn"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_queue_chip"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:focusable="true"
-                    android:gravity="center_vertical"
+                    android:gravity="end"
                     android:minHeight="48dp"
-                    android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingTop="6dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="6dp">
+                    android:orientation="vertical"
+                    android:paddingStart="12dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="2dp"
+                    android:paddingBottom="2dp">
 
-                    <LinearLayout
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical">
+                        android:text="Черга"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Черга"
-                            android:textColor="@color/text_muted"
-                            android:textSize="11sp" />
-
-                        <TextView
-                            android:id="@+id/queue_num"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/eukrainehead_bold"
-                            android:includeFontPadding="false"
-                            android:textColor="@color/text"
-                            android:textSize="20sp" />
-                    </LinearLayout>
-
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_marginStart="10dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_swap"
-                        app:tint="@color/text" />
+                    <TextView
+                        android:id="@+id/queue_num"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="4dp"
+                        android:fontFamily="@font/eukrainehead_bold"
+                        android:includeFontPadding="false"
+                        android:textColor="@color/text"
+                        android:textSize="26sp"
+                        app:drawableEndCompat="@drawable/ic_chevron_down"
+                        app:drawableTint="@color/text" />
                 </LinearLayout>
             </LinearLayout>
 
