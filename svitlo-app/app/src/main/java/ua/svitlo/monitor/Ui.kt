@@ -55,3 +55,16 @@ class SvitloApp : android.app.Application() {
         ThemeMode.apply(Store(this).theme)
     }
 }
+
+/**
+ * Bottom sheets draw edge-to-edge, so their dim also greys the status bar.
+ * Keep the system bars in the app's background colour and icon style instead.
+ */
+fun com.google.android.material.bottomsheet.BottomSheetDialog.keepSystemBars(activity: Activity) {
+    val w = window ?: return
+    val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    @Suppress("DEPRECATION")
+    w.statusBarColor = activity.col(R.color.bg)
+    WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = !night
+}

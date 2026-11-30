@@ -290,6 +290,7 @@ class MainActivity : AppCompatActivity() {
         setMode(addMode)
         sheet.setContentView(root)
         (root.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        sheet.keepSystemBars(this)
         sheet.show()
     }
 

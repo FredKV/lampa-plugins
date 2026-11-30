@@ -153,6 +153,13 @@ class MonitorService : Service() {
                 lastError != null -> st.text + " · " + lastError
                 else -> st.text + checked
             }
+            // expanded view shows the check time next to the refresh link instead of in the text
+            val bigText = if (lastError != null) st.text + " · " + lastError else st.text
+            val checkedLabel = when {
+                refreshing -> ""
+                checked.isNotEmpty() -> checked
+                else -> ""
+            }
             val channel = if (Store(ctx).statusIcon) Notifier.CH_MONITOR else Notifier.CH_MONITOR_QUIET
             val refreshPi = PendingIntent.getForegroundService(
                 ctx, 101, Intent(ctx, MonitorService::class.java).setAction(ACTION_REFRESH),
@@ -162,8 +169,9 @@ class MonitorService : Service() {
             // custom body so the "Оновити" button is a visible rounded pill (system action buttons can't be styled)
             val big = android.widget.RemoteViews(ctx.packageName, R.layout.notif_monitor).apply {
                 setTextViewText(R.id.n_title, title)
-                setTextViewText(R.id.n_text, text)
+                setTextViewText(R.id.n_text, bigText)
                 setTextViewText(R.id.n_refresh, if (refreshing) "Оновлюю…" else "Оновити")
+                setTextViewText(R.id.n_checked, checkedLabel)
                 setOnClickPendingIntent(R.id.n_refresh, refreshPi)
             }
             val small = android.widget.RemoteViews(ctx.packageName, R.layout.notif_monitor_small).apply {
