@@ -76,6 +76,7 @@ object Notifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openApp(ctx))
             .setAutoCancel(true)
+            .setSilent(Store(ctx).isQuietNow())
             .setPriority(
                 if (channel == CH_CHANGES) NotificationCompat.PRIORITY_DEFAULT
                 else NotificationCompat.PRIORITY_HIGH
@@ -84,6 +85,17 @@ object Notifier {
         try {
             NotificationManagerCompat.from(ctx).notify(id, n)
         } catch (_: SecurityException) {
+        }
+    }
+
+    private var player: android.media.MediaPlayer? = null
+
+    /** Preview a notification sound in settings. */
+    fun playSound(ctx: Context, powerOn: Boolean) {
+        player?.release()
+        player = android.media.MediaPlayer.create(ctx, if (powerOn) R.raw.power_on else R.raw.power_off)?.apply {
+            setOnCompletionListener { it.release(); if (player === it) player = null }
+            start()
         }
     }
 

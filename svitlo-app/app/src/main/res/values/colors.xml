@@ -1,14 +1,25 @@
 <resources>
-    <color name="brand">#F2A900</color>
+    <color name="brand">#FFC93C</color>
     <color name="on_brand">#1B1300</color>
-    <color name="bg">#FAF7F0</color>
+    <color name="bg">#EEF1F4</color>
     <color name="surface">#FFFFFF</color>
-    <color name="text">#1C1B17</color>
-    <color name="text_muted">#6B675C</color>
+    <color name="tile">#F2F4F6</color>
+    <color name="text">#0F1113</color>
+    <color name="text_muted">#59616B</color>
+    <color name="line">#DDE1E6</color>
+    <color name="red">#C8102E</color>
+    <color name="red_soft">#FCE8EB</color>
+    <color name="red_dot">#E0314B</color>
+    <color name="green">#1A7F45</color>
+    <color name="green_dot">#22A35A</color>
+    <color name="green_soft">#DDF1E4</color>
+    <color name="chip_bg">#C8102E</color>
+    <color name="chip_text">#FFFFFF</color>
+    <color name="on_track">#0F1113</color>
+    <color name="on_knob">#FFFFFF</color>
+    <color name="off_track">#C9CED5</color>
+    <!-- widget (same in both themes) -->
     <color name="power_on">#2E9E5B</color>
     <color name="power_off">#D64541</color>
-    <color name="power_on_soft">#D9F0E2</color>
-    <color name="power_off_soft">#F8DAD8</color>
-    <color name="track">#E7E2D6</color>
     <color name="ic_bg">#1F2A44</color>
 </resources>

@@ -2,80 +2,82 @@ package ua.svitlo.monitor
 
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
+import android.view.Gravity
 import android.view.View
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
-import java.util.Date
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private lateinit var store: Store
     private lateinit var swipe: SwipeRefreshLayout
-    private lateinit var statusCard: MaterialCardView
+    private lateinit var dateText: TextView
+    private lateinit var queueBtn: TextView
+    private lateinit var iconBox: FrameLayout
+    private lateinit var icon: ImageView
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
-    private lateinit var daysBox: LinearLayout
-    private lateinit var meta: TextView
+    private lateinit var tileTotal: TextView
+    private lateinit var tileNext: TextView
     private lateinit var error: TextView
-    private lateinit var btnExact: MaterialButton
-    private lateinit var btnBattery: MaterialButton
-    private lateinit var intervalRow: View
+    private lateinit var todayBar: DayBar
+    private lateinit var timeline: LinearLayout
+    private lateinit var otherDays: LinearLayout
+    private lateinit var meta: TextView
     private var days: List<Day>? = null
     private var ticker: Job? = null
-
-    private val leadOptions = listOf(0 to "Не нагадувати", 15 to "За 15 хв", 30 to "За 30 хв", 60 to "За 1 год", 120 to "За 2 год")
 
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applySystemBars()
         store = Store(this)
         Notifier.createChannels(this)
 
         swipe = findViewById(R.id.swipe)
-        statusCard = findViewById(R.id.status_card)
+        dateText = findViewById(R.id.date_text)
+        queueBtn = findViewById(R.id.queue_btn)
+        iconBox = findViewById(R.id.status_icon_box)
+        icon = findViewById(R.id.status_icon)
         statusTitle = findViewById(R.id.status_title)
         statusSub = findViewById(R.id.status_sub)
-        daysBox = findViewById(R.id.days_container)
-        meta = findViewById(R.id.meta_text)
+        tileTotal = findViewById(R.id.tile_total)
+        tileNext = findViewById(R.id.tile_next)
         error = findViewById(R.id.error_text)
-        btnExact = findViewById(R.id.btn_exact)
-        btnBattery = findViewById(R.id.btn_battery)
-        intervalRow = findViewById(R.id.monitor_interval_row)
+        todayBar = findViewById(R.id.today_bar)
+        timeline = findViewById(R.id.timeline)
+        otherDays = findViewById(R.id.other_days)
+        meta = findViewById(R.id.meta_text)
 
-        swipe.setColorSchemeColors(ContextCompat.getColor(this, R.color.brand))
+        swipe.setColorSchemeColors(col(R.color.on_knob))
+        swipe.setProgressBackgroundColorSchemeColor(col(R.color.on_track))
         swipe.setOnRefreshListener { refresh() }
-
-        setupQueueSpinner()
-        setupSettings()
+        queueBtn.setOnClickListener { pickQueue() }
+        findViewById<ImageButton>(R.id.btn_settings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
 
         if (Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this)) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -90,8 +92,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        btnExact.visibility = if (Alarms.canExact(this)) View.GONE else View.VISIBLE
-        updateMonitorUi()
+        days = store.cachedDays() ?: days
+        render()
         ticker = lifecycleScope.launch {
             while (isActive) {
                 delay(30_000)
@@ -106,100 +108,21 @@ class MainActivity : AppCompatActivity() {
         ticker?.cancel()
     }
 
-    private fun setupQueueSpinner() {
-        val spinner = findViewById<Spinner>(R.id.queue_spinner)
-        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            Api.QUEUES.map { "черга $it" })
-        spinner.setSelection(Api.QUEUES.indexOf(store.queue).coerceAtLeast(0))
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                val q = Api.QUEUES[pos]
+    private fun pickQueue() {
+        val labels = Api.QUEUES.map { "Черга $it" }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Ваша черга")
+            .setSingleChoiceItems(labels, Api.QUEUES.indexOf(store.queue)) { dlg, which ->
+                val q = Api.QUEUES[which]
                 if (q != store.queue) {
                     store.queue = q
                     days = store.cachedDays()
                     render()
                     refresh()
                 }
+                dlg.dismiss()
             }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-    }
-
-    private fun setupSettings() {
-        val lead = findViewById<Spinner>(R.id.lead_spinner)
-        lead.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, leadOptions.map { it.second })
-        lead.setSelection(leadOptions.indexOfFirst { it.first == store.leadMinutes }.coerceAtLeast(0))
-        lead.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                val m = leadOptions[pos].first
-                if (m != store.leadMinutes) {
-                    store.leadMinutes = m
-                    days?.let { Alarms.reschedule(this@MainActivity, it) }
-                }
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-        findViewById<MaterialSwitch>(R.id.switch_off).apply {
-            isChecked = store.notifyOff
-            setOnCheckedChangeListener { _, c -> store.notifyOff = c }
-        }
-        findViewById<MaterialSwitch>(R.id.switch_restore).apply {
-            isChecked = store.notifyRestore
-            setOnCheckedChangeListener { _, c -> store.notifyRestore = c }
-        }
-        findViewById<MaterialSwitch>(R.id.switch_changes).apply {
-            isChecked = store.notifyChanges
-            setOnCheckedChangeListener { _, c -> store.notifyChanges = c }
-        }
-        val intervals = listOf(5, 10)
-        val intervalSpinner = findViewById<Spinner>(R.id.monitor_interval)
-        intervalSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            intervals.map { "кожні $it хв" })
-        intervalSpinner.setSelection(intervals.indexOf(store.monitorInterval).coerceAtLeast(0))
-        intervalSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                val m = intervals[pos]
-                if (m != store.monitorInterval) {
-                    store.monitorInterval = m
-                    if (store.monitorEnabled) MonitorService.start(this@MainActivity)
-                }
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-        findViewById<MaterialSwitch>(R.id.switch_monitor).apply {
-            isChecked = store.monitorEnabled
-            setOnCheckedChangeListener { _, c ->
-                store.monitorEnabled = c
-                if (c) {
-                    if (Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this@MainActivity)) {
-                        notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    MonitorService.start(this@MainActivity)
-                } else {
-                    MonitorService.stop(this@MainActivity)
-                }
-                updateMonitorUi()
-            }
-        }
-        btnBattery.setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            }
-        }
-        btnExact.setOnClickListener {
-            if (Build.VERSION.SDK_INT >= 31) {
-                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
-            }
-        }
-    }
-
-    private fun updateMonitorUi() {
-        val on = store.monitorEnabled
-        intervalRow.visibility = if (on) View.VISIBLE else View.GONE
-        val ignoring = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        btnBattery.visibility = if (on && !ignoring) View.VISIBLE else View.GONE
+            .show()
     }
 
     private fun refresh() {
@@ -220,101 +143,202 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val list = days
         val now = ZonedDateTime.now(KYIV)
         val today = now.toLocalDate()
+        dateText.text = Schedule.longDate(today)
+        queueBtn.text = "Черга ${store.queue}"
+        val list = days
+        renderStatus(list, now)
+
+        val todayDay = list?.firstOrNull { it.date == today }
+        todayBar.bind(today, todayDay?.outages)
+        renderTimeline(todayDay, list, now)
+        renderOtherDays(list, today)
+
+        val fetched = if (store.lastFetch > 0) Schedule.hm(Instant.ofEpochMilli(store.lastFetch).atZone(KYIV)) else "—"
+        val approved = list?.lastOrNull()?.approvedSince?.let { a ->
+            val p = a.split(" ")
+            if (p.size == 2) "${p[0].take(5)} о ${p[1]}" else a
+        }
+        meta.text = buildString {
+            if (approved != null) append("Затверджено $approved\n")
+            append("Перевірено о $fetched")
+        }
+    }
+
+    private fun setIcon(state: Boolean?) {
+        val (bg, tint, res) = when (state) {
+            false -> Triple(R.color.red_soft, R.color.red_dot, R.drawable.ic_bulb_off)
+            true -> Triple(R.color.green_soft, R.color.green_dot, R.drawable.ic_bulb_on)
+            null -> Triple(R.color.tile, R.color.text_muted, R.drawable.ic_bulb_on)
+        }
+        iconBox.background = oval(col(bg))
+        icon.setImageResource(res)
+        icon.setColorFilter(col(tint))
+    }
+
+    private fun renderStatus(list: List<Day>?, now: ZonedDateTime) {
+        val today = now.toLocalDate()
         if (list == null) {
-            setCard(null)
+            setIcon(null)
             statusTitle.text = "Немає даних"
-            statusSub.text = "Потягніть вниз, щоб завантажити графік"
-            daysBox.removeAllViews()
-            meta.text = ""
+            statusSub.text = "Потягніть вниз, щоб завантажити"
+            statusSub.setTextColor(col(R.color.text_muted))
+            tileTotal.text = "—"; tileNext.text = "—"
             return
         }
         val s = Schedule.status(list, now)
         when {
             s.current != null -> {
-                setCard(false)
+                setIcon(false)
                 statusTitle.text = "Світла немає"
-                statusSub.text = "За графіком до ${Schedule.whenLabel(s.current.end, today)} " +
-                    "(ще ${Schedule.duration(Duration.between(now, s.current.end))})"
+                val until = if (s.current.end.toLocalDate() == today) Schedule.hm(s.current.end)
+                else Schedule.whenLabel(s.current.end, today)
+                statusSub.text = "до $until · ще ${Schedule.duration(Duration.between(now, s.current.end))}"
+                statusSub.setTextColor(col(R.color.red))
             }
             !s.hasData -> {
-                setCard(null)
+                setIcon(null)
                 statusTitle.text = "Немає даних"
-                statusSub.text = "Графік для черги ${store.queue} ще не опубліковано"
+                statusSub.text = "Графік ще не опубліковано"
+                statusSub.setTextColor(col(R.color.text_muted))
             }
             else -> {
-                setCard(true)
+                setIcon(true)
                 statusTitle.text = "Світло є"
-                statusSub.text = s.next?.let {
-                    "Наступне вимкнення ${Schedule.whenLabel(it.start, today)}–${Schedule.hm(it.end)} " +
-                        "(через ${Schedule.duration(Duration.between(now, it.start))})"
-                } ?: "Вимкнень за графіком не заплановано"
-            }
-        }
-
-        daysBox.removeAllViews()
-        val visible = list.filter { !it.date.isBefore(today) }
-        if (visible.isEmpty()) {
-            daysBox.addView(text("На сьогодні графік ще не опубліковано", R.color.text_muted, 15f))
-        }
-        for (d in visible) daysBox.addView(dayView(d, today))
-
-        val last = list.lastOrNull()
-        val fetched = if (store.lastFetch > 0)
-            SimpleDateFormat("dd.MM HH:mm", Locale("uk")).format(Date(store.lastFetch)) else "—"
-        meta.text = buildString {
-            last?.approvedSince?.let { append("Графік затверджено: $it\n") }
-            last?.createdAt?.let { append("Створено: $it\n") }
-            append("Перевірено: $fetched")
-        }
-    }
-
-    private fun setCard(on: Boolean?) {
-        val color = when (on) {
-            true -> R.color.power_on_soft
-            false -> R.color.power_off_soft
-            null -> R.color.track
-        }
-        statusCard.setCardBackgroundColor(ContextCompat.getColor(this, color))
-    }
-
-    private fun dayView(d: Day, today: LocalDate): View {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(16), 0, 0)
-        }
-        box.addView(text(Schedule.dayLabel(d.date, today), R.color.text, 18f).apply {
-            typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukrainehead_medium)
-        })
-        box.addView(DayBar(this).apply {
-            bind(d)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
-        })
-        when {
-            d.outages == null -> box.addView(text("Немає даних для черги ${store.queue}", R.color.text_muted, 15f))
-            d.outages.isEmpty() -> box.addView(text("Вимкнень не заплановано", R.color.power_on, 15f))
-            else -> {
-                val total = d.outages.fold(Duration.ZERO) { acc, o -> acc + Duration.between(o.start, o.end) }
-                for (o in d.outages) {
-                    box.addView(text("⚡ ${Schedule.range(o)}  ·  ${Schedule.duration(Duration.between(o.start, o.end))}",
-                        R.color.power_off, 16f))
+                if (s.next != null) {
+                    statusSub.text = "вимкнення через ${Schedule.duration(Duration.between(now, s.next.start))}"
+                    statusSub.setTextColor(col(R.color.text_muted))
+                } else {
+                    statusSub.text = "вимкнень не заплановано"
+                    statusSub.setTextColor(col(R.color.green))
                 }
-                box.addView(text("Разом без світла: ${Schedule.duration(total)}", R.color.text_muted, 13f))
             }
         }
-        return box
+        val todayOut = list.firstOrNull { it.date == today }?.outages
+        tileTotal.text = todayOut?.let { o ->
+            Schedule.duration(o.fold(Duration.ZERO) { acc, x -> acc + Duration.between(x.start, x.end) })
+        } ?: "—"
+        tileNext.text = s.next?.let {
+            if (it.start.toLocalDate() == today) Schedule.hm(it.start) else Schedule.whenLabel(it.start, today)
+        } ?: "—"
     }
 
-    private fun text(s: String, color: Int, size: Float, bold: Boolean = false) = TextView(this).apply {
+    private fun renderTimeline(day: Day?, list: List<Day>?, now: ZonedDateTime) {
+        timeline.removeAllViews()
+        val outages = day?.outages
+        if (outages == null) {
+            timeline.addView(text("Графік на сьогодні ще не опубліковано", R.color.text_muted, 14f))
+            return
+        }
+        val segs = Schedule.segments(day.date, Schedule.merged(list.orEmpty()))
+        segs.forEachIndexed { i, seg ->
+            val current = !now.isBefore(seg.start) && now.isBefore(seg.end)
+            timeline.addView(timelineRow(seg, day.date, current, i == segs.lastIndex, now))
+        }
+    }
+
+    private fun timelineRow(seg: Segment, date: LocalDate, current: Boolean, last: Boolean, now: ZonedDateTime): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val dotColor = col(if (seg.off) R.color.red_dot else R.color.green_dot)
+
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(dp(20), LinearLayout.LayoutParams.MATCH_PARENT)
+        }
+        val dotSize = if (current) 20 else 12
+        left.addView(View(this).apply {
+            background = if (current) oval(dotColor, col(if (seg.off) R.color.red_soft else R.color.green_soft), 4f)
+            else oval(dotColor)
+            layoutParams = LinearLayout.LayoutParams(dp(dotSize), dp(dotSize)).apply {
+                topMargin = dp(if (current) 0 else 4)
+            }
+        })
+        if (!last) left.addView(View(this).apply {
+            setBackgroundColor(col(R.color.line))
+            layoutParams = LinearLayout.LayoutParams(dp(2), 0, 1f)
+        })
+        row.addView(left)
+
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, if (last) 0 else dp(18))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(text("${Schedule.hm(seg.start)} – ${Schedule.endLabel(seg.end, date)}", R.color.text, 15f,
+            medium = current).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(0, 0, 0, 0)
+        })
+        if (current) top.addView(TextView(this).apply {
+            text = "зараз"
+            textSize = 12f
+            typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukraine_medium)
+            setTextColor(col(R.color.chip_text))
+            background = rounded(col(R.color.chip_bg), 10f)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+        })
+        right.addView(top)
+        val len = Schedule.duration(Duration.between(seg.start, seg.end))
+        right.addView(text(if (seg.off) "Вимкнення · $len" else "Світло є", if (seg.off) R.color.red else R.color.green, 13f))
+        if (current) {
+            val frac = Duration.between(seg.start, now).seconds.toFloat() /
+                Duration.between(seg.start, seg.end).seconds.coerceAtLeast(1)
+            val track = LinearLayout(this).apply {
+                background = rounded(col(R.color.line), 3f)
+                weightSum = 1f
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply {
+                    topMargin = dp(8)
+                }
+            }
+            track.addView(View(this).apply {
+                background = rounded(dotColor, 3f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, frac.coerceIn(0.02f, 1f))
+            })
+            right.addView(track)
+        }
+        row.addView(right)
+        return row
+    }
+
+    private fun renderOtherDays(list: List<Day>?, today: LocalDate) {
+        otherDays.removeAllViews()
+        val future = list.orEmpty().filter { it.date.isAfter(today) }.toMutableList()
+        if (future.none { it.date == today.plusDays(1) }) future.add(0, Day(today.plusDays(1), null, null, null))
+        for (d in future) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(col(R.color.surface), 20f)
+                setPadding(dp(18), dp(16), dp(18), dp(16))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) }
+            }
+            card.addView(text(Schedule.dayLabel(d.date, today), R.color.text, 15f, medium = true).apply { setPadding(0, 0, 0, 0) })
+            when {
+                d.outages == null -> card.addView(text("Графік ще не опубліковано", R.color.text_muted, 13f))
+                d.outages.isEmpty() -> card.addView(text("Вимкнень не заплановано", R.color.green, 13f))
+                else -> {
+                    card.addView(DayBar(this).apply {
+                        bind(d.date, d.outages)
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+                    })
+                    val total = d.outages.fold(Duration.ZERO) { acc, o -> acc + Duration.between(o.start, o.end) }
+                    card.addView(text(d.outages.joinToString(", ") { Schedule.range(it) } +
+                        " · ${Schedule.duration(total)}", R.color.red, 13f))
+                }
+            }
+            otherDays.addView(card)
+        }
+    }
+
+    private fun text(s: String, color: Int, size: Float, medium: Boolean = false) = TextView(this).apply {
         text = s
         textSize = size
-        setTextColor(ContextCompat.getColor(this@MainActivity, color))
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(4), 0, 0)
+        setTextColor(col(color))
+        if (medium) typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukraine_medium)
+        setPadding(0, dp(2), 0, 0)
     }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }

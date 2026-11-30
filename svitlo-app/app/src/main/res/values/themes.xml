@@ -1,10 +1,14 @@
 <resources>
     <style name="Theme.Svitlo" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand</item>
-        <item name="colorOnPrimary">@color/on_brand</item>
-        <item name="colorSecondary">@color/brand</item>
+        <item name="colorPrimary">@color/on_track</item>
+        <item name="colorOnPrimary">@color/on_knob</item>
+        <item name="colorSecondary">@color/on_track</item>
+        <item name="colorOutline">@color/off_track</item>
+        <item name="colorSurfaceContainerHighest">@color/off_track</item>
         <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowBackground">@color/bg</item>
         <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/text</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:fontFamily">@font/eukraine</item>

@@ -33,7 +33,7 @@ object Alarms {
         }
         val now = ZonedDateTime.now(KYIV)
         val codes = HashSet<String>()
-        val lead = store.leadMinutes
+        val lead = store.effectiveLead
         for (o in Schedule.merged(days)) {
             if (!o.end.isAfter(now)) continue
             if (lead > 0) {
@@ -78,8 +78,8 @@ class AlarmReceiver : BroadcastReceiver() {
         // Only alert if the outage is still in the current cached schedule.
         val stillPlanned = store.cachedDays()?.let { Schedule.merged(it).contains(o) } ?: false
         when (intent.getStringExtra("type")) {
-            Alarms.T_WARN -> if (stillPlanned && store.leadMinutes > 0)
-                Notifier.warn(ctx, store.queue, o, intent.getIntExtra("lead", store.leadMinutes))
+            Alarms.T_WARN -> if (stillPlanned && store.effectiveLead > 0)
+                Notifier.warn(ctx, store.queue, o, intent.getIntExtra("lead", store.effectiveLead))
             Alarms.T_START -> if (stillPlanned && store.notifyOff)
                 Notifier.off(ctx, store.queue, o)
             Alarms.T_END -> if (stillPlanned && store.notifyRestore)

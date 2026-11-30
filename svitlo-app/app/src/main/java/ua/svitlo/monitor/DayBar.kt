@@ -4,44 +4,45 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
-import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/** 24-hour strip: green = power on, red = planned outage, dark line = now. */
-class DayBar(ctx: Context) : View(ctx) {
+/** 24-hour strip: soft green = power on, red = planned outage, line = now, hour labels below. */
+class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     private val d = resources.displayMetrics.density
-    private val on = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(ctx, R.color.power_on_soft) }
-    private val unknown = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(ctx, R.color.track) }
-    private val off = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(ctx, R.color.power_off) }
-    private val nowP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ContextCompat.getColor(ctx, R.color.text); strokeWidth = 2.5f * d
-    }
+    private val on = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.col(R.color.green_soft) }
+    private val unknown = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.col(R.color.tile) }
+    private val off = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.col(R.color.red_dot) }
+    private val nowP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.col(R.color.text); strokeWidth = 2f * d }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ContextCompat.getColor(ctx, R.color.text_muted); textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics)
-        textAlign = Paint.Align.CENTER
-        typeface = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.eukraine_regular)
+        color = ctx.col(R.color.text_muted)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
+        typeface = ResourcesCompat.getFont(ctx, R.font.eukraine_regular)
     }
+    private val bar = RectF()
+    private val seg = RectF()
 
     private var date: LocalDate = LocalDate.now(KYIV)
     private var outages: List<Outage>? = null
 
-    fun bind(day: Day) {
-        date = day.date; outages = day.outages; invalidate()
+    fun bind(date: LocalDate, outages: List<Outage>?) {
+        this.date = date; this.outages = outages; invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (40 * d).toInt())
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (44 * d).toInt())
     }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
-        val barH = 22 * d
+        val barH = 24 * d
         val r = 8 * d
-        val bar = RectF(0f, 0f, w, barH)
+        bar.set(0f, 0f, w, barH)
         c.drawRoundRect(bar, r, r, if (outages == null) unknown else on)
 
         val dayStart = date.atStartOfDay(KYIV)
@@ -52,18 +53,25 @@ class DayBar(ctx: Context) : View(ctx) {
         c.save()
         c.clipRect(bar)
         for (o in outages.orEmpty()) {
-            c.drawRoundRect(RectF(x(o.start), 0f, x(o.end), barH), r / 2, r / 2, off)
+            seg.set(x(o.start), 0f, x(o.end), barH)
+            c.drawRect(seg, off)
         }
         c.restore()
 
         val now = ZonedDateTime.now(KYIV)
         if (now.toLocalDate() == date) {
-            val nx = x(now)
-            c.drawLine(nx, -2 * d, nx, barH + 2 * d, nowP)
+            val nx = x(now).coerceIn(1 * d, w - 1 * d)
+            c.drawLine(nx, 0f, nx, barH, nowP)
         }
-        for (h in 0..24 step 6) {
-            val lx = (h / 24f * w).coerceIn(8 * d, w - 8 * d)
-            c.drawText(h.toString().padStart(2, '0'), lx, barH + 14 * d, label)
+        val y = barH + 16 * d
+        val labels = listOf("00", "06", "12", "18", "24")
+        labels.forEachIndexed { i, s ->
+            label.textAlign = when (i) {
+                0 -> Paint.Align.LEFT
+                labels.lastIndex -> Paint.Align.RIGHT
+                else -> Paint.Align.CENTER
+            }
+            c.drawText(s, i / 4f * w, y, label)
         }
     }
 }

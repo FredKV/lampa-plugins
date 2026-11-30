@@ -12,8 +12,42 @@ class Store(ctx: Context) {
 
     /** Minutes before an outage to warn; 0 disables. */
     var leadMinutes: Int
-        get() = p.getInt("lead", 30)
+        get() = p.getInt("lead", 30).takeIf { it > 0 } ?: 30
         set(v) = p.edit().putInt("lead", v).apply()
+
+    var remindEnabled: Boolean
+        get() = p.getBoolean("remind", p.getInt("lead", 30) > 0)
+        set(v) = p.edit().putBoolean("remind", v).apply()
+
+    /** Minutes before an outage to warn, 0 = off. */
+    val effectiveLead: Int get() = if (remindEnabled) leadMinutes else 0
+
+    var quietEnabled: Boolean
+        get() = p.getBoolean("quiet", false)
+        set(v) = p.edit().putBoolean("quiet", v).apply()
+
+    /** Minutes from midnight. */
+    var quietStart: Int
+        get() = p.getInt("quiet_start", 23 * 60)
+        set(v) = p.edit().putInt("quiet_start", v).apply()
+
+    var quietEnd: Int
+        get() = p.getInt("quiet_end", 7 * 60)
+        set(v) = p.edit().putInt("quiet_end", v).apply()
+
+    fun isQuietNow(): Boolean {
+        if (!quietEnabled) return false
+        val t = java.time.LocalTime.now(KYIV)
+        val m = t.hour * 60 + t.minute
+        val s = quietStart
+        val e = quietEnd
+        return if (s == e) false else if (s < e) m in s until e else (m >= s || m < e)
+    }
+
+    /** ThemeMode.SYSTEM / LIGHT / DARK */
+    var theme: Int
+        get() = p.getInt("theme", 0)
+        set(v) = p.edit().putInt("theme", v).apply()
 
     var notifyOff: Boolean
         get() = p.getBoolean("notify_off", true)

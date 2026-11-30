@@ -21,6 +21,9 @@ data class Day(
     val approvedSince: String?,
 )
 
+/** A stretch of one day with power on (off=false) or off. */
+data class Segment(val start: ZonedDateTime, val end: ZonedDateTime, val off: Boolean)
+
 data class Status(val current: Outage?, val next: Outage?, val hasData: Boolean)
 
 object Schedule {
@@ -95,6 +98,36 @@ object Schedule {
     fun signature(days: List<Day>): String = days.joinToString("|") { d ->
         d.date.toString() + "=" + (d.outages?.joinToString(",") { hm(it.start) + "-" + hm(it.end) } ?: "none")
     }
+
+    private val MONTHS = listOf("січня", "лютого", "березня", "квітня", "травня", "червня",
+        "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
+    private val WEEKDAYS_CAP = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд")
+
+    /** "Пн, 30 листопада" */
+    fun longDate(d: LocalDate): String =
+        "${WEEKDAYS_CAP[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
+
+    /** Outages of [all] clipped to [date], as alternating on/off segments covering the whole day. */
+    fun segments(date: LocalDate, all: List<Outage>): List<Segment> {
+        val ds = date.atStartOfDay(KYIV)
+        val de = date.plusDays(1).atStartOfDay(KYIV)
+        val out = ArrayList<Segment>()
+        var cur = ds
+        for (o in all) {
+            if (!o.end.isAfter(ds) || !o.start.isBefore(de)) continue
+            val s = if (o.start.isBefore(ds)) ds else o.start
+            val e = if (o.end.isAfter(de)) de else o.end
+            if (s.isAfter(cur)) out += Segment(cur, s, false)
+            out += Segment(s, e, true)
+            cur = e
+        }
+        if (cur.isBefore(de)) out += Segment(cur, de, false)
+        return out
+    }
+
+    /** End label: "24:00" for midnight that closes the day. */
+    fun endLabel(t: ZonedDateTime, date: LocalDate): String =
+        if (t.toLocalDate() == date.plusDays(1) && t.toLocalTime() == java.time.LocalTime.MIDNIGHT) "24:00" else hm(t)
 
     fun hm(t: ZonedDateTime): String = t.withZoneSameInstant(KYIV).format(HM)
 
