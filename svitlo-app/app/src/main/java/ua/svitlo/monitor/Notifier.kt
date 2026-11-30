@@ -66,11 +66,12 @@ object Notifier {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
-    private fun post(ctx: Context, channel: String, id: Int, title: String, text: String) {
+    private fun post(ctx: Context, channel: String, id: Int, title: String, text: String,
+                     icon: Int = R.drawable.ic_notify) {
         createChannels(ctx)
         if (!canPost(ctx)) return
         val n = NotificationCompat.Builder(ctx, channel)
-            .setSmallIcon(R.drawable.ic_notify)
+            .setSmallIcon(icon)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -97,9 +98,10 @@ object Notifier {
 
     fun off(ctx: Context, queue: String, o: Outage) =
         post(ctx, CH_OFF, ID_ALERT, "Світло вимкнули за графіком",
-            "Черга $queue: до ${Schedule.hm(o.end)} (${Schedule.duration(Duration.between(o.start, o.end))})")
+            "Черга $queue: до ${Schedule.hm(o.end)} (${Schedule.duration(Duration.between(o.start, o.end))})",
+            icon = R.drawable.ic_notify_off)
 
     fun restore(ctx: Context, queue: String, o: Outage) =
-        post(ctx, CH_ON, ID_ALERT, "Світло має з'явитися",
+        post(ctx, CH_ON, ID_ALERT, "Світло увімкнено",
             "Черга $queue: вимкнення ${Schedule.range(o)} за графіком завершилося")
 }

@@ -132,12 +132,12 @@ class MonitorService : Service() {
             val st = StatusText.of(ctx)
             val icon = when (st.powerOn) {
                 true -> "💡 "
-                false -> "🌑 "
+                false -> ""
                 null -> ""
             }
             val text = st.text + (lastError?.let { " · $it" } ?: "")
             return NotificationCompat.Builder(ctx, Notifier.CH_MONITOR)
-                .setSmallIcon(R.drawable.ic_notify)
+                .setSmallIcon(if (st.powerOn == false) R.drawable.ic_notify_off else R.drawable.ic_notify)
                 .setContentTitle(icon + st.title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
