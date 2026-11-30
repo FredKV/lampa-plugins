@@ -6,6 +6,11 @@ import android.content.SharedPreferences
 class Store(ctx: Context) {
     private val p: SharedPreferences = ctx.getSharedPreferences("svitlo", Context.MODE_PRIVATE)
 
+    /** The user has picked a queue on the welcome screen. Older installs that already have data count as done. */
+    var onboarded: Boolean
+        get() = p.getBoolean("onboarded", p.contains("queue") || p.contains("json"))
+        set(v) = p.edit().putBoolean("onboarded", v).apply()
+
     var queue: String
         get() = p.getString("queue", "4.2") ?: "4.2"
         set(v) = p.edit().putString("queue", v).apply()

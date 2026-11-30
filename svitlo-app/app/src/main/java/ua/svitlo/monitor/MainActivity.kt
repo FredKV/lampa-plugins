@@ -50,6 +50,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // first launch: let the user pick a queue before anything is fetched or scheduled
+        if (!Store(this).onboarded) {
+            startActivity(android.content.Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_main)
         applySystemBars()
         store = Store(this)
