@@ -20,4 +20,6 @@
     <color name="off_track">#23272C</color>
     <color name="off_border">#8A929C</color>
     <color name="off_knob">#8A929C</color>
+    <color name="bg_fade_top">#000F1113</color>
+    <color name="bg_fade_mid">#E60F1113</color>
 </resources>

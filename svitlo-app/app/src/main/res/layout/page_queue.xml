@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout
     android:id="@+id/swipe"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -17,9 +21,9 @@
             android:paddingStart="16dp"
             android:paddingTop="20dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="24dp">
+            android:paddingBottom="120dp">
 
-            <!-- Header: title and queue on one line, date below -->
+            <!-- Header: title over date on the left; queue on the date's baseline -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -29,14 +33,28 @@
                 android:paddingTop="4dp"
                 android:paddingEnd="4dp">
 
-                <TextView
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="@font/eukrainehead_bold"
-                    android:text="@string/app_name"
-                    android:textColor="@color/text"
-                    android:textSize="22sp" />
+                    android:baselineAlignedChildIndex="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/eukrainehead_bold"
+                        android:text="@string/app_name"
+                        android:textColor="@color/text"
+                        android:textSize="22sp" />
+
+                    <TextView
+                        android:id="@+id/date_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/queue_btn"
@@ -70,15 +88,6 @@
                         app:drawableTint="@color/text" />
                 </LinearLayout>
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/date_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp" />
 
             <!-- Status card -->
             <LinearLayout
@@ -249,37 +258,40 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:minHeight="16dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="4dp">
-
-                <TextView
-                    android:id="@+id/meta_text"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:textColor="@color/text_muted"
-                    android:textSize="12sp" />
-
-                <ImageButton
-                    android:id="@+id/btn_settings"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:background="@drawable/bg_circle"
-                    android:contentDescription="Налаштування сповіщень"
-                    android:src="@drawable/ic_gear"
-                    app:tint="@color/text" />
-            </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <!-- Pinned footer: content fades out underneath it -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_footer_fade"
+        android:clickable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingTop="40dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/meta_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <ImageButton
+            android:id="@+id/btn_settings"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/bg_circle"
+            android:contentDescription="Налаштування сповіщень"
+            android:elevation="2dp"
+            android:src="@drawable/ic_gear"
+            app:tint="@color/text" />
+    </LinearLayout>
+</FrameLayout>
