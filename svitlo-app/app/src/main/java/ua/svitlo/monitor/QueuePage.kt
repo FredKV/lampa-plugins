@@ -64,6 +64,7 @@ class QueuePage(val root: View) {
     private var currentSeg: Segment? = null
     private var countdown: TextView? = null
     private var progress: View? = null
+    private var countdownLabel = ""
     private var pulse: ValueAnimator? = null
     private var renderedKey: String? = null
     private var renderedMinute = -1L
@@ -179,6 +180,8 @@ class QueuePage(val root: View) {
         val date = today.plusDays(selectedDay.toLong())
         val day = s.days?.firstOrNull { it.date == date }
         dayDate.text = Schedule.dayLabel(date, today)
+        // today's date is already in the header: show it here only for tomorrow
+        dayDate.visibility = if (selectedDay == 0) View.GONE else View.VISIBLE
         todayBar.bind(date, day?.outages)
         renderTimeline(day, date, s.days, now)
         val fetched = if (s.lastFetch > 0) Schedule.hm(Instant.ofEpochMilli(s.lastFetch).atZone(KYIV)) else "—"
@@ -260,11 +263,13 @@ class QueuePage(val root: View) {
         val segs = Schedule.segments(day.date, Schedule.merged(list.orEmpty()))
         segs.forEachIndexed { i, seg ->
             val current = !now.isBefore(seg.start) && now.isBefore(seg.end)
-            timeline.addView(timelineRow(seg, day.date, current, i == segs.lastIndex, now))
+            val outageNext = segs.getOrNull(i + 1)?.off == true
+            timeline.addView(timelineRow(seg, day.date, current, i == segs.lastIndex, now, outageNext))
         }
     }
 
-    private fun timelineRow(seg: Segment, date: LocalDate, current: Boolean, last: Boolean, now: ZonedDateTime): View {
+    private fun timelineRow(seg: Segment, date: LocalDate, current: Boolean, last: Boolean, now: ZonedDateTime,
+                            outageNext: Boolean): View {
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
         val dotColor = ctx.col(if (seg.off) R.color.red_dot else R.color.green_dot)
 
@@ -326,7 +331,11 @@ class QueuePage(val root: View) {
         right.addView(text(if (seg.off) "Вимкнення · $len" else "Світло є", if (seg.off) R.color.red else R.color.green, 13f))
         if (current) {
             currentSeg = seg
-            if (seg.off) countdown = text("", R.color.text, 13f).also { right.addView(it) }
+            // countdown to the end of the period: until power is back, or until the next outage
+            if (seg.off || outageNext) {
+                countdownLabel = if (seg.off) "До ввімкнення: " else "До вимкнення: "
+                countdown = text("", R.color.text, 13f).also { right.addView(it) }
+            }
             val track = LinearLayout(ctx).apply {
                 background = ctx.rounded(ctx.col(R.color.line), 3f)
                 weightSum = 1f
@@ -348,7 +357,7 @@ class QueuePage(val root: View) {
     /** Countdown "До ввімкнення: HH:MM:SS" and the progress bar of the current period. */
     private fun updateLive(now: ZonedDateTime) {
         val seg = currentSeg ?: return
-        countdown?.text = "До ввімкнення: " + QueueList.hms(Duration.between(now, seg.end).seconds)
+        countdown?.text = countdownLabel + QueueList.hms(Duration.between(now, seg.end).seconds)
         progress?.let { v ->
             val frac = Duration.between(seg.start, now).seconds.toFloat() /
                 Duration.between(seg.start, seg.end).seconds.coerceAtLeast(1)
