@@ -38,8 +38,7 @@ class QueuePage(val root: View) {
     private val queueNum: TextView = root.findViewById(R.id.queue_num)
     val settingsBtn: ImageButton = root.findViewById(R.id.btn_settings)
     private val dateText: TextView = root.findViewById(R.id.date_text)
-    private val iconBox: FrameLayout = root.findViewById(R.id.status_icon_box)
-    private val icon: ImageView = root.findViewById(R.id.status_icon)
+    private val bulbView: StatusBulb = root.findViewById(R.id.status_icon_box)
     private val statusTitle: TextView = root.findViewById(R.id.status_title)
     private val statusSub: TextView = root.findViewById(R.id.status_sub)
     private val tileTotal: TextView = root.findViewById(R.id.tile_total)
@@ -93,6 +92,7 @@ class QueuePage(val root: View) {
 
     fun setAnimationsEnabled(on: Boolean) {
         animationsOn = on
+        bulbView.setAnimating(on)
         if (on) pulse?.let { if (it.isPaused) it.resume() else if (!it.isStarted) it.start() }
         else pulse?.pause()
     }
@@ -140,14 +140,7 @@ class QueuePage(val root: View) {
     }
 
     private fun setIcon(st: Boolean?) {
-        val (bg, tint, res) = when (st) {
-            false -> Triple(R.color.red_soft, R.color.red_dot, R.drawable.ic_bulb_off)
-            true -> Triple(R.color.green_soft, R.color.green_dot, R.drawable.ic_bulb_on)
-            null -> Triple(R.color.tile, R.color.text_muted, R.drawable.ic_bulb_on)
-        }
-        iconBox.background = ctx.oval(ctx.col(bg))
-        icon.setImageResource(res)
-        icon.setColorFilter(ctx.col(tint))
+        bulbView.state = st
     }
 
     private fun renderStatus(now: ZonedDateTime) {

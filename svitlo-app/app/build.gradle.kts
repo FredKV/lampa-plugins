@@ -13,8 +13,8 @@ android {
         applicationId = "ua.svitlo.monitor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "3.7"
+        versionCode = 27
+        versionName = "3.8"
     }
 
     signingConfigs {

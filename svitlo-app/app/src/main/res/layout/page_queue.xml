@@ -104,18 +104,11 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <FrameLayout
+                    <ua.svitlo.monitor.StatusBulb
                         android:id="@+id/status_icon_box"
-                        android:layout_width="52dp"
-                        android:layout_height="52dp">
-
-                        <ImageView
-                            android:id="@+id/status_icon"
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:layout_gravity="center"
-                            android:importantForAccessibility="no" />
-                    </FrameLayout>
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:importantForAccessibility="no" />
 
                     <LinearLayout
                         android:layout_width="0dp"
