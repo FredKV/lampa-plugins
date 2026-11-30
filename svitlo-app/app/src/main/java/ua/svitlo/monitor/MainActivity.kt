@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.button.MaterialButton
@@ -137,6 +138,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        findViewById<MaterialSwitch>(R.id.switch_off).apply {
+            isChecked = store.notifyOff
+            setOnCheckedChangeListener { _, c -> store.notifyOff = c }
         }
         findViewById<MaterialSwitch>(R.id.switch_restore).apply {
             isChecked = store.notifyRestore
@@ -280,7 +285,9 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(16), 0, 0)
         }
-        box.addView(text(Schedule.dayLabel(d.date, today), R.color.text, 17f, bold = true))
+        box.addView(text(Schedule.dayLabel(d.date, today), R.color.text, 18f).apply {
+            typeface = ResourcesCompat.getFont(this@MainActivity, R.font.eukrainehead_medium)
+        })
         box.addView(DayBar(this).apply {
             bind(d)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,

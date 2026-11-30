@@ -7,5 +7,7 @@
         <item name="colorSurface">@color/surface</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:fontFamily">@font/eukraine</item>
+        <item name="fontFamily">@font/eukraine</item>
     </style>
 </resources>

@@ -23,6 +23,7 @@ class DayBar(ctx: Context) : View(ctx) {
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ContextCompat.getColor(ctx, R.color.text_muted); textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics)
         textAlign = Paint.Align.CENTER
+        typeface = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.eukraine_regular)
     }
 
     private var date: LocalDate = LocalDate.now(KYIV)

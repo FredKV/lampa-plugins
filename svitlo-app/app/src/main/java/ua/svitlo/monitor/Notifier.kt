@@ -2,6 +2,9 @@ package ua.svitlo.monitor
 
 import android.Manifest
 import android.app.NotificationChannel
+import android.media.AudioAttributes
+import android.net.Uri
+import java.time.Duration
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -14,16 +17,34 @@ import androidx.core.content.ContextCompat
 
 object Notifier {
     const val CH_MONITOR = "monitor"
-    private const val CH_ALERTS = "alerts"
+    private const val CH_OFF = "power_off_v2"
+    private const val CH_ON = "power_on_v2"
     private const val CH_CHANGES = "changes"
     private const val ID_CHANGES = 1
     private const val ID_ALERT = 2
 
+    private fun sound(ctx: Context, res: Int): Uri =
+        Uri.parse("android.resource://${ctx.packageName}/$res")
+
+    private val audio = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel("alerts") // pre-1.2 channel without custom sound
         nm.createNotificationChannel(
-            NotificationChannel(CH_ALERTS, "Нагадування про вимкнення", NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = "Перед вимкненням і коли світло має з'явитися" }
+            NotificationChannel(CH_OFF, "Вимкнення світла", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Нагадування перед вимкненням і в момент вимкнення"
+                setSound(sound(ctx, R.raw.power_off), audio)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_ON, "Світло з'явилося", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Коли за графіком світло має повернутися"
+                setSound(sound(ctx, R.raw.power_on), audio)
+            }
         )
         nm.createNotificationChannel(
             NotificationChannel(CH_CHANGES, "Зміни графіка", NotificationManager.IMPORTANCE_DEFAULT)
@@ -56,8 +77,8 @@ object Notifier {
             .setContentIntent(openApp(ctx))
             .setAutoCancel(true)
             .setPriority(
-                if (channel == CH_ALERTS) NotificationCompat.PRIORITY_HIGH
-                else NotificationCompat.PRIORITY_DEFAULT
+                if (channel == CH_CHANGES) NotificationCompat.PRIORITY_DEFAULT
+                else NotificationCompat.PRIORITY_HIGH
             )
             .build()
         try {
@@ -70,10 +91,14 @@ object Notifier {
         post(ctx, CH_CHANGES, ID_CHANGES, "Графік для черги $queue оновлено", Schedule.summary(days))
 
     fun warn(ctx: Context, queue: String, o: Outage, minutes: Int) =
-        post(ctx, CH_ALERTS, ID_ALERT, "Через ${Schedule.duration(java.time.Duration.ofMinutes(minutes.toLong()))} вимкнення світла",
-            "Черга $queue: ${Schedule.range(o)} (${Schedule.duration(java.time.Duration.between(o.start, o.end))})")
+        post(ctx, CH_OFF, ID_ALERT, "Через ${Schedule.duration(Duration.ofMinutes(minutes.toLong()))} вимкнення світла",
+            "Черга $queue: ${Schedule.range(o)} (${Schedule.duration(Duration.between(o.start, o.end))})")
+
+    fun off(ctx: Context, queue: String, o: Outage) =
+        post(ctx, CH_OFF, ID_ALERT, "Світло вимкнули за графіком",
+            "Черга $queue: до ${Schedule.hm(o.end)} (${Schedule.duration(Duration.between(o.start, o.end))})")
 
     fun restore(ctx: Context, queue: String, o: Outage) =
-        post(ctx, CH_ALERTS, ID_ALERT, "Світло має з'явитися",
+        post(ctx, CH_ON, ID_ALERT, "Світло має з'явитися",
             "Черга $queue: вимкнення ${Schedule.range(o)} за графіком завершилося")
 }

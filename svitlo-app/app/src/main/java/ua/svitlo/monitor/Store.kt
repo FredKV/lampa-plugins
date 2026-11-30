@@ -15,6 +15,10 @@ class Store(ctx: Context) {
         get() = p.getInt("lead", 30)
         set(v) = p.edit().putInt("lead", v).apply()
 
+    var notifyOff: Boolean
+        get() = p.getBoolean("notify_off", true)
+        set(v) = p.edit().putBoolean("notify_off", v).apply()
+
     var notifyRestore: Boolean
         get() = p.getBoolean("notify_restore", true)
         set(v) = p.edit().putBoolean("notify_restore", v).apply()

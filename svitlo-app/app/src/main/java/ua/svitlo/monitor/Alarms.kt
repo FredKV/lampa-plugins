@@ -80,6 +80,8 @@ class AlarmReceiver : BroadcastReceiver() {
         when (intent.getStringExtra("type")) {
             Alarms.T_WARN -> if (stillPlanned && store.leadMinutes > 0)
                 Notifier.warn(ctx, store.queue, o, intent.getIntExtra("lead", store.leadMinutes))
+            Alarms.T_START -> if (stillPlanned && store.notifyOff)
+                Notifier.off(ctx, store.queue, o)
             Alarms.T_END -> if (stillPlanned && store.notifyRestore)
                 Notifier.restore(ctx, store.queue, o)
         }
