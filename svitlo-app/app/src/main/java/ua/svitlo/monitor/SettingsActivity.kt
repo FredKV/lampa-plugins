@@ -169,19 +169,19 @@ class SettingsActivity : AppCompatActivity() {
             textSize = size
             setTextColor(col(R.color.text_muted))
         }
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        root.addView(small("Світло ІФ $version").apply { gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) })
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(24), 0, 0)
-            addView(small("Федір Кавінський · створено з "))
+            setPadding(0, dp(2), 0, 0)
+            addView(small("Автор: Федір Кавінський · створено з "))
             addView(ImageView(this@SettingsActivity).apply {
                 setImageResource(R.drawable.ic_claude)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(12), dp(12)))
             addView(small(" Claude"))
         })
-        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
-        root.addView(small("Версія $version", 11f).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
         root.addView(small("Шрифт e-Ukraine © Мінцифри, CC BY 4.0 · дані svitlo.oe.if.ua", 11f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, 0)
