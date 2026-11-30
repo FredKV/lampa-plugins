@@ -321,9 +321,16 @@ class QueuePage(val root: View) {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(16) }
             }
-            card.addView(text(Schedule.dayLabel(d.date, today), R.color.text, 15f, medium = true).apply { setPadding(0, 0, 0, 0) })
+            val pending = d.outages == null
+            if (pending) {
+                // no schedule yet: flat, faded card that reads as inactive
+                card.background = ctx.rounded(0, 20f, ctx.col(R.color.line), 1f)
+                card.alpha = 0.6f
+            }
+            card.addView(text(Schedule.dayLabel(d.date, today), if (pending) R.color.text_muted else R.color.text,
+                15f, medium = true).apply { setPadding(0, 0, 0, 0) })
             when {
-                d.outages == null -> card.addView(text("Графік ще не опубліковано", R.color.text_muted, 13f))
+                pending -> card.addView(text("Графік ще не опубліковано", R.color.text_muted, 13f))
                 d.outages.isEmpty() -> card.addView(text("Вимкнень не заплановано", R.color.green, 13f))
                 else -> {
                     card.addView(DayBar(ctx).apply {

@@ -58,6 +58,10 @@ class MainActivity : AppCompatActivity() {
         pager = findViewById(R.id.pager)
         dots = findViewById(R.id.dots)
         pager.adapter = adapter
+        // keep the page dots in sync with any change of the page list
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() { dots.post { renderDots() } }
+        })
         pager.offscreenPageLimit = 1
         // neighbour page fades in gently while swiping
         pager.setPageTransformer { page, position ->
@@ -86,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        dots.post { renderDots() }
         loadCached(onlyMissing = false, keepErrors = true)
         attached.forEach { p -> p.state?.queue?.let { q -> states[q]?.let(p::bind) }; p.setAnimationsEnabled(true) }
         ticker = lifecycleScope.launch {
