@@ -100,6 +100,10 @@ class SettingsActivity : AppCompatActivity() {
                 value = "з ${hm(store.quietStart)} до ${hm(store.quietEnd)}", onValue = ::pickQuiet,
                 checked = store.quietEnabled) { store.quietEnabled = it })
             addView(divider())
+            addView(row(R.drawable.ic_clock, R.color.text, "Години зі світлом",
+                value = "показувати в списку графіка",
+                checked = store.showLightHours) { store.showLightHours = it })
+            addView(divider())
             addView(row(R.drawable.ic_activity, R.color.text, "Частий моніторинг",
                 value = "кожні ${store.monitorInterval} хв", onValue = ::pickInterval,
                 checked = store.monitorEnabled) { on ->

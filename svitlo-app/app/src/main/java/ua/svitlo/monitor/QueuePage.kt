@@ -64,6 +64,7 @@ class QueuePage(val root: View) {
     private var countdown: TextView? = null
     private var progress: View? = null
     private var countdownLabel = ""
+    private val showLight get() = Store(ctx).showLightHours
     private var pulse: ValueAnimator? = null
     private var renderedKey: String? = null
     private var renderedMinute = -1L
@@ -172,7 +173,7 @@ class QueuePage(val root: View) {
                 !now.isBefore(seg.start) && now.isBefore(seg.end)
             }
         } ?: -2
-        return "${s.queue}|${s.lastFetch}|${System.identityHashCode(s.days)}|$today|$idx|$selectedDay"
+        return "${s.queue}|${s.lastFetch}|${System.identityHashCode(s.days)}|$today|$idx|$selectedDay|$showLight"
     }
 
     private fun render(now: ZonedDateTime) {
@@ -251,7 +252,7 @@ class QueuePage(val root: View) {
             Schedule.duration(o.fold(Duration.ZERO) { acc, x -> acc + Duration.between(x.start, x.end) })
         } ?: "—"
         tileNext.text = s.next?.let {
-            if (it.start.toLocalDate() == today) Schedule.hm(it.start) else Schedule.whenLabel(it.start, today)
+            Schedule.shortWhen(it.start, today)
         } ?: "—"
     }
 
@@ -266,10 +267,18 @@ class QueuePage(val root: View) {
             })
             return
         }
-        val segs = Schedule.segments(day.date, Schedule.merged(list.orEmpty()))
+        val all = Schedule.segments(day.date, Schedule.merged(list.orEmpty()))
+        // setting "Години зі світлом" off: list only the outages (the day scale above stays full)
+        val segs = if (showLight) all else all.filter { it.off }
+        if (segs.isEmpty()) {
+            timeline.addView(text("Вимкнень не заплановано", R.color.green, 15f).apply {
+                setPadding(0, ctx.dp(6), 0, ctx.dp(6))
+            })
+            return
+        }
         segs.forEachIndexed { i, seg ->
             val current = !now.isBefore(seg.start) && now.isBefore(seg.end)
-            val outageNext = segs.getOrNull(i + 1)?.off == true
+            val outageNext = all.getOrNull(all.indexOf(seg) + 1)?.off == true
             timeline.addView(timelineRow(seg, day.date, current, i == segs.lastIndex, now, outageNext))
         }
     }

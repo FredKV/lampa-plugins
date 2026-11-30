@@ -101,6 +101,11 @@ class Store(ctx: Context) {
         set(v) = p.edit().putBoolean("monitor", v).apply()
 
     /** Show the bulb icon in the status bar while frequent monitoring runs. */
+    /** Show the "Світло є" periods in the day list (off → only outages are listed). */
+    var showLightHours: Boolean
+        get() = p.getBoolean("show_light_hours", true)
+        set(v) = p.edit().putBoolean("show_light_hours", v).apply()
+
     var statusIcon: Boolean
         get() = p.getBoolean("status_icon", true)
         set(v) = p.edit().putBoolean("status_icon", v).apply()

@@ -155,6 +155,13 @@ object Schedule {
         return "$day до ${hm(t)}"
     }
 
+    /** Compact "вт, 08:00" for a moment on another day; just "08:00" for today. */
+    fun shortWhen(t: ZonedDateTime, today: LocalDate = LocalDate.now(KYIV)): String {
+        val z = t.withZoneSameInstant(KYIV)
+        val d = z.toLocalDate()
+        return if (d == today) hm(z) else "${WEEKDAYS[d.dayOfWeek.value - 1]}, ${hm(z)}"
+    }
+
     fun whenLabel(t: ZonedDateTime, today: LocalDate = LocalDate.now(KYIV)): String {
         val d = t.withZoneSameInstant(KYIV).toLocalDate()
         val day = when (d) {
