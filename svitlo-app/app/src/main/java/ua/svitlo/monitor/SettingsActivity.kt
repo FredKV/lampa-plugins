@@ -346,14 +346,18 @@ class SettingsActivity : AppCompatActivity() {
             listOf("З" to from, "До" to to).forEachIndexed { i, (title, picker) ->
                 addView(LinearLayout(this@SettingsActivity).apply {
                     orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    background = rounded(col(R.color.tile), 16f)
-                    setPadding(0, dp(8), 0, dp(4))
+                    // label above the wheel, outside its rounded box
                     addView(TextView(this@SettingsActivity).apply {
                         text = title; textSize = 13f; setTextColor(col(R.color.text_muted))
                         gravity = Gravity.CENTER
+                        setPadding(0, 0, 0, dp(6))
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-                    addView(picker, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(132)))
+                    addView(android.widget.FrameLayout(this@SettingsActivity).apply {
+                        background = rounded(col(R.color.tile), 16f)
+                        setPadding(0, dp(2), 0, dp(2))
+                        addView(picker, android.widget.FrameLayout.LayoutParams(
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT, dp(128)))
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (i == 1) marginStart = dp(12)
                 })
