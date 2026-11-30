@@ -1,0 +1,14 @@
+<resources>
+    <color name="brand">#F2A900</color>
+    <color name="on_brand">#1B1300</color>
+    <color name="bg">#FAF7F0</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="text">#1C1B17</color>
+    <color name="text_muted">#6B675C</color>
+    <color name="power_on">#2E9E5B</color>
+    <color name="power_off">#D64541</color>
+    <color name="power_on_soft">#D9F0E2</color>
+    <color name="power_off_soft">#F8DAD8</color>
+    <color name="track">#E7E2D6</color>
+    <color name="ic_bg">#1F2A44</color>
+</resources>

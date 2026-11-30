@@ -1,0 +1,11 @@
+<resources>
+    <color name="bg">#14130F</color>
+    <color name="surface">#201F1A</color>
+    <color name="text">#ECE8DD</color>
+    <color name="text_muted">#A19C8E</color>
+    <color name="power_on">#4CC383</color>
+    <color name="power_off">#F0625D</color>
+    <color name="power_on_soft">#1D3527</color>
+    <color name="power_off_soft">#3D2120</color>
+    <color name="track">#34322A</color>
+</resources>
