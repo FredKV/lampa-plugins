@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.widget.AdapterView
@@ -43,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var meta: TextView
     private lateinit var error: TextView
     private lateinit var btnExact: MaterialButton
+    private lateinit var btnBattery: MaterialButton
+    private lateinit var intervalRow: View
     private var days: List<Day>? = null
     private var ticker: Job? = null
 
@@ -64,6 +67,8 @@ class MainActivity : AppCompatActivity() {
         meta = findViewById(R.id.meta_text)
         error = findViewById(R.id.error_text)
         btnExact = findViewById(R.id.btn_exact)
+        btnBattery = findViewById(R.id.btn_battery)
+        intervalRow = findViewById(R.id.monitor_interval_row)
 
         swipe.setColorSchemeColors(ContextCompat.getColor(this, R.color.brand))
         swipe.setOnRefreshListener { refresh() }
@@ -75,6 +80,7 @@ class MainActivity : AppCompatActivity() {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         CheckWorker.schedule(this)
+        if (store.monitorEnabled) MonitorService.start(this)
 
         days = store.cachedDays()
         render()
@@ -84,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         btnExact.visibility = if (Alarms.canExact(this)) View.GONE else View.VISIBLE
+        updateMonitorUi()
         ticker = lifecycleScope.launch {
             while (isActive) {
                 delay(30_000)
@@ -139,11 +146,55 @@ class MainActivity : AppCompatActivity() {
             isChecked = store.notifyChanges
             setOnCheckedChangeListener { _, c -> store.notifyChanges = c }
         }
+        val intervals = listOf(5, 10)
+        val intervalSpinner = findViewById<Spinner>(R.id.monitor_interval)
+        intervalSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            intervals.map { "кожні $it хв" })
+        intervalSpinner.setSelection(intervals.indexOf(store.monitorInterval).coerceAtLeast(0))
+        intervalSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val m = intervals[pos]
+                if (m != store.monitorInterval) {
+                    store.monitorInterval = m
+                    if (store.monitorEnabled) MonitorService.start(this@MainActivity)
+                }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        findViewById<MaterialSwitch>(R.id.switch_monitor).apply {
+            isChecked = store.monitorEnabled
+            setOnCheckedChangeListener { _, c ->
+                store.monitorEnabled = c
+                if (c) {
+                    if (Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this@MainActivity)) {
+                        notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    MonitorService.start(this@MainActivity)
+                } else {
+                    MonitorService.stop(this@MainActivity)
+                }
+                updateMonitorUi()
+            }
+        }
+        btnBattery.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        }
         btnExact.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 31) {
                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
             }
         }
+    }
+
+    private fun updateMonitorUi() {
+        val on = store.monitorEnabled
+        intervalRow.visibility = if (on) View.VISIBLE else View.GONE
+        val ignoring = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        btnBattery.visibility = if (on && !ignoring) View.VISIBLE else View.GONE
     }
 
     private fun refresh() {

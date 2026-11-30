@@ -23,6 +23,15 @@ class Store(ctx: Context) {
         get() = p.getBoolean("notify_changes", true)
         set(v) = p.edit().putBoolean("notify_changes", v).apply()
 
+    /** Frequent monitoring via foreground service. */
+    var monitorEnabled: Boolean
+        get() = p.getBoolean("monitor", false)
+        set(v) = p.edit().putBoolean("monitor", v).apply()
+
+    var monitorInterval: Int
+        get() = p.getInt("monitor_interval", 5)
+        set(v) = p.edit().putInt("monitor_interval", v).apply()
+
     /** Cached raw JSON for [cachedQueue]. */
     val cachedJson: String? get() = p.getString("json", null)
     val cachedQueue: String? get() = p.getString("json_queue", null)

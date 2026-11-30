@@ -19,7 +19,7 @@ object Sync {
             Notifier.scheduleChanged(ctx, queue, days)
         }
         Alarms.reschedule(ctx, days)
-        SvitloWidget.updateAll(ctx)
+        Surfaces.refresh(ctx)
         return days
     }
 
@@ -27,6 +27,6 @@ object Sync {
     fun fromCache(ctx: Context) {
         val days = Store(ctx).cachedDays() ?: return
         Alarms.reschedule(ctx, days)
-        SvitloWidget.updateAll(ctx)
+        Surfaces.refresh(ctx)
     }
 }

@@ -157,6 +157,52 @@
                 android:textColor="@color/text"
                 android:textSize="15sp" />
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Частий моніторинг"
+                android:textColor="@color/text"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switch_monitor"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Постійне сповіщення зі станом і перевірка частіше"
+                android:textColor="@color/text"
+                android:textSize="15sp" />
+
+            <LinearLayout
+                android:id="@+id/monitor_interval_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Перевіряти графік"
+                    android:textColor="@color/text"
+                    android:textSize="15sp" />
+
+                <Spinner
+                    android:id="@+id/monitor_interval"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_battery"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Не обмежувати батарею для застосунку"
+                android:visibility="gone" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_exact"
                 style="@style/Widget.Material3.Button.TonalButton"
@@ -170,7 +216,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Графік перевіряється у фоні приблизно кожні 15 хв. Потягніть екран вниз, щоб оновити зараз."
+                android:text="Без частого моніторингу графік перевіряється у фоні приблизно кожні 15 хв. Потягніть екран вниз, щоб оновити зараз."
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>

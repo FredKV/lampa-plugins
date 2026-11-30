@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 object Notifier {
+    const val CH_MONITOR = "monitor"
     private const val CH_ALERTS = "alerts"
     private const val CH_CHANGES = "changes"
     private const val ID_CHANGES = 1
@@ -28,6 +29,10 @@ object Notifier {
             NotificationChannel(CH_CHANGES, "Зміни графіка", NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = "Коли обленерго оновило графік для вашої черги" }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_MONITOR, "Постійний стан (частий моніторинг)", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Тихе сповіщення зі станом світла"; setShowBadge(false) }
+        )
     }
 
     fun canPost(ctx: Context): Boolean =
@@ -35,7 +40,7 @@ object Notifier {
             ctx, Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
 
-    private fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
+    fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
         ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )

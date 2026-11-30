@@ -21,36 +21,17 @@ class SvitloWidget : AppWidgetProvider() {
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, SvitloWidget::class.java))
             if (ids.isEmpty()) return
-            val store = Store(ctx)
-            val days = store.cachedDays()
+            val st = StatusText.of(ctx)
             val v = RemoteViews(ctx.packageName, R.layout.widget)
-            v.setTextViewText(R.id.w_queue, "Черга ${store.queue}")
-            if (days == null) {
-                v.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_unknown)
-                v.setTextViewText(R.id.w_status, "Немає даних")
-                v.setTextViewText(R.id.w_next, "Відкрийте застосунок")
-            } else {
-                val s = Schedule.status(days)
-                when {
-                    s.current != null -> {
-                        v.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_off)
-                        v.setTextViewText(R.id.w_status, "Світла немає")
-                        v.setTextViewText(R.id.w_next, "До ${Schedule.whenLabel(s.current.end)}")
-                    }
-                    else -> {
-                        v.setInt(
-                            R.id.widget_root, "setBackgroundResource",
-                            if (s.hasData) R.drawable.widget_bg_on else R.drawable.widget_bg_unknown
-                        )
-                        v.setTextViewText(R.id.w_status, if (s.hasData) "Світло є" else "Немає даних")
-                        v.setTextViewText(
-                            R.id.w_next,
-                            s.next?.let { "Вимкнення ${Schedule.whenLabel(it.start)}–${Schedule.hm(it.end)}" }
-                                ?: "Вимкнень не заплановано"
-                        )
-                    }
-                }
-            }
+            val sep = st.text.indexOf(" · ")
+            v.setTextViewText(R.id.w_queue, if (sep > 0) st.text.substring(0, sep) else "")
+            v.setTextViewText(R.id.w_status, st.title)
+            v.setTextViewText(R.id.w_next, if (sep > 0) st.text.substring(sep + 3).replaceFirstChar { it.uppercase() } else st.text)
+            v.setInt(R.id.widget_root, "setBackgroundResource", when (st.powerOn) {
+                true -> R.drawable.widget_bg_on
+                false -> R.drawable.widget_bg_off
+                null -> R.drawable.widget_bg_unknown
+            })
             val pi = PendingIntent.getActivity(
                 ctx, 1, Intent(ctx, MainActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

@@ -83,13 +83,18 @@ class AlarmReceiver : BroadcastReceiver() {
             Alarms.T_END -> if (stillPlanned && store.notifyRestore)
                 Notifier.restore(ctx, store.queue, o)
         }
-        SvitloWidget.updateAll(ctx)
+        Surfaces.refresh(ctx)
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action !in setOf(
+                Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+            )) return
         Sync.fromCache(ctx)
         CheckWorker.schedule(ctx)
+        if (Store(ctx).monitorEnabled) MonitorService.start(ctx)
     }
 }
