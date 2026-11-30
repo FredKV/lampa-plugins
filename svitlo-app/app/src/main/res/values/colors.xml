@@ -23,8 +23,10 @@
     <!-- widget (same in both themes) -->
     <color name="power_on">#2E9E5B</color>
     <color name="power_off">#D64541</color>
-    <color name="ic_bg_navy">#1F2A44</color>
     <color name="ic_bg_black">#0F1113</color>
     <color name="ic_bg_graphite">#3A3F47</color>
     <color name="ic_bg_steel">#22395C</color>
+    <color name="ic_bg_slate">#4A5568</color>
+    <color name="ic_bg_white">#FFFFFF</color>
+    <color name="ic_bg_lightgrey">#E6E8EB</color>
 </resources>

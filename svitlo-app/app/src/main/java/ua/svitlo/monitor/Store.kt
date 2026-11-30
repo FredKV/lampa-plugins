@@ -44,10 +44,14 @@ class Store(ctx: Context) {
         return if (s == e) false else if (s < e) m in s until e else (m >= s || m < e)
     }
 
-    /** Index into AppIcons.ALL; default = steel blue. */
-    var iconVariant: Int
-        get() = p.getInt("icon", AppIcons.DEFAULT)
-        set(v) = p.edit().putInt("icon", v).apply()
+    /** Launcher icon background (index into AppIcons.BGS) and bulb colour. */
+    var iconBg: Int
+        get() = p.getInt("icon_bg", AppIcons.DEFAULT_BG).coerceIn(0, AppIcons.BGS.lastIndex)
+        set(v) = p.edit().putInt("icon_bg", v).apply()
+
+    var iconBulb: Int
+        get() = p.getInt("icon_bulb", AppIcons.BULB_YELLOW)
+        set(v) = p.edit().putInt("icon_bulb", v).apply()
 
     /** ThemeMode.SYSTEM / LIGHT / DARK */
     var theme: Int

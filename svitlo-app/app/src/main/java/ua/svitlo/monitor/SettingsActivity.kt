@@ -115,9 +115,11 @@ class SettingsActivity : AppCompatActivity() {
             addView(row(R.drawable.ic_theme, R.color.text, "Тема",
                 value = themeNames[store.theme.coerceIn(0, 2)], onValue = ::pickTheme, chevron = true))
             addView(divider())
-            val iv = AppIcons.ALL[store.iconVariant.coerceIn(0, AppIcons.ALL.lastIndex)]
+            val bgTitle = AppIcons.BGS[store.iconBg].title
+            val bulbTitle = AppIcons.bulbTitle(store.iconBg, store.iconBulb).lowercase()
             addView(row(R.drawable.ic_app_icon, R.color.text, "Іконка",
-                value = iv.title, onValue = ::pickIcon, chevron = true, preview = iv.icon))
+                value = "$bgTitle, $bulbTitle", onValue = ::pickIcon, chevron = true,
+                preview = AppIcons.iconRes(this@SettingsActivity, store.iconBg, store.iconBulb)))
         }
 
         // Only what is missing
@@ -211,46 +213,97 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun pickIcon() {
-        val list = LinearLayout(this).apply {
+        var bg = store.iconBg
+        var bulb = store.iconBulb
+        val view = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(4), dp(20), dp(4))
+            setPadding(dp(24), dp(4), dp(24), 0)
         }
-        val dlg = MaterialAlertDialogBuilder(this).setTitle("Іконка застосунку").setView(list)
-            .setNegativeButton("Скасувати", null).create()
-        AppIcons.ALL.forEachIndexed { i, v ->
-            list.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(60)
+        fun label(t: String) = TextView(this).apply {
+            text = t; textSize = 13f; setTextColor(col(R.color.text_muted))
+            setPadding(0, dp(12), 0, dp(10))
+        }
+        val swatches = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val bulbSeg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(col(R.color.tile), 22f)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        val segViews = List(2) { i ->
+            TextView(this).apply {
+                textSize = 14f; gravity = Gravity.CENTER; isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+                setOnClickListener { bulb = i; refreshAll() }
+            }.also { bulbSeg.addView(it) }
+        }
+        val preview = ImageView(this)
+        val previewText = TextView(this).apply { textSize = 14f; setTextColor(col(R.color.text)) }
+
+        val dots = AppIcons.BGS.mapIndexed { i, b ->
+            View(this).apply {
                 isClickable = true
-                background = android.util.TypedValue().let { tv ->
-                    theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
-                    androidx.core.content.ContextCompat.getDrawable(this@SettingsActivity, tv.resourceId)
-                }
-                addView(ImageView(this@SettingsActivity).apply { setImageResource(v.icon) },
-                    LinearLayout.LayoutParams(dp(44), dp(44)))
-                addView(TextView(this@SettingsActivity).apply {
-                    text = v.title; textSize = 16f; setTextColor(col(R.color.text))
-                    setPadding(dp(14), 0, 0, 0)
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(android.widget.RadioButton(this@SettingsActivity).apply {
-                    isChecked = i == store.iconVariant
-                    isClickable = false
-                    buttonTintList = android.content.res.ColorStateList.valueOf(col(R.color.on_track))
-                })
-                setOnClickListener {
-                    dlg.dismiss()
-                    if (i != store.iconVariant) {
-                        AppIcons.apply(this@SettingsActivity, i)
-                        android.widget.Toast.makeText(this@SettingsActivity,
-                            "Іконку змінено. Лаунчер оновить її за кілька секунд.", android.widget.Toast.LENGTH_LONG).show()
-                        build()
+                contentDescription = b.title
+                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = if (i < AppIcons.BGS.lastIndex) dp(8) else 0 }
+                setOnClickListener { bg = i; refreshAll() }
+            }.also { swatches.addView(it) }
+        }
+
+        fun refresh() {
+            dots.forEachIndexed { i, d ->
+                val b = AppIcons.BGS[i]
+                d.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(b.color)
+                    when {
+                        i == bg -> setStroke(dp(3), col(R.color.on_track))
+                        b.light -> setStroke(dp(1), col(R.color.line))
                     }
                 }
-            })
+            }
+            segViews.forEachIndexed { i, v ->
+                v.text = AppIcons.bulbTitle(bg, i)
+                val on = i == bulb
+                v.background = if (on) rounded(col(R.color.on_track), 18f) else null
+                v.setTextColor(col(if (on) R.color.on_knob else R.color.text_muted))
+                v.typeface = font(if (on) R.font.eukraine_medium else R.font.eukraine_regular)
+            }
+            preview.setImageResource(AppIcons.iconRes(this, bg, bulb))
+            previewText.text = "${AppIcons.BGS[bg].title}, ${AppIcons.bulbTitle(bg, bulb).lowercase()}"
         }
-        dlg.show()
+        refreshAllHook = ::refresh
+
+        view.addView(label("Фон"))
+        view.addView(swatches)
+        view.addView(label("Лампочка"))
+        view.addView(bulbSeg)
+        view.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(18), 0, dp(4))
+            addView(preview, LinearLayout.LayoutParams(dp(52), dp(52)))
+            addView(previewText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(14)
+            })
+        })
+        refresh()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Іконка застосунку")
+            .setView(view)
+            .setNegativeButton("Скасувати", null)
+            .setPositiveButton("Готово") { _, _ ->
+                if (bg != store.iconBg || bulb != store.iconBulb) {
+                    AppIcons.apply(this, bg, bulb)
+                    android.widget.Toast.makeText(this,
+                        "Іконку змінено. Лаунчер оновить її за кілька секунд.", android.widget.Toast.LENGTH_LONG).show()
+                    build()
+                }
+            }
+            .show()
     }
+
+    private var refreshAllHook: (() -> Unit)? = null
+    private fun refreshAll() = refreshAllHook?.invoke()
 
     private fun pickQuiet() {
         TimePickerDialog(this, { _, h, m ->
