@@ -51,7 +51,7 @@ class QuietBar(ctx: Context) : View(ctx) {
         c.restore()
         // "тиша" label inside the longest quiet piece, if it fits
         segs.maxByOrNull { it.second - it.first }?.let { (a, b) ->
-            val text = "тиша"
+            val text = "🌙 тиша"
             val tw = inBar.measureText(text)
             if (x(b) - x(a) > tw + 16 * d) {
                 val fm = inBar.fontMetrics

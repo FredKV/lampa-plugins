@@ -330,7 +330,7 @@ class SettingsActivity : AppCompatActivity() {
             descendantFocusability = android.widget.NumberPicker.FOCUS_BLOCK_DESCENDANTS
             if (Build.VERSION.SDK_INT >= 29) {
                 textColor = col(R.color.text)
-                textSize = dp(22).toFloat()
+                textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 17f, resources.displayMetrics)
                 selectionDividerHeight = dp(1)
             }
         }
@@ -351,8 +351,9 @@ class SettingsActivity : AppCompatActivity() {
                     setPadding(0, dp(8), 0, dp(4))
                     addView(TextView(this@SettingsActivity).apply {
                         text = title; textSize = 13f; setTextColor(col(R.color.text_muted))
-                    })
-                    addView(picker)
+                        gravity = Gravity.CENTER
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    addView(picker, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(132)))
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (i == 1) marginStart = dp(12)
                 })
