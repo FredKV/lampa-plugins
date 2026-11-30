@@ -45,7 +45,7 @@ class DayBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null
     private var outages: List<Outage>? = null
 
     private val isToday get() = date == ZonedDateTime.now(KYIV).toLocalDate()
-    private val bubbleH get() = if (isToday) 24 * d else 0f
+    private val bubbleH get() = 24 * d     // same height for every day: no jump when switching days
 
     fun bind(date: LocalDate, outages: List<Outage>?) {
         this.date = date; this.outages = outages

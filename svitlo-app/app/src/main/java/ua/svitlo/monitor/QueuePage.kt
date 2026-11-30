@@ -46,7 +46,15 @@ class QueuePage(val root: View) {
     private val error: TextView = root.findViewById(R.id.error_text)
     private val todayBar: DayBar = root.findViewById(R.id.today_bar)
     private val timeline: LinearLayout = root.findViewById(R.id.timeline)
-    private val otherDays: LinearLayout = root.findViewById(R.id.other_days)
+    private val daySwitch: View = root.findViewById(R.id.day_switch)
+    private val dayIndicator: View = root.findViewById(R.id.day_indicator)
+    private val dayToday: TextView = root.findViewById(R.id.day_today)
+    private val dayTomorrow: TextView = root.findViewById(R.id.day_tomorrow)
+    private val dayContent: View = root.findViewById(R.id.day_content)
+    private val dayDate: TextView = root.findViewById(R.id.day_date)
+
+    /** 0 = today, 1 = tomorrow */
+    private var selectedDay = 0
     private val meta: TextView = root.findViewById(R.id.meta_text)
 
     var state: QueueState? = null
@@ -66,6 +74,52 @@ class QueuePage(val root: View) {
         swipe.setProgressBackgroundColorSchemeColor(ctx.col(R.color.on_track))
         timeline.clipChildren = false
         timeline.clipToPadding = false
+        dayToday.setOnClickListener { selectDay(0) }
+        dayTomorrow.setOnClickListener { selectDay(1) }
+        // size the sliding indicator to half of the switch once it is laid out
+        daySwitch.addOnLayoutChangeListener { v, l, _, rr, _, ol, _, or_, _ ->
+            if (rr - l != or_ - ol) placeIndicator(animate = false)
+        }
+        paintSwitch()
+    }
+
+    // ---- today / tomorrow switch ----
+
+    private fun placeIndicator(animate: Boolean) {
+        val inner = daySwitch.width - daySwitch.paddingLeft - daySwitch.paddingRight
+        if (inner <= 0) return
+        val half = inner / 2
+        val lp = dayIndicator.layoutParams
+        if (lp.width != half) { lp.width = half; dayIndicator.layoutParams = lp }
+        val x = (half * selectedDay).toFloat()
+        if (animate) dayIndicator.animate().translationX(x).setDuration(260)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        else dayIndicator.translationX = x
+    }
+
+    private fun paintSwitch() {
+        listOf(dayToday, dayTomorrow).forEachIndexed { i, v ->
+            v.setTextColor(ctx.col(if (i == selectedDay) R.color.seg_on_text else R.color.text_muted))
+        }
+    }
+
+    private fun selectDay(d: Int) {
+        if (d == selectedDay) return
+        val dir = if (d > selectedDay) 1f else -1f
+        selectedDay = d
+        paintSwitch()
+        placeIndicator(animate = true)
+        val shift = ctx.dp(24) * dir
+        dayContent.animate().cancel()
+        dayContent.animate().alpha(0f).translationX(-shift).setDuration(130)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction {
+                renderedKey = null
+                render(ZonedDateTime.now(KYIV))
+                dayContent.translationX = shift
+                dayContent.animate().alpha(1f).translationX(0f).setDuration(220)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }.start()
     }
 
     fun bind(s: QueueState) {
@@ -111,7 +165,7 @@ class QueuePage(val root: View) {
                 !now.isBefore(seg.start) && now.isBefore(seg.end)
             }
         } ?: -2
-        return "${s.queue}|${s.lastFetch}|${System.identityHashCode(s.days)}|$today|$idx"
+        return "${s.queue}|${s.lastFetch}|${System.identityHashCode(s.days)}|$today|$idx|$selectedDay"
     }
 
     private fun render(now: ZonedDateTime) {
@@ -122,10 +176,11 @@ class QueuePage(val root: View) {
         queueBtn.contentDescription = "Черга ${s.queue}, змінити"
         renderStatus(now)
         renderedMinute = now.toEpochSecond() / 60
-        val todayDay = s.days?.firstOrNull { it.date == today }
-        todayBar.bind(today, todayDay?.outages)
-        renderTimeline(todayDay, s.days, now)
-        renderOtherDays(s.days, today)
+        val date = today.plusDays(selectedDay.toLong())
+        val day = s.days?.firstOrNull { it.date == date }
+        dayDate.text = Schedule.dayLabel(date, today)
+        todayBar.bind(date, day?.outages)
+        renderTimeline(day, date, s.days, now)
         val fetched = if (s.lastFetch > 0) Schedule.hm(Instant.ofEpochMilli(s.lastFetch).atZone(KYIV)) else "—"
         val approved = s.days?.lastOrNull()?.approvedSince?.let { a ->
             val p = a.split(" ")
@@ -191,13 +246,15 @@ class QueuePage(val root: View) {
         } ?: "—"
     }
 
-    private fun renderTimeline(day: Day?, list: List<Day>?, now: ZonedDateTime) {
+    private fun renderTimeline(day: Day?, date: LocalDate, list: List<Day>?, now: ZonedDateTime) {
         release()
         currentSeg = null; countdown = null; progress = null
         timeline.removeAllViews()
         val outages = day?.outages
         if (outages == null) {
-            timeline.addView(text("Графік на сьогодні ще не опубліковано", R.color.text_muted, 14f))
+            timeline.addView(text("Графік ще не опубліковано", R.color.text_muted, 15f).apply {
+                setPadding(0, ctx.dp(6), 0, ctx.dp(6))
+            })
             return
         }
         val segs = Schedule.segments(day.date, Schedule.merged(list.orEmpty()))
@@ -301,44 +358,6 @@ class QueuePage(val root: View) {
         }
     }
 
-
-    private fun renderOtherDays(list: List<Day>?, today: LocalDate) {
-        otherDays.removeAllViews()
-        val future = list.orEmpty().filter { it.date.isAfter(today) }.toMutableList()
-        if (future.none { it.date == today.plusDays(1) }) future.add(0, Day(today.plusDays(1), null, null, null))
-        for (d in future) {
-            val card = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                background = ctx.rounded(ctx.col(R.color.surface), 20f)
-                setPadding(ctx.dp(18), ctx.dp(16), ctx.dp(18), ctx.dp(16))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(16) }
-            }
-            val pending = d.outages == null
-            if (pending) {
-                // no schedule yet: flat, faded card that reads as inactive
-                card.background = ctx.rounded(0, 20f, ctx.col(R.color.line), 1f)
-                card.alpha = 0.6f
-            }
-            card.addView(text(Schedule.dayLabel(d.date, today), if (pending) R.color.text_muted else R.color.text,
-                15f, medium = true).apply { setPadding(0, 0, 0, 0) })
-            when {
-                pending -> card.addView(text("Графік ще не опубліковано", R.color.text_muted, 13f))
-                d.outages.isEmpty() -> card.addView(text("Вимкнень не заплановано", R.color.green, 13f))
-                else -> {
-                    card.addView(DayBar(ctx).apply {
-                        bind(d.date, d.outages)
-                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(10) }
-                    })
-                    val total = d.outages.fold(Duration.ZERO) { acc, o -> acc + Duration.between(o.start, o.end) }
-                    card.addView(text(d.outages.joinToString(", ") { Schedule.range(it) } +
-                        " · ${Schedule.duration(total)}", R.color.red, 13f))
-                }
-            }
-            otherDays.addView(card)
-        }
-    }
 
     private fun text(s: String, color: Int, size: Float, medium: Boolean = false) = TextView(ctx).apply {
         text = s
