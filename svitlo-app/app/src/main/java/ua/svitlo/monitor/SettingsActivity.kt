@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageButton
@@ -40,8 +39,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         setContentView(ScrollView(this).apply {
             fitsSystemWindows = true
+            isFillViewport = true
             setBackgroundColor(col(R.color.bg))
-            addView(root)
+            addView(root, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         })
         applySystemBars()
         build()
@@ -78,7 +80,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // Card 1: what to notify about
         card {
-            addView(row(R.drawable.ic_bell, R.color.red, "Нагадати до вимкнення",
+            addView(row(R.drawable.ic_bell, R.color.red, "Нагадування",
                 value = "за ${leadLabel(store.leadMinutes)}", onValue = ::pickLead,
                 checked = store.remindEnabled) { store.remindEnabled = it; rearm() })
             addView(divider())
@@ -114,6 +116,10 @@ class SettingsActivity : AppCompatActivity() {
             addView(divider())
             addView(row(R.drawable.ic_theme, R.color.text, "Тема",
                 value = themeNames[store.theme.coerceIn(0, 2)], onValue = ::pickTheme, chevron = true))
+            addView(divider())
+            val iv = AppIcons.ALL[store.iconVariant.coerceIn(0, AppIcons.ALL.lastIndex)]
+            addView(row(R.drawable.ic_app_icon, R.color.text, "Іконка",
+                value = iv.title, onValue = ::pickIcon, chevron = true, preview = iv.icon))
         }
 
         // Only what is missing
@@ -148,19 +154,13 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
-        root.addView(TextView(this).apply {
-            text = "Звуки: «вимкнення» для нагадувань і вимкнень, «увімкнення» — коли світло з'явилося. " +
-                "Тихі години вимикають звук сповіщень."
-            textSize = 12f
-            setTextColor(col(R.color.text_muted))
-            setPadding(dp(4), dp(12), dp(4), 0)
-        })
+        root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(TextView(this).apply {
             text = "Шрифт e-Ukraine © Мінцифри, CC BY 4.0 · дані svitlo.oe.if.ua"
             textSize = 11f
             gravity = Gravity.CENTER
             setTextColor(col(R.color.text_muted))
-            setPadding(0, dp(28), 0, 0)
+            setPadding(0, dp(24), 0, 0)
         })
     }
 
@@ -212,6 +212,48 @@ class SettingsActivity : AppCompatActivity() {
             }.show()
     }
 
+    private fun pickIcon() {
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(4))
+        }
+        val dlg = MaterialAlertDialogBuilder(this).setTitle("Іконка застосунку").setView(list)
+            .setNegativeButton("Скасувати", null).create()
+        AppIcons.ALL.forEachIndexed { i, v ->
+            list.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(60)
+                isClickable = true
+                background = android.util.TypedValue().let { tv ->
+                    theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+                    androidx.core.content.ContextCompat.getDrawable(this@SettingsActivity, tv.resourceId)
+                }
+                addView(ImageView(this@SettingsActivity).apply { setImageResource(v.icon) },
+                    LinearLayout.LayoutParams(dp(44), dp(44)))
+                addView(TextView(this@SettingsActivity).apply {
+                    text = v.title; textSize = 16f; setTextColor(col(R.color.text))
+                    setPadding(dp(14), 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(android.widget.RadioButton(this@SettingsActivity).apply {
+                    isChecked = i == store.iconVariant
+                    isClickable = false
+                    buttonTintList = android.content.res.ColorStateList.valueOf(col(R.color.on_track))
+                })
+                setOnClickListener {
+                    dlg.dismiss()
+                    if (i != store.iconVariant) {
+                        AppIcons.apply(this@SettingsActivity, i)
+                        android.widget.Toast.makeText(this@SettingsActivity,
+                            "Іконку змінено. Лаунчер оновить її за кілька секунд.", android.widget.Toast.LENGTH_LONG).show()
+                        build()
+                    }
+                }
+            })
+        }
+        dlg.show()
+    }
+
     private fun pickQuiet() {
         TimePickerDialog(this, { _, h, m ->
             store.quietStart = h * 60 + m
@@ -224,6 +266,15 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     // ---- view builders ----
+
+    /** Off state needs an outline and a visible thumb, especially in the dark theme. */
+    private fun styleSwitch(s: MaterialSwitch) {
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        fun csl(on: Int, off: Int) = android.content.res.ColorStateList(states, intArrayOf(col(on), col(off)))
+        s.trackTintList = csl(R.color.on_track, R.color.off_track)
+        s.trackDecorationTintList = csl(R.color.on_track, R.color.off_border)
+        s.thumbTintList = csl(R.color.on_knob, R.color.off_knob)
+    }
 
     private fun font(id: Int) = ResourcesCompat.getFont(this, id)
 
@@ -249,13 +300,15 @@ class SettingsActivity : AppCompatActivity() {
     private fun row(
         iconRes: Int, iconColor: Int, label: String,
         value: String? = null, onValue: (() -> Unit)? = null, chevron: Boolean = false,
-        play: (() -> Unit)? = null,
+        play: (() -> Unit)? = null, preview: Int? = null,
         checked: Boolean? = null, onChange: ((Boolean) -> Unit)? = null,
     ): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(56)
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56))
+        setPadding(0, dp(6), 0, dp(6))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT)
 
         addView(ImageView(this@SettingsActivity).apply {
             setImageResource(iconRes)
@@ -267,22 +320,31 @@ class SettingsActivity : AppCompatActivity() {
             text = label
             textSize = 15f
             setTextColor(col(R.color.text))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(12), 0, dp(8), 0)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         if (value != null && !chevron) addView(TextView(this@SettingsActivity).apply {
             text = value
             textSize = 13f
+            maxLines = 1
             typeface = font(R.font.eukraine_medium)
             setTextColor(col(if (checked == false) R.color.text_muted else R.color.text))
-            background = rounded(col(R.color.tile), 16f)
+            background = rounded(col(R.color.tile), 16f, col(R.color.line), 1.5f)
             gravity = Gravity.CENTER
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(10), 0, dp(6), 0)
+            val chev = androidx.core.content.ContextCompat.getDrawable(this@SettingsActivity, R.drawable.ic_chevron_down)!!.mutate()
+            chev.setBounds(0, 0, dp(12), dp(12))
+            chev.setTint(col(R.color.text_muted))
+            setCompoundDrawables(null, null, chev, null)
+            compoundDrawablePadding = dp(2)
             contentDescription = "$label: $value, змінити"
             setOnClickListener { onValue?.invoke() }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)))
+
+        if (preview != null) addView(ImageView(this@SettingsActivity).apply {
+            setImageResource(preview)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(8) })
 
         if (chevron) {
             if (value != null) addView(TextView(this@SettingsActivity).apply {
@@ -310,6 +372,7 @@ class SettingsActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(dp(32), dp(32)))
 
         if (checked != null && onChange != null) addView(MaterialSwitch(this@SettingsActivity).apply {
+            styleSwitch(this)
             isChecked = checked
             contentDescription = label
             setOnCheckedChangeListener { _, c -> onChange(c) }

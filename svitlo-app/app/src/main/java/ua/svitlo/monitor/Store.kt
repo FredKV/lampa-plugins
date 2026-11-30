@@ -44,6 +44,11 @@ class Store(ctx: Context) {
         return if (s == e) false else if (s < e) m in s until e else (m >= s || m < e)
     }
 
+    /** Index into AppIcons.ALL; default = steel blue. */
+    var iconVariant: Int
+        get() = p.getInt("icon", AppIcons.DEFAULT)
+        set(v) = p.edit().putInt("icon", v).apply()
+
     /** ThemeMode.SYSTEM / LIGHT / DARK */
     var theme: Int
         get() = p.getInt("theme", 0)
