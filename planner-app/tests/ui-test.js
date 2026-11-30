@@ -923,6 +923,50 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8bk. Книги, календар без пропуску місяця, події не в минулому');
+  {
+    const q = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const e2 = []; q.on('pageerror', e => e2.push(e.message));
+    await q.addInitScript(() => {
+      const gb = { items: [{ id: 'a', volumeInfo: { title: 'Кобзар', authors: ['Тарас Шевченко'], publishedDate: '1840', pageCount: 704, description: '<p>Збірка <b>віршів</b>.</p>', imageLinks: { thumbnail: 'http://books.google.com/x.jpg&edge=curl' } } },
+        { id: 'b', volumeInfo: { title: 'Кобзар', authors: ['Тарас Шевченко'], publishedDate: '1840' } }] };
+      window.__gem = 0;
+      window.AndroidBridge = {
+        hasApiKey: () => true,
+        http: (m, url, body, h, id) => setTimeout(() => window.__httpCb(id, 200, url.includes('googleapis') ? JSON.stringify(gb) : JSON.stringify({ docs: [] })), 30),
+        gemini: (model, body, id) => { window.__gem++; setTimeout(() => window.__httpCb(id, 200, JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"short":"Головна книга української поезії.","genre":"Поезія"}' }] } }] })), 30); }
+      };
+    });
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { go('more'); navigate('books'); A.fab(); }); await q.waitForTimeout(350);
+    await q.fill('#bkQ', 'Кобзар'); await q.click('[data-a=bookFind]'); await q.waitForTimeout(300);
+    const r1 = await q.evaluate(() => ({ n: $$('#bkRes [data-a=bookPick]').length, cover: (U.bookRes.list[0] || {}).cover, desc: (U.bookRes.list[0] || {}).desc }));
+    ok(r1.n === 1 && r1.cover === 'https://books.google.com/x.jpg' && r1.desc === 'Збірка віршів.', 'пошук книги: дублікати злиті, обкладинка https, опис без HTML ' + JSON.stringify(r1));
+    await q.click('[data-a=bookPick][data-i="0"]'); await q.waitForTimeout(400);
+    const r2 = await q.evaluate(() => { const b = S.books[0]; return { st: b.status, pages: b.pages, short: b.short, genre: b.genre, page: (U.stack[U.stack.length - 1] || {}).page, txt: $('#view').textContent }; });
+    ok(r2.st === 'want' && r2.pages === 704 && r2.page === 'book' && /704 сторінки/.test(r2.txt), 'книга додана в «Хочу», відкрито картку: сторінки, рік ' + JSON.stringify(r2).slice(0, 200));
+    ok(r2.short === 'Головна книга української поезії.' && /Коротко/.test(r2.txt), 'Gemini коротко описав книгу');
+    await q.evaluate(() => A.bookStatus({ id: S.books[0].id, v: 'reading' })); await q.click('[data-a=bookAddPages][data-n="50"]'); await q.waitForTimeout(100);
+    ok(await q.evaluate(() => S.books[0].page === 50 && !!S.books[0].started), 'читаю: +50 сторінок, дата початку');
+    await q.evaluate(() => A.bookStatus({ id: S.books[0].id, v: 'done' })); await q.click('[data-a=bookRate][data-n="4"]'); await q.waitForTimeout(100);
+    ok(await q.evaluate(() => S.books[0].rating === 4 && S.books[0].page === 704 && !!S.books[0].finished), 'прочитано: оцінка 4 ★');
+    ok(await q.evaluate(() => { const b = { title: 'Без обкладинки', authors: 'Автор' }; return /bk-cover gen/.test(bookCover(b, 'm')); }), 'немає обкладинки — малюється своя');
+    // calendar: one swipe = one month
+    await q.evaluate(() => { U.stack = []; U.calView = 'month'; U.cal = { y: 2026, m: 10 }; go('calendar'); }); await q.waitForTimeout(200);
+    await q.evaluate(() => { const el = $('#cgrid'), r = el.getBoundingClientRect(), y = r.top + 80, x = r.left + 300;
+      const t = cx => new Touch({ identifier: 3, target: el, clientX: cx, clientY: y });
+      el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [t(x)], changedTouches: [t(x)] }));
+      el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [t(x - 150)] })); });
+    await q.waitForTimeout(200);
+    ok(await q.evaluate(() => U.cal.y === 2026 && U.cal.m === 11), 'календар: один свайп — один місяць (листопад → грудень)');
+    // events: not in the past
+    const r3 = await q.evaluate(() => { eventSheet(null, addDays(today(), -3)); const v = $('#eDate').value, min = $('#eDate').getAttribute('min');
+      $('#eTitle').value = 'Тест'; $('#eDate').value = addDays(today(), -2); A.eventSave({ id: '' }); const n = S.events.length; closeSheet(); return { v, min, n, ok: v === today() && min === today() }; });
+    ok(r3.ok && r3.n === 0, 'нову подію не можна записати на минулу дату ' + JSON.stringify(r3));
+    ok(e2.length === 0, 'без JS-помилок (книги/календар) ' + e2.join('; '));
+    await q.close();
+  }
+
   console.log('8w. Gemini: старі моделі вимкнено (404) → знаходить доступну');
   {
     const q = await b.newPage({ viewport: { width: 390, height: 844 } });

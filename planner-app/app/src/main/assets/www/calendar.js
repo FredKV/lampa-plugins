@@ -176,7 +176,7 @@ function calWeekView(cmap, showCycle) {
       return `<div class="wday ${ds === tdy ? 'today' : ''}" id="wd-${ds}">
         <button class="wdn" data-a="calPick" data-d="${ds}"><b>${d.getDate()}</b><span>${WD[i]}${showCycle && CYC_DROP[cmap[ds]] ? ` <i class="cdrop c-${cmap[ds]}">${CYC_DROP[cmap[ds]]}</i>` : ''}</span></button>
         <div class="wen">${list.length ? list.map(e => `<button class="went ${e.cls} ${e.done ? 'done' : ''}" ${e.attrs}>${esc(e.text)}</button>`).join('')
-          : `<button class="wempty" data-a="calAddOn" data-d="${ds}">+ додати</button>`}</div></div>`;
+          : ds >= today() ? `<button class="wempty" data-a="calAddOn" data-d="${ds}">+ додати</button>` : ''}</div></div>`;
     }).join('')}</div>`;
 }
 
@@ -250,7 +250,7 @@ function dayPopover(date, cell) {
       ${list.length ? `<button class="pop-share" data-a="dayShare" data-d="${date}" aria-label="Поділитися днем">${ICONS.share}</button>` : ''}</div>
     <div class="daypop-list">${list.length ? list.map(e => `<button class="dc-ent ${e.cls} ${e.done ? 'done' : ''}" ${e.attrs}><b>${esc(e.title)}</b><span>${esc(e.sub)}</span></button>`).join('')
       : '<div class="muted small" style="padding:6px 2px 10px">Записів немає</div>'}</div>
-    <div class="row" style="gap:8px;margin-top:4px"><button class="chip grow" data-a="popAdd" data-k="task" data-d="${date}">+ План</button><button class="chip on grow" data-a="popAdd" data-k="event" data-d="${date}">+ Подія</button></div>`;
+    ${date >= today() ? `<div class="row" style="gap:8px;margin-top:4px"><button class="chip grow" data-a="popAdd" data-k="task" data-d="${date}">+ План</button><button class="chip on grow" data-a="popAdd" data-k="event" data-d="${date}">+ Подія</button></div>` : ''}`;
   document.body.appendChild(bg); document.body.appendChild(pop);
   // position: above the day if there is room, otherwise below; arrow points at the cell
   const r = cell.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
@@ -287,24 +287,17 @@ function daySheet(date) {
     <div class="btns two"><button class="btn ghost" data-a="dayAddTask" data-d="${date}">+ План</button><button class="btn" data-a="dayAddEvent" data-d="${date}">+ Подія</button></div>`);
 }
 
-// swipe between months on the grid
-(() => {
-  let x0 = null, y0 = 0;
-  document.addEventListener('touchstart', e => { if (e.target.closest('#cgrid')) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } else x0 = null; }, { passive: true });
-  document.addEventListener('touchend', e => {
-    if (x0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) A.calNav({ d: dx < 0 ? 1 : -1 });
-  }, { passive: true });
-})();
+// month swipe: handled once, below (two listeners used to skip a month)
 
 function eventSheet(id, date) {
-  const e = S.events.find(x => x.id === id) || { title: '', note: '', date: date || U.calSel || today(), time: '', important: true, remind: 'day' };
+  const d0 = date || U.calSel || today();
+  const e = S.events.find(x => x.id === id) || { title: '', note: '', date: d0 < today() ? today() : d0, time: '', important: true, remind: 'day' };
+  const minD = id ? '' : today();
   openSheet(`
     <h2>${id ? 'Редагувати справу' : 'Важлива справа'}</h2>
     <div class="field"><input class="input" id="eTitle" maxlength="200" placeholder="Назва (напр. Запис до лікаря)" value="${esc(e.title)}"></div>
     <div class="row" style="gap:10px">
-      <div class="field grow"><label>Дата</label><input type="date" class="input" id="eDate" value="${e.date}"></div>
+      <div class="field grow"><label>Дата</label><input type="date" class="input" id="eDate" ${minD ? `min="${minD}"` : ''} value="${e.date}"></div>
       <div class="field" style="width:42%"><label>Час</label><input type="time" class="input" id="eTime" value="${e.time || ''}"></div>
     </div>
     <div class="field"><textarea class="input" id="eNote" maxlength="1000" placeholder="Деталі (необовʼязково)">${esc(e.note)}</textarea></div>
@@ -414,6 +407,8 @@ Object.assign(A, {
     const r = $('#sheetBody'); const title = $('#eTitle', r).value.trim(); const date = $('#eDate', r).value;
     if (!title) return invalid('eTitle', 'Введіть назву');
     if (!isDate(date)) return invalid('eDate', 'Оберіть дату');
+    const was = d.id && S.events.find(x => x.id === d.id);
+    if (date < today() && !(was && was.date === date)) return invalid('eDate', 'Подію не можна записати на минулу дату');
     const time = $('#eTime', r).value;
     let remind = segVal(r, 'eRem') || '';
     if (remind === 'hour' && !time) return invalid('eTime', 'Вкажіть час, щоб нагадати за годину');

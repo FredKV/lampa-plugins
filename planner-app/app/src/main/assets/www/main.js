@@ -14,6 +14,7 @@ VIEWS.more = () => {
     ['wishes', '🎯', 'Мої хотілки', act.length ? `${act.length} ${plural(act.length, 'ціль', 'цілі', 'цілей')} · ${money(act.reduce((a, x) => a + Wishes.saved(x), 0))}` : 'Цілі накопичення'],
     ['weather', '🌤', 'Погода', w ? `${Math.round(w.data.current.temperature_2m)}° · ${Weather.place().name}` : 'Прогноз на 7 днів'],
     ['prices', '🧺', 'Вигідні продукти', S.recipes.length ? `${S.recipes.length} ${plural(S.recipes.length, 'рецепт', 'рецепти', 'рецептів')} · ${cityName(priceCity())}` : 'Страва → де купити дешевше'],
+    ['books', '📚', 'Книги', (() => { const r = Books.list('reading'), w = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : w.length ? `${w.length} хочу прочитати` : 'Що почитати'; })()],
     ['week', '🗓', 'Підсумок тижня', 'Витрати, цілі, що далі'],
     ['cycle', '🌸', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
   ];

@@ -93,7 +93,7 @@ const DEF = {
   tasks: [], events: [], tx: [], shop: [], recipes: [],
   customCats: [], budget: { total: 0, cats: {} },
   cycle: { periods: [], remind: true, remindDays: 2, hide: false },
-  people: [], wishes: [], favs: [], debts: [], goals: [], bills: [],
+  people: [], wishes: [], favs: [], debts: [], goals: [], bills: [], books: [],
   prices: { city: '', stores: null, lastRun: null },
   weather: { mode: 'auto', place: null },
   settings: { model: 'gemini-2.5-flash', theme: 'auto', name: '', pin: '', bio: false, notif: true, avatar: '', tone: 'spicy' }
@@ -160,7 +160,7 @@ function migrate(d) {
   out.cycle = { ...DEF.cycle, ...(d.cycle || {}) };
   out.prices = { ...DEF.prices, ...(d.prices || {}) };
   out.weather = { ...DEF.weather, ...(d.weather || {}) };
-  ['tasks', 'events', 'tx', 'shop', 'recipes', 'customCats', 'people', 'wishes', 'favs', 'debts', 'goals', 'bills'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+  ['tasks', 'events', 'tx', 'shop', 'recipes', 'customCats', 'people', 'wishes', 'favs', 'debts', 'goals', 'bills', 'books'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   out.v = SCHEMA;
   return out;
 }

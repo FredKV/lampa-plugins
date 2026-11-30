@@ -1,0 +1,177 @@
+/* =====================================================================
+   Книги: «Хочу прочитати» / «Читаю» / «Прочитано».
+   Пошук — Google Books (запасний — Open Library): справжня обкладинка, сторінки, рік, опис.
+   Немає обкладинки — малюємо свою. Gemini (якщо є ключ) коротко переказує українською.
+   book: {id, title, authors, cover, pages, year, desc, short, genre, status, page, rating, added, started, finished}
+   ===================================================================== */
+const BOOK_ST = [['want', 'Хочу'], ['reading', 'Читаю'], ['done', 'Прочитано']];
+U.bookTab = U.bookTab || 'want';
+U.bookRes = null;
+
+const stripHtml = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(p|div|li|h\d)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').trim();
+const httpsUrl = u => String(u || '').replace(/^http:\/\//, 'https://').replace('&edge=curl', '');
+
+const Books = {
+  list: st => (S.books || []).filter(b => b.status === st).sort((a, b) => (b.added || 0) - (a.added || 0)),
+  /** Google Books first, Open Library when it finds little; returns [{title, authors, year, pages, desc, cover}] */
+  async search(q) {
+    const out = []; let offline = false;
+    const g = await http('GET', 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&maxResults=12&printType=books');
+    if (g.status === 0) offline = true;
+    try {
+      (JSON.parse(g.text).items || []).forEach(it => {
+        const v = it.volumeInfo || {}; if (!v.title) return;
+        out.push({ title: v.title + (v.subtitle ? '. ' + v.subtitle : ''), authors: (v.authors || []).join(', '), year: String(v.publishedDate || '').slice(0, 4),
+          pages: +v.pageCount || 0, desc: stripHtml(v.description), cover: httpsUrl(v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)), genre: (v.categories || [])[0] || '' });
+      });
+    } catch (e) { }
+    if (out.length < 4) {
+      const o = await http('GET', 'https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median,first_publish_year&q=' + encodeURIComponent(q));
+      if (o.status !== 0) offline = false;
+      try {
+        (JSON.parse(o.text).docs || []).forEach(d => d.title && out.push({ title: d.title, authors: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '',
+          pages: +d.number_of_pages_median || 0, desc: '', cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : '', genre: '' }));
+      } catch (e) { }
+    }
+    // the same book often comes several times: keep the fullest copy
+    const seen = new Map();
+    out.forEach(b => {
+      const k = (b.title.toLowerCase().replace(/[^a-zа-яіїєґ0-9]/gi, '').slice(0, 40)) + '|' + b.authors.toLowerCase().slice(0, 20);
+      const prev = seen.get(k), score = x => (x.cover ? 4 : 0) + (x.desc ? 2 : 0) + (x.pages ? 1 : 0);
+      if (!prev || score(b) > score(prev)) seen.set(k, b);
+    });
+    const res = [...seen.values()].sort((a, b) => (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
+    res.offline = offline && !res.length;
+    return res;
+  },
+  /** short Ukrainian retelling and genre — only from Gemini, marked ✨ in the UI */
+  async ai(b) {
+    if (!Keys.has() || b.aiDone) return;
+    const { text } = await gemini({
+      contents: [{ role: 'user', parts: [{ text: `Книга «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.year ? ' (' + b.year + ')' : ''}. ` +
+        (b.desc ? `Опис з каталогу: «${b.desc.slice(0, 1500)}». ` : '') +
+        'Напиши українською 2–3 речення, про що ця книга, без спойлерів, і жанр 1–2 словами. Якщо не знаєш цієї книги і опису немає — поверни порожні рядки, нічого не вигадуй. ' +
+        'Відповідай ЛИШЕ JSON: {"short":"...","genre":"..."}' }] }],
+      generationConfig: { temperature: 0.3, responseMimeType: 'application/json', maxOutputTokens: 400 }
+    }, { fast: true, timeout: 20000 });
+    const j = extractJson(text);
+    b.short = String(j.short || '').slice(0, 600); if (j.genre && !b.genre) b.genre = String(j.genre).slice(0, 40); b.aiDone = true;
+  }
+};
+
+/** cover: the real one, or a drawn one (title + author on a colour from the title) */
+function bookCover(b, size) {
+  const hue = Math.abs(seedOfStr(b.title + b.authors)) % 360;
+  const gen = `<b>${esc(b.title)}</b><span>${esc(b.authors || '')}</span>`;
+  const g = `<div class="bk-cover gen ${size}" style="--h:${hue}">${gen}</div>`;
+  // a broken link falls back to the drawn cover
+  return b.cover ? `<span class="bk-cwrap ${size}" data-gen="${esc(g)}"><img class="bk-cover ${size}" src="${esc(b.cover)}" alt="" loading="lazy" onerror="this.parentNode.innerHTML=this.parentNode.dataset.gen"></span>` : g;
+}
+const seedOfStr = s => [...String(s)].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
+const pagesTxt = n => `${n} ${plural(n, 'сторінка', 'сторінки', 'сторінок')}`;
+
+PAGES.books = () => {
+  const cnt = Object.fromEntries(BOOK_ST.map(([k]) => [k, Books.list(k).length]));
+  const list = Books.list(U.bookTab);
+  return {
+    title: 'Книги', html: `
+    <div class="seg">${BOOK_ST.map(([k, l]) => `<button data-a="bookTab" data-v="${k}" class="${U.bookTab === k ? 'on' : ''}">${l}${cnt[k] ? ` <small class="muted">${cnt[k]}</small>` : ''}</button>`).join('')}</div>
+    ${list.length ? `<div class="bk-grid">${list.map(b => `<button class="bk-item" data-a="go" data-page="book" data-id="${b.id}">${bookCover(b, 'm')}
+        <b class="ellipsis2">${esc(b.title)}</b><span class="small muted ellipsis">${esc(b.authors || '')}</span>
+        ${b.status === 'reading' && b.pages ? progressBar(Math.min(100, (b.page || 0) / b.pages * 100), 'var(--green)') : ''}</button>`).join('')}</div>`
+      : emptyCard('📚', U.bookTab === 'want' ? 'Напишіть, яку книгу хочете прочитати, — знайду обкладинку й опис' : U.bookTab === 'reading' ? 'Зараз нічого не читаєте' : 'Тут будуть прочитані книги', U.bookTab === 'want' ? { label: 'Додати книгу', attrs: 'data-a="bookNew"' } : null)}`
+  };
+};
+FABS.books = () => bookAddSheet();
+
+PAGES.book = p => {
+  const b = (S.books || []).find(x => x.id === p.id); if (!b) return null;
+  const read = b.status === 'reading', done = b.status === 'done';
+  const desc = b.desc || '';
+  return {
+    title: '', actions: shareBtn('bookShare', b.id), html: `
+    <div class="bk-hero">${bookCover(b, 'l')}
+      <h1 class="bk-title">${esc(b.title)}</h1>${b.authors ? `<div class="muted">${esc(b.authors)}</div>` : ''}
+      <div class="bk-facts">${[b.pages ? pagesTxt(b.pages) : '', b.year, b.genre].filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div></div>
+    <div class="seg">${BOOK_ST.map(([k, l]) => `<button data-a="bookStatus" data-id="${b.id}" data-v="${k}" class="${b.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${read ? `<div class="card"><div class="row between"><b>Прогрес</b><button class="link small" data-a="bookPage" data-id="${b.id}">Сторінка ${b.page || 0}${b.pages ? ' з ' + b.pages : ''} ›</button></div>
+      ${b.pages ? `<div style="margin-top:10px">${progressBar(Math.min(100, (b.page || 0) / b.pages * 100), 'var(--green)')}</div>` : ''}
+      <div class="row" style="gap:8px;margin-top:12px">${[10, 25, 50].map(n => `<button class="chip grow" data-a="bookAddPages" data-id="${b.id}" data-n="${n}">+${n}</button>`).join('')}</div></div>` : ''}
+    ${done ? `<div class="card"><div class="row between"><b>Моя оцінка</b><span class="small muted">${b.finished ? 'прочитано ' + esc(shortDate(b.finished)) : ''}</span></div>
+      <div class="bk-stars">${[1, 2, 3, 4, 5].map(n => `<button data-a="bookRate" data-id="${b.id}" data-n="${n}" class="${(b.rating || 0) >= n ? 'on' : ''}" aria-label="${n}">★</button>`).join('')}</div></div>` : ''}
+    ${b.short ? `<h2>Коротко <span class="vc-ai" title="Gemini" style="animation:none"></span></h2><div class="card bk-desc">${esc(b.short)}</div>` : ''}
+    ${desc ? `<h2>${b.short ? 'Опис видавця' : 'Опис'}</h2><details class="card bk-desc fold-text"><summary><span class="bk-clamp">${esc(desc)}</span><span class="link small">Детальніше</span></summary><div>${esc(desc).replace(/\n/g, '<br>')}</div></details>` : ''}
+    ${!b.short && Keys.has() ? `<button class="btn ghost card-btn" data-a="bookAi" data-id="${b.id}">✨ Коротко про книгу</button>` : ''}
+    ${!desc && !b.short && !Keys.has() ? `<div class="small muted" style="margin:8px 6px">Опису в каталозі немає. Додайте ключ Gemini у налаштуваннях — і він коротко розповість про книгу.</div>` : ''}
+    <div class="btns"><button class="btn danger" data-a="bookDel" data-id="${b.id}">Видалити</button></div>`
+  };
+};
+
+function bookAddSheet(q = '') {
+  const r = U.bookRes;
+  openSheet(`<h2>Нова книга</h2>
+    <div class="title-row"><input class="input grow" id="bkQ" maxlength="120" placeholder="Назва або автор" value="${esc(q)}" enterkeyhint="search"><button class="btn sm" style="width:auto;padding:0 18px" data-a="bookFind">Знайти</button></div>
+    <div id="bkRes">${r && r.loading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю книгу…</span></div>`
+      : r && r.list ? (r.list.length ? `<div class="list">${r.list.map((b, i) => `<div class="item" data-a="bookPick" data-i="${i}">${bookCover(b, 's')}
+          <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(b.title)}</div><div class="meta">${esc([b.authors, b.year, b.pages ? pagesTxt(b.pages) : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`
+        : `<div class="small muted" style="margin:6px">${r.list.offline ? 'Немає підключення до інтернету.' : 'Нічого не знайшлось.'}</div>`)
+        + (r.q ? `<button class="btn ghost card-btn" style="margin-top:10px" data-a="bookManual">Додати «${esc(r.q.slice(0, 40))}» без пошуку</button>` : '') : ''}</div>`,
+    sb => { if (!r) setTimeout(() => $('#bkQ', sb)?.focus(), 300); });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'bkQ') { e.preventDefault(); A.bookFind(); } });
+
+async function bookAdd(src) {
+  const b = { id: uid(), title: String(src.title || '').slice(0, 200), authors: String(src.authors || '').slice(0, 120), cover: src.cover || '', pages: +src.pages || 0,
+    year: String(src.year || ''), desc: String(src.desc || '').slice(0, 4000), genre: String(src.genre || '').slice(0, 40), status: 'want', page: 0, added: Date.now() };
+  S.books.push(b); U.bookTab = 'want'; U.bookRes = null; save(); closeSheet();
+  navigate('book', { id: b.id }); toast('📚 Додано в «Хочу прочитати»');
+  try { await Books.ai(b); save(); render(); } catch (e) { }
+}
+
+Object.assign(A, {
+  bookNew: () => { U.bookRes = null; bookAddSheet(); },
+  bookTab: d => { U.bookTab = d.v; render(); },
+  bookFind: async () => {
+    const q = ($('#bkQ') || {}).value?.trim(); if (!q) return invalid('bkQ', 'Напишіть назву книги');
+    const res = U.bookRes = { q, loading: true }; bookAddSheet(q);
+    const list = await Books.search(q);
+    if (U.bookRes !== res) return;
+    res.loading = false; res.list = list; bookAddSheet(q);
+  },
+  bookPick: d => { const b = U.bookRes && U.bookRes.list && U.bookRes.list[+d.i]; if (b) bookAdd(b); },
+  bookManual: () => { const q = U.bookRes && U.bookRes.q; if (q) bookAdd({ title: q }); },
+  bookStatus: d => {
+    const b = S.books.find(x => x.id === d.id); if (!b || b.status === d.v) return;
+    b.status = d.v;
+    if (d.v === 'reading' && !b.started) b.started = today();
+    if (d.v === 'done') { b.finished = today(); if (b.pages) b.page = b.pages; if (typeof haptic === 'function') haptic('success'); toast('Прочитано ✓ Поставте оцінку'); }
+    U.bookTab = d.v; save(); render();
+  },
+  bookAddPages: d => {
+    const b = S.books.find(x => x.id === d.id); if (!b) return;
+    b.page = (b.page || 0) + +d.n; if (b.pages && b.page >= b.pages) { b.page = b.pages; save(); render(); toast('Останні сторінки! Позначити як прочитану?'); return; }
+    save(); render();
+  },
+  bookPage: async d => {
+    const b = S.books.find(x => x.id === d.id); if (!b) return;
+    const v = await askNumber({ title: 'На якій ви сторінці?', label: 'Сторінка', value: b.page || '', hint: b.pages ? `Усього ${pagesTxt(b.pages)}` : '', ok: 'Зберегти', allowZero: true });
+    if (v === null || v === undefined || isNaN(v)) return;
+    b.page = Math.max(0, Math.round(b.pages ? Math.min(v, b.pages) : v)); save(); render();
+  },
+  bookRate: d => { const b = S.books.find(x => x.id === d.id); if (!b) return; b.rating = +d.n === b.rating ? 0 : +d.n; save(); render(); },
+  bookAi: async d => {
+    const b = S.books.find(x => x.id === d.id); if (!b) return;
+    toast('✨ Gemini читає про книгу…');
+    try { b.aiDone = false; await Books.ai(b); save(); render(); if (!b.short) toast('Gemini не знає цієї книги'); } catch (e) { toast('❌ ' + e.message); }
+  },
+  bookShare: d => {
+    const b = S.books.find(x => x.id === d.id); if (!b) return;
+    const st = { want: '📚 Хочу прочитати', reading: '📖 Читаю', done: G('✅ Прочитав', '✅ Прочитала') }[b.status];
+    shareText(`${st}: «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.rating ? '\n' + '★'.repeat(b.rating) : ''}${b.short ? '\n' + b.short : ''}`);
+  },
+  bookDel: async d => {
+    const b = S.books.find(x => x.id === d.id); if (!b) return;
+    if (!await ask({ title: `Видалити «${b.title}»?`, ok: 'Видалити', danger: true })) return;
+    S.books = S.books.filter(x => x.id !== d.id); save(); back(); toast('Видалено');
+  }
+});
