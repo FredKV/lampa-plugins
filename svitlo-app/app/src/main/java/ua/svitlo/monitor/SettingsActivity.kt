@@ -196,7 +196,7 @@ class SettingsActivity : AppCompatActivity() {
                 store.leadMinutes = leadOptions[i]
                 store.remindEnabled = true
                 rearm(); d.dismiss(); build()
-            }.show()
+            }.showStyled(this)
     }
 
     private fun pickInterval() {
@@ -207,7 +207,7 @@ class SettingsActivity : AppCompatActivity() {
                 store.monitorInterval = opts[i]
                 if (store.monitorEnabled) MonitorService.start(this)
                 d.dismiss(); build()
-            }.show()
+            }.showStyled(this)
     }
 
     private fun pickTheme() {
@@ -217,7 +217,7 @@ class SettingsActivity : AppCompatActivity() {
                 store.theme = i
                 d.dismiss()
                 ThemeMode.apply(i)
-            }.show()
+            }.showStyled(this)
     }
 
     private fun pickIcon() {
@@ -307,7 +307,7 @@ class SettingsActivity : AppCompatActivity() {
                     build()
                 }
             }
-            .show()
+            .showStyled(this)
     }
 
     private var refreshAllHook: (() -> Unit)? = null

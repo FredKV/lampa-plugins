@@ -320,7 +320,7 @@ class MainActivity : AppCompatActivity() {
                 pager.setCurrentItem(QueueList.pageAfterRemoval(idx), true)
                 renderDots()
             }
-            .show()
+            .showStyled(this)
     }
 
     // ---- page dots ----

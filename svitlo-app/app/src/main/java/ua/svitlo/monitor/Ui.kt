@@ -67,4 +67,24 @@ fun com.google.android.material.bottomsheet.BottomSheetDialog.keepSystemBars(act
     @Suppress("DEPRECATION")
     w.statusBarColor = activity.col(R.color.bg)
     WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = !night
+    blurBehind(activity)
+}
+
+/** Soft blur of the screen behind a dialog or sheet (Android 12+, where the device supports it). */
+fun android.app.Dialog.blurBehind(activity: Activity) {
+    val w = window ?: return
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        w.attributes = w.attributes.apply { blurBehindRadius = activity.dp(14) }
+        w.setDimAmount(0.25f)
+    }
+}
+
+/** Show a Material alert dialog with the app's plain surface colour and a blurred background. */
+fun com.google.android.material.dialog.MaterialAlertDialogBuilder.showStyled(activity: Activity): androidx.appcompat.app.AlertDialog {
+    setBackground(activity.rounded(activity.col(R.color.surface), 28f))
+    val d = create()
+    d.blurBehind(activity)
+    d.show()
+    return d
 }
