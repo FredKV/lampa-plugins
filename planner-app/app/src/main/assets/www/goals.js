@@ -97,6 +97,19 @@ const MILESTONES_TIMES = [[1, '🌱', 'Перший раз'], [5, '✨', '5 ра
   [100, '🥈', '100 разів'], [150, '🥇', '150 разів'], [200, '💎', '200 разів'], [365, '👑', '365 разів']];
 const timesTxt = n => `${n} ${plural(n, 'раз', 'рази', 'разів')}`;
 
+/** пульсуюча точка — лише коли час нагадування на сьогодні вже минув, а ціль не відмічено */
+function goalLate(g, D) {
+  if (D !== today()) return false;
+  const [h, m] = String(g.time || '20:00').split(':').map(Number), now = new Date();
+  return now.getHours() * 60 + now.getMinutes() >= (h || 0) * 60 + (m || 0);
+}
+const goalLateSig = () => S.goals.filter(g => goalLate(g, today())).map(g => g.id).join(',');
+let goalLatePrev = '';
+setInterval(() => {
+  const sig = goalLateSig(); if (sig === goalLatePrev) return; goalLatePrev = sig;
+  if (!$('#sheetWrap').classList.contains('open') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) && $('#view .goal-row')) render();
+}, 30000);
+AFTER_RENDER.push(() => { goalLatePrev = goalLateSig(); });
 function goalRow(g, day) {
   const D = typeof day === 'string' && day ? day : today(), done = Goals.doneOn(g, D), slip = Goals.slipOn(g, D); // .map() passes an index here
   if (!Goals.started(g, D)) return `<div class="item goal-row row-ic" data-id="${g.id}">
@@ -112,7 +125,7 @@ function goalRow(g, day) {
     <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round ${done ? 'on' : ''} ${slip ? 'slip' : ''}" data-a="goalCheck" data-id="${g.id}" data-d="${D}" aria-label="Відмітити"></button>
     <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}">
-      <div class="title t-dot"><span class="ellipsis">${esc(g.title)}</span>${!done && !slip ? '<i class="nag-dot"></i>' : ''}</div>
+      <div class="title t-dot"><span class="ellipsis">${esc(g.title)}</span>${!done && !slip && goalLate(g, D) ? '<i class="nag-dot"></i>' : ''}</div>
       <div class="meta">${esc(sub)}${g.min ? ` · ${esc(g.min)}` : ''}</div></div>
     <div class="goal-num" data-a="goalOpen" data-id="${g.id}">${big}</div></div>`;
 }
@@ -124,7 +137,7 @@ function goalRowPeriodic(g, done, D = today()) {
     <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round ${done ? 'on' : ''}" data-a="goalCheck" data-id="${g.id}" data-d="${D}" aria-label="Відмітити"></button>
     <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}">
-      <div class="title t-dot"><span class="ellipsis">${esc(g.title)}</span>${urgent ? '<i class="nag-dot"></i>' : ''}</div>
+      <div class="title t-dot"><span class="ellipsis">${esc(g.title)}</span>${urgent && goalLate(g, D) ? '<i class="nag-dot"></i>' : ''}</div>
       <div class="meta">${esc(sub)}${g.min ? ` · ${esc(g.min)}` : ''}</div></div>
     <div class="goal-num" data-a="goalOpen" data-id="${g.id}">${got}<small>/${g.times}</small></div></div>`;
 }

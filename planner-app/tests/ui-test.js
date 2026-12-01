@@ -371,7 +371,11 @@ async function pickDate(p, id, v) {
     await q.evaluate(() => { U.stack = []; go('more'); navigate('goals'); }); await q.waitForTimeout(150);
     await q.evaluate(() => A.fab()); await q.waitForTimeout(350);
     await q.fill('#gTitle', 'Читати книжку'); await q.fill('#gMin', '30 хв'); await q.click('[data-a=goalSave]'); await q.waitForTimeout(200);
-    ok(await q.locator('.goal-row .nag-dot').count() === 1 && await q.locator('#tabbar [data-tab=more].nag').count() === 1, 'не відмічена звичка — пульсує бубочка і крапка на «Ще»');
+    await q.evaluate(() => { S.goals.at(-1).time = '23:59'; render(); });
+    ok(await q.locator('.goal-row .nag-dot').count() === 0, 'до часу нагадування бубочка не пульсує');
+    await q.evaluate(() => { S.goals.at(-1).time = '00:00'; render(); });
+    ok(await q.locator('.goal-row .nag-dot').count() === 1 && await q.locator('#tabbar [data-tab=more].nag').count() === 1, 'час нагадування минув, не відмічено — пульсує бубочка і крапка на «Ще»');
+    await q.evaluate(() => { S.goals.at(-1).time = '20:00'; save(); render(); });
     const nags = await q.evaluate(() => REMINDER_PROVIDERS.flatMap(f => f()).filter(r => /^goal-/.test(r.id)));
     ok(nags.length >= 7 && nags.some(n => /долбойоб|ледащо|Диван|совість|понеділка|здуваєшся/.test(n.text)), `жорсткі нагадування, поки не відмічено (${nags.length})`);
     await q.click('[data-a=goalCheck]'); await q.waitForTimeout(150);
