@@ -44,6 +44,22 @@ const Books = {
     res.offline = offline && !res.length;
     return res;
   },
+  /** книга, якої немає в каталогах: ШІ шукає в інтернеті (спершу Gemini з пошуком Google, потім Claude) */
+  async webFind(q) {
+    if (!AI.has()) return [];
+    const okBooks = t => { try { const j = extractJson(t); return Array.isArray(j.books) && j.books.some(b => b && b.title); } catch (e) { return false; } };
+    const { text } = await gemini({
+      contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті книгу за запитом «${q}». Шукай і українські видання: сайти видавництв (Старий Лев, Віват, КСД, Наш Формат, А-ба-ба-га-ла-ма-га, Фабула), Yakaboo, Книгарня Є. ` +
+        'Поверни ЛИШЕ JSON {"books":[{"title":"назва","authors":"автор(и)","year":"рік","pages":число сторінок або 0,"publisher":"видавництво","desc":"2–4 речення українською, про що книга","cover":"пряма https-адреса картинки обкладинки або порожньо"}]} — до 3 найкращих збігів. ' +
+        'Якщо нічого не знайшов — {"books":[]}. Не вигадуй: лише те, що реально знайшов.' }] }],
+      generationConfig: { temperature: 0.2 }
+    }, { web: true, timeout: 40000, accept: okBooks });
+    const j = extractJson(text);
+    return (Array.isArray(j.books) ? j.books : []).filter(b => b && b.title).slice(0, 3).map(b => ({
+      title: String(b.title).slice(0, 200), authors: String(b.authors || '').slice(0, 120), year: String(b.year || '').slice(0, 4), pages: Math.max(0, Math.min(5000, +b.pages || 0)),
+      desc: String(b.desc || '').slice(0, 2000), genre: '', web: true, publisher: String(b.publisher || '').slice(0, 60),
+      cover: /^https:\/\/\S+$/.test(String(b.cover || '')) ? String(b.cover) : '' }));
+  },
   /** short Ukrainian retelling and genre — only from Gemini, marked ✨ in the UI */
   async ai(b) {
     if (!AI.has() || b.aiDone) return;
@@ -140,8 +156,10 @@ function bookAddSheet(q = '') {
     <div class="title-row"><input class="input grow" id="bkQ" maxlength="120" placeholder="Назва або автор" value="${esc(q)}" enterkeyhint="search"><button class="btn sm" style="width:auto;padding:0 18px" data-a="bookFind">Знайти</button></div>
     <div id="bkRes">${r && r.loading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю книгу…</span></div>`
       : r && r.list ? (r.list.length ? `<div class="list">${r.list.map((b, i) => `<div class="item" data-a="bookPick" data-i="${i}">${bookCover(b, 's')}
-          <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(b.title)}</div><div class="meta">${esc([b.authors, b.year, b.pages ? pagesTxt(b.pages) : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`
-        : `<div class="small muted" style="margin:6px">${r.list.offline ? 'Немає підключення до інтернету.' : 'Нічого не знайшлось.'}</div>`)
+          <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(b.title)}</div><div class="meta">${esc([b.authors, b.year, b.pages ? pagesTxt(b.pages) : ''].filter(Boolean).join(' · '))}</div>${b.web ? `<div class="meta bk-web">${lic('globe', 13)}знайдено в інтернеті${b.publisher ? ' · ' + esc(b.publisher) : ''}</div>` : ''}</div></div>`).join('')}</div>`
+        : r.webLoading ? '' : `<div class="small muted" style="margin:6px">${r.list.offline ? 'Немає підключення до інтернету.' : r.webDone ? 'Ні в каталогах, ні в інтернеті нічого не знайшлось.' : 'У каталогах нічого не знайшлось.'}</div>`)
+        + (r.webLoading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю в інтернеті…</span></div>`
+          : !r.webDone && !r.list.offline && AI.has() ? `<button class="btn ghost card-btn" style="margin-top:10px" data-a="bookWeb">${lic('globe', 18)}Немає потрібної? Шукати в інтернеті</button>` : '')
         + (r.q ? `<button class="btn ghost card-btn" style="margin-top:10px" data-a="bookManual">Додати «${esc(r.q.slice(0, 40))}» без пошуку</button>` : '') : ''}</div>`,
     sb => { if (!r) setTimeout(() => $('#bkQ', sb)?.focus(), 300); });
 }
@@ -164,6 +182,17 @@ Object.assign(A, {
     const list = await Books.search(q);
     if (U.bookRes !== res) return;
     res.loading = false; res.list = list; bookAddSheet(q);
+    if (!list.length && !list.offline && AI.has()) A.bookWeb();
+  },
+  bookWeb: async () => {
+    const res = U.bookRes; if (!res || !res.q || res.webLoading) return;
+    res.webLoading = true; bookAddSheet(res.q);
+    let found = [];
+    try { found = await Books.webFind(res.q); } catch (e) { res.webErr = e.message; }
+    if (U.bookRes !== res) return;
+    res.webLoading = false; res.webDone = true;
+    const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline;
+    bookAddSheet(res.q);
   },
   bookPick: d => { const b = U.bookRes && U.bookRes.list && U.bookRes.list[+d.i]; if (b) bookAdd(b); },
   bookManual: () => { const q = U.bookRes && U.bookRes.q; if (q) bookAdd({ title: q }); },

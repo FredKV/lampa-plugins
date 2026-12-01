@@ -350,7 +350,7 @@ function claudeBody(body, opts = {}) {
   const messages = (body.contents || []).map(c => ({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(p =>
     p.inline_data ? { type: 'image', source: { type: 'base64', media_type: p.inline_data.mime_type || 'image/jpeg', data: p.inline_data.data } } : { type: 'text', text: String(p.text || '') }) }));
   const out = { model: CLAUDE_MODEL, max_tokens: 8000, output_config: { effort: 'low' }, fallbacks: 'default', messages };
-  if (json) out.system = 'Відповідай лише одним валідним JSON-обʼєктом, без пояснень і без ```.' + (opts.web ? ' Якщо не впевнений — спершу знайди інформацію через веб-пошук.' : '');
+  if (json || opts.web) out.system = 'Відповідай лише одним валідним JSON-обʼєктом, без пояснень і без ```.' + (opts.web ? ' Якщо не впевнений — спершу знайди інформацію через веб-пошук.' : '');
   if (opts.web) out.tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }];
   return out;
 }
@@ -401,7 +401,9 @@ async function geminiOnly(body, opts = {}) {
     const model = order[i]; if (tried.has(model)) continue; tried.add(model);
     if (opts.fast && slow >= 2) break;
     // 2.5 models «think» before answering — for recipes it only slows things down
-    const b = model.startsWith('gemini-2.5') ? { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingBudget: 0 } } } : body;
+    let b = model.startsWith('gemini-2.5') ? { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingBudget: 0 } } } : body;
+    // пошук Google: з ним не можна вимагати JSON-формат — JSON просимо в самому тексті запиту
+    if (opts.web) { const gc = { ...(b.generationConfig || {}) }; delete gc.responseMimeType; b = { ...b, generationConfig: gc, tools: [{ google_search: {} }] }; }
     r = await Promise.race([geminiRaw(b, model), new Promise(res => setTimeout(() => res({ status: 408, text: '' }), opts.timeout || GEMINI_TIMEOUT))]);
     data = null; try { data = JSON.parse(r.text); } catch (e) { }
     if (r.status === 200) { if (!opts.fast) geminiOk = model; break; }

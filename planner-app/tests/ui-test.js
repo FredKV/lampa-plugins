@@ -1038,6 +1038,20 @@ async function pickDate(p, id, v) {
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"short":"Роман про юнака Еміля.","genre":"Роман"}' }] }) }); });
     const bk = await q.evaluate(async () => { S.settings.ai = 'gemini'; const b = { id: 'bx', title: 'Книга Еміля', authors: 'Ілларіон Павлюк', status: 'want' }; S.books.push(b); await Books.ai(b); return b.short; });
     ok(bk === 'Роман про юнака Еміля.' && tools && tools[0].type === 'web_search_20260209', 'Gemini не знає книги → ЛАД питає Claude з пошуком в інтернеті ' + bk);
+    // каталоги нічого не знайшли → ЛАД сам шукає в інтернеті (Gemini з пошуком Google)
+    await q.unroute('**/generativelanguage.googleapis.com/**');
+    let gTools = null;
+    await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[]}' }));
+    await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    await q.route('**/generativelanguage.googleapis.com/**', r => { const body = JSON.parse(r.request().postData()); gTools = body.tools;
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Ось що знайшов: {"books":[{"title":"Книга Еміля","authors":"Ілларіон Павлюк","year":"2025","pages":784,"publisher":"Видавництво Старого Лева","desc":"Роман про Еміля.","cover":"https://example.com/emil.jpg"}]}' }] } }] }) }); });
+    await q.evaluate(() => { closeSheet(); go('more'); navigate('books'); A.fab(); }); await q.waitForTimeout(350);
+    await q.fill('#bkQ', 'Книга Еміля'); await q.click('[data-a=bookFind]');
+    await q.waitForSelector('#bkRes .bk-web', { timeout: 8000 });
+    const wf = await q.evaluate(() => ({ n: $$('#bkRes [data-a=bookPick]').length, t: $('#bkRes').textContent }));
+    ok(wf.n === 1 && /Книга Еміля/.test(wf.t) && /знайдено в інтернеті/.test(wf.t) && gTools && gTools[0].google_search, 'у каталогах немає → ЛАД знайшов книгу в інтернеті (пошук Google) ' + JSON.stringify(wf).slice(0, 160));
+    await q.click('#bkRes [data-a=bookPick]'); await q.waitForTimeout(300);
+    ok(await q.evaluate(() => { const b = S.books.find(x => x.title === 'Книга Еміля' && x.cover); return !!b && b.pages === 784 && /Еміля/.test(b.desc); }), 'книгу з інтернету додано з обкладинкою, сторінками й описом');
     ok(ea.length === 0, 'без JS-помилок (ШІ) ' + ea.join('; '));
     await q.close();
   }
