@@ -1424,3 +1424,15 @@ details.card.fold { padding: 16px; }
 .w-art { display: block; }
 .wh-big .w-art { width: 112px; height: 84px; } .wb-art .w-art { width: 128px; height: 96px; }
 .wh-big, .wb-art { font-size: 0; }
+/* ---------- чек: розподіл за категоріями ---------- */
+.rc-head { display: flex; flex-direction: column; gap: 2px; margin: 4px 4px 10px; } .rc-head b { font-size: 15px; font-weight: 500; }
+.rc-groups { display: flex; flex-direction: column; gap: 8px; }
+.rc-grp { background: var(--chip); border-radius: 18px; padding: 0 12px; }
+.rc-grp summary { display: flex; align-items: center; gap: 10px; min-height: 56px; list-style: none; cursor: pointer; font-size: 14px; }
+.rc-grp summary::-webkit-details-marker { display: none; }
+.rc-grp summary b { font-weight: 500; }
+.rc-grp .ic-sq.sm { width: 32px; height: 32px; border-radius: 11px; background: var(--card); font-size: 16px; }
+.rc-grp .ic-sq.sm .emj svg { width: 17px; height: 17px; }
+.rc-grp[open] .rc-chev { transform: rotate(180deg); } .rc-chev { transition: transform .2s; flex: none; }
+.rc-item { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line); font-size: 13px; }
+.rc-sel { flex: none; max-width: 112px; height: 32px; border-radius: 10px; border: 0; background: var(--card); color: var(--text); font: inherit; font-size: 12px; padding: 0 8px; }

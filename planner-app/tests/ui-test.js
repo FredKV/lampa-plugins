@@ -603,6 +603,21 @@ async function pickDate(p, id, v) {
     ok(await q.evaluate(() => $('#rcTotal').value === '412.6' && $('#rcStore').value === 'Сільпо' && /Позиції в чеку \(3\)/.test($('#sheetBody').textContent)), 'чек прочитано: сума, магазин, 3 позиції');
     await q.click('[data-a=receiptSave]'); await q.waitForTimeout(200);
     ok(await q.evaluate(() => { const t = S.tx.find(x => x.amount === 412.6); return t && t.cat === 'food' && /Сільпо: Молоко, Хліб, Сир/.test(t.note) && !!t.photo; }), 'витрату з чека записано разом із фото чека');
+    // чек з різними товарами → кілька витрат за категоріями, знижка розподілена пропорційно
+    await q.unroute('**/generativelanguage.googleapis.com/**');
+    await q.route('**/generativelanguage.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(
+      { ok: true, store: 'АТБ', date: '', total: 270, cat: 'food', items: [{ name: 'Молоко', price: 50, cat: 'food' }, { name: 'Хліб', price: 30, cat: 'food' }, { name: 'Порошок', price: 150, cat: 'shopping' }, { name: 'Шампунь', price: 70, cat: 'beauty' }] }) }] } }] }) }));
+    const [fc2] = await Promise.all([q.waitForEvent('filechooser'), q.click('[data-a=receiptStart]')]); await fc2.setFiles(fx('product.jpg'));
+    await q.waitForSelector('.rc-grp', { timeout: 8000 }); await q.waitForTimeout(150);
+    const rg = await q.evaluate(() => ({ g: $$('.rc-grp').length, btn: $('[data-a=receiptSave]').textContent }));
+    ok(rg.g === 3 && /3 витрати/.test(rg.btn), 'чек розкладено на 3 категорії ' + JSON.stringify(rg));
+    await q.evaluate(() => { const s = $$('.rc-sel').find(x => x.closest('.rc-item').textContent.includes('Шампунь')); s.value = 'health'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(100);
+    ok(await q.evaluate(() => U.rc.r.items.find(i => i.name === 'Шампунь').cat === 'health' && $$('.rc-grp').length === 3), 'категорію позиції можна змінити вручну');
+    await q.click('[data-a=receiptSave]'); await q.waitForTimeout(200);
+    const rt = await q.evaluate(() => S.tx.filter(t => /^АТБ/.test(t.note)).map(t => [t.cat, t.amount, !!t.photo]));
+    const rsum = rt.reduce((a, x) => a + x[1], 0);
+    ok(rt.length === 3 && Math.abs(rsum - 270) < 0.001 && rt.find(x => x[0] === 'shopping')[1] === 135 && rt.find(x => x[0] === 'health')[1] === 63 && rt.filter(x => x[2]).length === 1,
+      'записано 3 витрати за категоріями, разом рівно сума чека (знижка пропорційно) ' + JSON.stringify(rt));
     await q.evaluate(() => { window.__openPage('week'); }); await q.waitForTimeout(200);
     ok(await q.evaluate(() => U.stack.at(-1).page === 'week' && /Цей тиждень/.test($('#view').textContent)), 'сповіщення «Підсумок тижня» відкриває сторінку підсумку');
     ok(await q.evaluate(() => REMINDER_PROVIDERS.flatMap(f => f()).some(r => /^week-/.test(r.id) && new Date(r.at).getDay() === 0 && new Date(r.at).getHours() === 19)), 'підсумок тижня — неділя, 19:00');
