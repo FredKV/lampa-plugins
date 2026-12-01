@@ -400,6 +400,7 @@ async function geminiOnly(body, opts = {}) {
   for (let i = 0; i < order.length; i++) {
     const model = order[i]; if (tried.has(model)) continue; tried.add(model);
     if (opts.fast && slow >= 2) break;
+    if (opts.maxModels && tried.size > opts.maxModels) break;
     // 2.5 models «think» before answering — for recipes it only slows things down
     let b = model.startsWith('gemini-2.5') ? { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingBudget: 0 } } } : body;
     // пошук Google: з ним не можна вимагати JSON-формат — JSON просимо в самому тексті запиту

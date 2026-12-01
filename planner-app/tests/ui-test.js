@@ -1048,6 +1048,7 @@ async function pickDate(p, id, v) {
         groundingMetadata: { groundingChunks: [{ web: { uri: 'https://other.example.com/x' } }] } }] }) }); });
     // сторінка книгарні з обкладинкою в og:image
     await q.route('**/shop.example.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><head><meta property="og:image" content="https://shop.example.com/covers/emil.jpg"></head></html>' }));
+    await q.route('**/shop.example.com/covers/**', r => r.fulfill({ status: 200, contentType: 'image/jpeg', path: path.join(__dirname, 'fixtures', 'product.jpg') }));
     await q.evaluate(() => { closeSheet(); go('more'); navigate('books'); A.fab(); }); await q.waitForTimeout(350);
     await q.fill('#bkQ', 'Книга Еміля'); await q.click('[data-a=bookFind]');
     await q.waitForSelector('#bkRes .bk-web', { timeout: 8000 });

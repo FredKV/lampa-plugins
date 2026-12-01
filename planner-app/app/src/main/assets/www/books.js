@@ -23,7 +23,7 @@ function aiSourceUrls(r) {
 const UA_HTML = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36', 'Accept': 'text/html' };
 async function ogImage(url) {
   if (!/^https:\/\//.test(url || '')) return '';
-  const r = await Promise.race([http('GET', url, null, UA_HTML), new Promise(res => setTimeout(() => res({ status: 0, text: '' }), 12000))]);
+  const r = await Promise.race([http('GET', url, null, UA_HTML), new Promise(res => setTimeout(() => res({ status: 0, text: '' }), 8000))]);
   if (r.status !== 200 || !r.text) return '';
   const t = r.text.slice(0, 400000);
   const m = t.match(/<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*content=["']([^"']+)["']/i)
@@ -35,9 +35,23 @@ async function ogImage(url) {
   return /logo|favicon|placeholder|no[-_]?image/i.test(u) ? '' : u;
 }
 /** перша сторінка зі справжньою картинкою */
-async function coverFromPages(urls) {
-  for (const u of [...new Set(urls.filter(Boolean))].slice(0, 5)) { const img = await ogImage(u).catch(() => ''); if (img) return img; }
-  return '';
+/** чи справді відкривається картинка (і це не крихітна іконка) */
+function imgOk(url, ms = 7000) {
+  return new Promise(res => {
+    if (!/^https:\/\//.test(url || '')) return res(false);
+    const i = new Image(), t = setTimeout(() => { i.src = ''; res(false); }, ms);
+    i.onload = () => { clearTimeout(t); res(i.naturalWidth >= 80 && i.naturalHeight >= 80); };
+    i.onerror = () => { clearTimeout(t); res(false); };
+    i.src = url;
+  });
+}
+/** усі сторінки відкриваються одночасно; перемагає перша (за порядком) картинка, що завантажилась */
+async function coverFromPages(urls, direct = '') {
+  const pages = [...new Set(urls.filter(Boolean))].slice(0, 6);
+  const imgs = await Promise.all(pages.map(u => ogImage(u).catch(() => '')));
+  const cands = [...new Set([...imgs, direct].filter(Boolean))];
+  const ok = await Promise.all(cands.map(u => imgOk(u)));
+  return cands.find((u, k) => ok[k]) || '';
 }
 
 const Books = {
@@ -82,7 +96,7 @@ const Books = {
         'Поверни ЛИШЕ JSON {"books":[{"title":"назва","authors":"автор(и)","year":"рік","pages":число сторінок або 0,"publisher":"видавництво","desc":"2–4 речення українською, про що книга","url":"адреса сторінки цієї книги на сайті видавництва чи книгарні","cover":"пряма https-адреса картинки обкладинки або порожньо"}]} — до 3 найкращих збігів. ' +
         'Якщо нічого не знайшов — {"books":[]}. Не вигадуй: лише те, що реально знайшов.' }] }],
       generationConfig: { temperature: 0.2 }
-    }, { web: true, timeout: 40000, accept: okBooks });
+    }, { web: true, timeout: 25000, maxModels: 2, accept: okBooks });
     const j = extractJson(res.text), src = aiSourceUrls(res);
     const list = (Array.isArray(j.books) ? j.books : []).filter(b => b && b.title).slice(0, 3).map(b => ({
       title: String(b.title).slice(0, 200), authors: String(b.authors || '').slice(0, 120), year: String(b.year || '').slice(0, 4), pages: Math.max(0, Math.min(5000, +b.pages || 0)),
@@ -90,14 +104,14 @@ const Books = {
       url: /^https:\/\/\S+$/.test(String(b.url || '')) ? String(b.url) : '',
       cover: /^https:\/\/\S+$/.test(String(b.cover || '')) ? String(b.cover) : '' }));
     // ШІ рідко знає пряму адресу картинки — беремо обкладинку зі сторінки книги
-    await Promise.all(list.map(async (b, i) => { const img = await coverFromPages([b.url, ...(i === 0 ? src : [])]); if (img) b.cover = img; }));
+    await Promise.all(list.map(async (b, i) => { b.cover = await coverFromPages([b.url, ...(i === 0 ? src : [])], b.cover); }));
     return list;
   },
   /** обкладинка для вже доданої книги без картинки */
   async findCover(b) {
     const okUrl = t => { try { return /^https:/.test(extractJson(t).url || ''); } catch (e) { return false; } };
     const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку книги «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.year ? ' (' + b.year + ')' : ''} на сайті видавництва або книгарні (Yakaboo, Книгарня Є, сайт видавництва), де є фото обкладинки. ` +
-      'Поверни ЛИШЕ JSON {"url":"адреса сторінки книги"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 40000, accept: okUrl });
+      'Поверни ЛИШЕ JSON {"url":"адреса сторінки книги"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 25000, maxModels: 2, accept: okUrl });
     let u = ''; try { u = extractJson(res.text).url || ''; } catch (e) { }
     // будь-які адреси сторінок із відповіді теж підходять (крім прямих картинок)
     const inText = (String(res.text).match(/https:\/\/[^\s"'<>)\]]+/g) || []).filter(x => !/\.(jpe?g|png|webp|gif)(\?|$)/i.test(x));
@@ -124,7 +138,7 @@ function bookCover(b, size) {
   const gen = `<b>${esc(b.title)}</b><span>${esc(b.authors || '')}</span>`;
   const g = `<div class="bk-cover gen ${size}" style="--h:${hue}">${gen}</div>`;
   // a broken link falls back to the drawn cover
-  return b.cover ? `<span class="bk-cwrap ${size}" data-gen="${esc(g)}"><img class="bk-cover ${size}" src="${esc(b.cover)}" alt="" loading="lazy" onerror="this.parentNode.innerHTML=this.parentNode.dataset.gen"></span>` : g;
+  return b.cover && !b.coverBad ? `<span class="bk-cwrap ${size}" data-gen="${esc(g)}" data-id="${esc(b.id || '')}"><img class="bk-cover ${size}" src="${esc(b.cover)}" alt="" loading="lazy" onerror="window.__coverBad(this.parentNode)"></span>` : g;
 }
 /** намальована обкладинка (якщо справжньої немає) → JPEG для «Поділитися» */
 function bookCoverImage(b) {
@@ -143,6 +157,11 @@ function bookCoverImage(b) {
   x.globalAlpha = .8; wrap(b.authors, '400 34px sans-serif', H - 180, 44, 2); x.globalAlpha = 1;
   return c.toDataURL('image/jpeg', .9);
 }
+window.__coverBad = w => {
+  if (!w) return; const id = w.dataset.id; w.innerHTML = w.dataset.gen;
+  const b = (S.books || []).find(x => x.id === id);
+  if (b && !b.coverBad) { b.coverBad = true; save(); if ((U.stack[U.stack.length - 1] || {}).page === 'book') render(); }
+};
 const seedOfStr = s => [...String(s)].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
 const pagesTxt = n => `${n} ${plural(n, 'сторінка', 'сторінки', 'сторінок')}`;
 
@@ -179,7 +198,7 @@ PAGES.book = p => {
     <div class="bk-hero">${bookCover(b, 'l')}
       <h1 class="bk-title">${esc(b.title)}</h1>${b.authors ? `<div class="muted">${esc(b.authors)}</div>` : ''}
       <div class="bk-facts">${[b.pages ? pagesTxt(b.pages) : '', b.year, b.genre].filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>
-      ${!b.cover && AI.has() ? `<button class="chip card-bg bk-findcover" data-a="bookCover" data-id="${b.id}">${lic('image', 16)}Знайти обкладинку</button>` : ''}</div>
+      ${(!b.cover || b.coverBad) && AI.has() ? `<button class="chip card-bg bk-findcover" data-a="bookCover" data-id="${b.id}">${lic('image', 16)}Знайти обкладинку</button>` : ''}</div>
     <div class="seg">${BOOK_ST.map(([k, l]) => `<button data-a="bookStatus" data-id="${b.id}" data-v="${k}" class="${b.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${read ? `<div class="card"><div class="row between"><b>Прогрес</b><button class="link small" data-a="bookPage" data-id="${b.id}">Сторінка ${b.page || 0}${b.pages ? ' з ' + b.pages : ''} ›</button></div>
       ${b.pages ? `<div style="margin-top:10px">${progressBar(Math.min(100, (b.page || 0) / b.pages * 100), 'var(--green)')}</div>` : ''}
@@ -223,25 +242,26 @@ Object.assign(A, {
   bookFind: async () => {
     const q = ($('#bkQ') || {}).value?.trim(); if (!q) return invalid('bkQ', 'Напишіть назву книги');
     const res = U.bookRes = { q, loading: true }; bookAddSheet(q);
+    const web = AI.has() ? A.bookWeb(res) : null; // паралельно
     const list = await Books.search(q);
     if (U.bookRes !== res) return;
-    res.loading = false; res.list = list; bookAddSheet(q);
-    if (!list.length && !list.offline && AI.has()) A.bookWeb();
+    res.loading = false; res.list = [...(res.webList || []), ...list]; res.list.offline = list.offline; bookAddSheet(q);
+    await web;
   },
   bookCover: async d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;
     toast('ЛАД шукає обкладинку…');
-    try { const img = await Books.findCover(b); if (img) { b.cover = img; save(); render(); toast('Обкладинку знайдено'); } else toast('ЛАД не знайшов обкладинку'); }
+    try { const img = await Books.findCover(b); if (img) { b.cover = img; b.coverBad = false; save(); render(); toast('Обкладинку знайдено'); } else toast('ЛАД не знайшов обкладинку'); }
     catch (e) { toast(e.message); }
   },
-  bookWeb: async () => {
-    const res = U.bookRes; if (!res || !res.q || res.webLoading) return;
-    res.webLoading = true; bookAddSheet(res.q);
+  bookWeb: async r0 => {
+    const res = r0 && r0.q ? r0 : U.bookRes; if (!res || !res.q || res.webLoading) return;
+    res.webLoading = true; if (!res.loading) bookAddSheet(res.q);
     let found = [];
     try { found = await Books.webFind(res.q); } catch (e) { res.webErr = e.message; }
     if (U.bookRes !== res) return;
-    res.webLoading = false; res.webDone = true;
-    const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline;
+    res.webLoading = false; res.webDone = true; res.webList = found;
+    if (!res.loading) { const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline; }
     bookAddSheet(res.q);
   },
   bookPick: d => { const b = U.bookRes && U.bookRes.list && U.bookRes.list[+d.i]; if (b) bookAdd(b); },
