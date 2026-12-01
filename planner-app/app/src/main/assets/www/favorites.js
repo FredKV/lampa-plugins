@@ -90,7 +90,7 @@ function roundRect(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcT
 
 /* ---------------- AI recognition (optional) ---------------- */
 async function recognizeProduct(dataUrl) {
-  if (!Keys.has()) return null;
+  if (!AI.has()) return null;
   const img = await loadImg(dataUrl), k = Math.min(1, 640 / Math.max(img.width, img.height));
   const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);

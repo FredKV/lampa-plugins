@@ -46,7 +46,7 @@ const Books = {
   },
   /** short Ukrainian retelling and genre — only from Gemini, marked ✨ in the UI */
   async ai(b) {
-    if (!Keys.has() || b.aiDone) return;
+    if (!AI.has() || b.aiDone) return;
     const { text } = await gemini({
       contents: [{ role: 'user', parts: [{ text: `Книга «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.year ? ' (' + b.year + ')' : ''}. ` +
         (b.desc ? `Опис з каталогу: «${b.desc.slice(0, 1500)}». ` : '') +
@@ -91,7 +91,7 @@ PAGES.books = () => {
   const cnt = Object.fromEntries(BOOK_ST.map(([k]) => [k, Books.list(k).length]));
   const q = (U.bookQ || '').trim().toLowerCase();
   const list = Books.list(U.bookTab).filter(b => !q || (b.title + ' ' + (b.authors || '')).toLowerCase().includes(q));
-  const order = ['reading', 'want', 'done'].map(k => BOOK_ST.find(x => x[0] === k));
+  const order = BOOK_ST;
   return {
     title: 'Книги', html: `
     <div class="card bk-shelf"><div class="row" style="gap:16px"><span class="ic-sq xl t-book">${lic('library-big', 28)}</span>
@@ -127,8 +127,8 @@ PAGES.book = p => {
       <div class="bk-stars">${[1, 2, 3, 4, 5].map(n => `<button data-a="bookRate" data-id="${b.id}" data-n="${n}" class="${(b.rating || 0) >= n ? 'on' : ''}" aria-label="${n}">★</button>`).join('')}</div></div>` : ''}
     ${b.short ? `<h2>Коротко <span class="vc-ai" title="Gemini" style="animation:none"></span></h2><div class="card bk-desc">${esc(b.short)}</div>` : ''}
     ${desc ? `<h2>${b.short ? 'Опис видавця' : 'Опис'}</h2><details class="card bk-desc fold-text"><summary><span class="bk-clamp">${esc(desc)}</span><span class="link small">Детальніше</span></summary><div>${esc(desc).replace(/\n/g, '<br>')}</div></details>` : ''}
-    ${!b.short && Keys.has() ? `<button class="btn ghost card-btn" data-a="bookAi" data-id="${b.id}">✨ Коротко про книгу</button>` : ''}
-    ${!desc && !b.short && !Keys.has() ? `<div class="small muted" style="margin:8px 6px">Опису в каталозі немає. Додайте ключ Gemini у налаштуваннях — і він коротко розповість про книгу.</div>` : ''}
+    ${!b.short && AI.has() ? `<button class="btn ghost card-btn" data-a="bookAi" data-id="${b.id}">✨ Коротко про книгу</button>` : ''}
+    ${!desc && !b.short && !AI.has() ? `<div class="small muted" style="margin:8px 6px">Опису в каталозі немає. Додайте ключ Gemini у налаштуваннях — і він коротко розповість про книгу.</div>` : ''}
     <div class="btns"><button class="btn danger" data-a="bookDel" data-id="${b.id}">Видалити</button></div>`
   };
 };

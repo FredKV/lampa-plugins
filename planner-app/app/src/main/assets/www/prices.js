@@ -231,7 +231,7 @@ function builtinRecipe(dish, servings) {
   return scaleRecipe({ id: '', dish: b.dish, servings: b.servings, base: b.servings, time: b.time, steps: b.steps, ingredients: b.ingredients.map(normIngredient), source: 'builtin' }, servings);
 }
 async function buildRecipe(dish, servings) {
-  if (Keys.has()) {
+  if (AI.has()) {
     try { return await buildRecipeAI(dish, servings); }
     catch (e) { const r = builtinRecipe(dish, servings); if (r) { toast('Gemini не відповів — взяв вбудований рецепт'); return r; } throw e; }
   }
@@ -334,14 +334,12 @@ PAGES.prices = () => {
     title: 'Вигідні продукти', html: `
     <button class="city-btn" data-a="dpCity"><span class="cb-pin">${lic('map-pin')}</span><span class="grow ellipsis">${esc(cityName(city))} · ${st.length} ${plural(st.length, 'магазин', 'магазини', 'магазинів')}</span>${lic('chevron-right', 16, 'muted')}</button>
     <div class="card find-card">
-      <span class="ic-sq lg">${lic('package-search')}</span>
-      <h3>Що хочете знайти?</h3>
-      <div class="small muted" style="line-height:1.5">Введіть страву — складемо список інгредієнтів і порівняємо ціни у вибраних магазинах.</div>
-      <div class="find-row"><input class="input grow" id="dpDish" maxlength="80" placeholder="Напр. борщ український" value="${esc(U.dp.dish)}" enterkeyhint="go">
-        <button class="ink-sq" data-a="dpBuild" aria-label="Скласти список" ${DP.loading ? 'disabled' : ''}>${lic('search')}</button></div>
-      <div class="row" style="margin-top:12px;gap:10px">
-        <div class="servings"><button data-a="dpSrv" data-d="-1">−</button><b>${U.dp.servings}</b><button data-a="dpSrv" data-d="1">+</button></div>
+      <h3>Яку страву хочете приготувати?</h3>
+      <input class="input" id="dpDish" maxlength="80" placeholder="Напр. борщ український" value="${esc(U.dp.dish)}" enterkeyhint="go">
+      <div class="find-row2">
+        <div class="servings"><button data-a="dpSrv" data-d="-1" aria-label="Менше порцій">${lic('minus', 18)}</button><b>${U.dp.servings}</b><button data-a="dpSrv" data-d="1" aria-label="Більше порцій">${lic('plus', 18)}</button></div>
         <span class="small muted grow">${plural(U.dp.servings, 'порція', 'порції', 'порцій')}</span>
+        <button class="btn sm ink" data-a="dpBuild" ${DP.loading ? 'disabled' : ''}>Скласти список</button>
       </div>
     </div>
     ${DP.loading ? `<div class="card empty"><div class="spinner"></div>Складаю рецепт і список інгредієнтів…<div class="small muted" id="dpSec" style="margin-top:6px"></div></div>` : ''}

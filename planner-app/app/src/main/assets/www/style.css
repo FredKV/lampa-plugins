@@ -1449,3 +1449,14 @@ details.card.fold { padding: 16px; }
 }
 .st-about { text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); margin: 18px 8px 4px; }
 .st-about b { font-weight: 500; color: var(--text); }
+.st-t-claude { background: #f6ece6; color: #b4694a; }
+
+/* вигідні продукти: оновлена картка Figma */
+.find-card { padding: 16px; }
+.find-card h3 { font-size: 16px; margin: 4px 2px 12px; }
+.find-card .input { background: var(--chip); }
+.find-row2 { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.find-row2 .servings { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 3px; gap: 2px; }
+.find-row2 .servings button { width: 34px; height: 34px; border-radius: 10px; background: var(--chip); display: grid; place-items: center; }
+.find-row2 .servings b { min-width: 26px; text-align: center; font-weight: 500; }
+.find-row2 .btn.ink { min-height: 44px; padding: 0 16px; border-radius: 14px; font-size: 14px; white-space: nowrap; }

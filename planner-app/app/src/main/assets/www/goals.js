@@ -103,6 +103,7 @@ function goalLate(g, D) {
   const [h, m] = String(g.time || '20:00').split(':').map(Number), now = new Date();
   return now.getHours() * 60 + now.getMinutes() >= (h || 0) * 60 + (m || 0);
 }
+Goals.late = () => Goals.pending().filter(g => goalLate(g, today()));
 const goalLateSig = () => S.goals.filter(g => goalLate(g, today())).map(g => g.id).join(',');
 let goalLatePrev = '';
 setInterval(() => {
@@ -361,4 +362,4 @@ Object.assign(A, {
 });
 
 // pulsing dot on «Ще» while something is not checked today
-AFTER_RENDER.push(() => { const b = $('#tabbar [data-tab="more"]'); if (b) b.classList.toggle('nag', S.goals.length > 0 && Goals.pending().length > 0); });
+AFTER_RENDER.push(() => { const b = $('#tabbar [data-tab="more"]'); if (b) b.classList.toggle('nag', S.goals.length > 0 && Goals.late().length > 0); });

@@ -334,8 +334,60 @@ function geminiRaw(body, model) {
   const k = localStorage.getItem(DEV_KEY) || '';
   return http('POST', `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, JSON.stringify(body), { 'x-goog-api-key': k });
 }
-/** Calls Gemini and returns {text, data}. Throws Error with a human message. */
+/* ---------- Claude (платний, за бажанням): ключ теж живе лише в Android-частині ---------- */
+const DEV_CLAUDE = 'lad.dev.claude';
+const ClaudeKeys = {
+  has: () => Bridge && Bridge.hasClaudeKey ? Bridge.hasClaudeKey() : !!localStorage.getItem(DEV_CLAUDE),
+  hint: () => Bridge && Bridge.claudeKeyHint ? Bridge.claudeKeyHint() : (localStorage.getItem(DEV_CLAUDE) ? '••••' : ''),
+  set: k => { if (Bridge && Bridge.setClaudeKey) Bridge.setClaudeKey(k || ''); else if (k) localStorage.setItem(DEV_CLAUDE, k); else localStorage.removeItem(DEV_CLAUDE); }
+};
+const CLAUDE_MODEL = 'claude-opus-5-5';
+/** є хоч один ШІ-ключ */
+const AI = { has: () => Keys.has() || ClaudeKeys.has(), order: () => {
+  const both = (S.settings.ai === 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude']);
+  return both.filter(p => p === 'claude' ? ClaudeKeys.has() : Keys.has());
+} };
+/** запит у форматі Gemini → Messages API Claude */
+function claudeBody(body) {
+  const json = body.generationConfig && /json/.test(body.generationConfig.responseMimeType || '');
+  const messages = (body.contents || []).map(c => ({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(p =>
+    p.inline_data ? { type: 'image', source: { type: 'base64', media_type: p.inline_data.mime_type || 'image/jpeg', data: p.inline_data.data } } : { type: 'text', text: String(p.text || '') }) }));
+  const out = { model: CLAUDE_MODEL, max_tokens: 8000, output_config: { effort: 'low' }, fallbacks: 'default', messages };
+  if (json) out.system = 'Відповідай лише одним валідним JSON-обʼєктом, без пояснень і без ```.';
+  return out;
+}
+function claudeRaw(b) {
+  if (Bridge && Bridge.claude) return new Promise(res => { const id = uid(); pendingCb[id] = res; Bridge.claude(JSON.stringify(b), id); });
+  return http('POST', 'https://api.anthropic.com/v1/messages', JSON.stringify(b), { 'x-api-key': localStorage.getItem(DEV_CLAUDE) || '', 'anthropic-version': '2026-10-21',
+    'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' });
+}
+async function claude(body, opts = {}) {
+  const r = await Promise.race([claudeRaw(claudeBody(body)), new Promise(res => setTimeout(() => res({ status: 408, text: '' }), opts.timeout || 60000))]);
+  let data = null; try { data = JSON.parse(r.text); } catch (e) { }
+  if (r.status !== 200) {
+    const msg = data && data.error ? data.error.message : r.text;
+    const e = new Error(r.status === 401 ? 'Ключ Claude недійсний. Перевірте його в налаштуваннях.' : r.status === 429 ? 'Claude перевантажений або вичерпано ліміт. Спробуйте пізніше.'
+      : r.status === 0 ? 'Не вдалося зʼєднатися з Claude.' : `Claude: помилка ${r.status} ${String(msg || '').slice(0, 160)}`); e.status = r.status; throw e;
+  }
+  if (data.stop_reason === 'refusal') throw new Error('Claude не може відповісти на цей запит.');
+  const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  if (!text) throw new Error('Claude повернув порожню відповідь.');
+  return { text, data, provider: 'claude' };
+}
+/** Головний вхід для всіх функцій ЛАД: спершу обраний ШІ, а якщо він не впорався — інший (якщо є ключ).
+ *  Без ключа Claude поводиться як раніше — лише Gemini з його повідомленнями про помилку. */
 async function gemini(body, opts = {}) {
+  const order = AI.order();
+  if (!order.length) throw new Error('Додайте безкоштовний ключ Gemini у Налаштуваннях.');
+  let first = null;
+  for (const p of order) {
+    try { return p === 'claude' ? await claude(body, opts) : await geminiOnly(body, opts); }
+    catch (e) { if (!first) first = e; }
+  }
+  throw first;
+}
+/** Calls Gemini and returns {text, data}. Throws Error with a human message. */
+async function geminiOnly(body, opts = {}) {
   if (!Keys.has()) throw new Error('Додайте безкоштовний ключ Gemini у Налаштуваннях.');
   const base = geminiCached() || GEMINI_MODELS;
   const pref = opts.fast ? (base.find(m => m.includes('lite')) || base[0]) : geminiOk;

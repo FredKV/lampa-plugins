@@ -135,7 +135,7 @@ U.hpDate = '';
 U.hpCal = null; // {y, m} when the dropdown calendar is open
 function homePager() {
   const D = U.hpDate || today(), isT = D === today(), d = parseYmd(D);
-  const pend = isT ? Goals.pending().length : 0;
+  const pend = isT ? Goals.late().length : 0, waitN = isT ? Goals.pending().length : 0;
   const dayLabel = `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
   const ev = S.events.filter(e => repeatsOn(e.date, e.repeat, D)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
   const bds = typeof Birthdays !== 'undefined' ? Birthdays.upcoming(366).filter(b => b.date === D || (isT && b.days === 0)) : [];
@@ -164,7 +164,7 @@ function homePager() {
         ${ev.length + bds.length ? `<div class="lc-rows">${bds.map(bdRow).join('')}${ev.map(evRow).join('')}</div>` : empty('calendar-days', 'Подій на цей день немає', `<button class="btn sm" data-a="eventNew">Додати подію</button>`)}</div></section>
       <section><div class="card list-card">${head(S.goals.length)}
         ${S.goals.length ? `<div class="lc-rows">${S.goals.map(g => goalRow(g, D)).join('')}</div>
-        <div class="lc-note ${isT ? (pend ? 'red' : 'green') : 'muted'}">${isT ? (pend ? `${pend} чекає на сьогодні` : 'На сьогодні все ✓') : `Відмітки за ${dateLabel(D)}`}</div>`
+        <div class="lc-note ${isT ? (pend ? 'red' : waitN ? 'muted' : 'green') : 'muted'}">${isT ? (waitN ? `${waitN} чекає на сьогодні` : 'На сьогодні все ✓') : `Відмітки за ${dateLabel(D)}`}</div>`
         : empty('target', 'Цілей поки немає', `<button class="btn sm" data-a="goalNew">Додати ціль</button>`)}</div></section></div>`;
 }
 

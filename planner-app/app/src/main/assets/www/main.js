@@ -19,7 +19,7 @@ VIEWS.more = () => {
     ['cycle', 'flower-2|t-cyc', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
   ];
   // the red dot on «Ще» comes from goals waiting for today — the same mark sits on their tile
-  const nag = { goals: S.goals.length ? Goals.pending().length : 0 };
+  const nag = { goals: S.goals.length ? Goals.late().length : 0 };
   return `<div class="tiles">${tiles.map(t => { const [ic, tone] = t[1].split('|'); return `<button class="tile ${nag[t[0]] ? 'has-nag' : ''}" data-a="go" data-page="${t[0]}">
       ${nag[t[0]] ? `<i class="tile-badge">${nag[t[0]]}</i>` : ''}<span class="tile-ic ic-sq ${tone}">${lic(ic)}</span><span class="tile-txt"><b>${t[2]}</b><span class="small ${nag[t[0]] ? 'red' : 'muted'}">${esc(t[3])}</span></span></button>`; }).join('')}</div>
     <div class="card list more-list">
@@ -73,11 +73,13 @@ function settingsSheet(sub) {
       ${s.pin && Bio.available() ? stRow(stTone('bio', 'fingerprint-pattern'), 'Відбиток', toggleHtml('stBio', !!s.bio).replace('data-a="toggle"', 'data-a="bioToggle"')) : ''}</div>
     <div class="st-group">
       ${stRow(stTone('gem', 'sparkles'), 'Gemini', stChev(Keys.hint() ? `<span class="st-ok">${lic('check', 16)}</span>` : 'Додати'), 'data-a="stOpen" data-v="gemini"')}
+      ${stRow(stTone('claude', 'bot'), 'Claude', stChev(ClaudeKeys.hint() ? (S.settings.ai === 'claude' ? 'основний' : 'запасний') : 'Додати'), 'data-a="stOpen" data-v="claude"')}
       ${Bridge && Bridge.pickBackup ? stRow(stTone('backup', 'cloud-upload'), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
       ${stRow(stTone('data', 'database'), 'Дані', stChev(), 'data-a="stOpen" data-v="data"')}</div>
     <div class="st-about"><b>ЛАД${appVersion() ? ' ' + esc(appVersion()) : ''}</b><br>Автор: Федір Кавінський · створено з Claude</div>
   </div>`, null, onClose);
 }
+SEG_HOOKS.stAi = v => { S.settings.ai = v; save(); settingsSheet('claude'); toast(v === 'claude' ? 'Спершу питатиму Claude' : 'Спершу питатиму Gemini'); };
 SEG_HOOKS.stGender = v => { S.settings.gender = v; save(); render(); toast(v === 'f' ? 'Звертатимусь до вас як до неї 🌸' : 'Звертатимусь до вас як до нього 💪'); };
 const ST_SUB = {
   profile: { title: 'Профіль', html: s => `<div class="prof-card">
@@ -96,6 +98,13 @@ const ST_SUB = {
       : `<div class="row" style="gap:8px"><input class="input grow" id="stKey" type="password" autocomplete="off" placeholder="Вставте ключ Gemini">
           <button class="btn btn-inline" data-a="keySave">OK</button></div>
         <div style="margin:10px 4px 0"><b class="link small" data-a="openKey">Отримати безкоштовний ключ ↗</b></div>` },
+  claude: { title: 'Claude', html: s => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Платний ШІ від Anthropic. Якщо основний ШІ не впорається, ЛАД сам спитає інший — без зайвих повідомлень.</div>
+      ${ClaudeKeys.hint()
+      ? `<div class="st-group">${stRow(stTone('claude', 'bot'), 'Ключ додано', `<span class="st-ok">${lic('check', 18)}</span>`)}${stRow('', 'Перевірити', stChev(), 'data-a="claudeTest"')}${stRow('', '<span class="red">Видалити ключ</span>', stChev(), 'data-a="claudeDel"')}</div>
+        <div class="field" style="margin-top:14px"><label>Спершу питати</label>${seg('stAi', [['gemini', 'Gemini (безкоштовно)'], ['claude', 'Claude']], s.ai === 'claude' ? 'claude' : 'gemini')}</div>`
+      : `<div class="row" style="gap:8px"><input class="input grow" id="stClaude" type="password" autocomplete="off" placeholder="Вставте ключ Claude (sk-ant-…)">
+          <button class="btn btn-inline" data-a="claudeSave">OK</button></div>
+        <div style="margin:10px 4px 0"><b class="link small" data-a="openClaudeKey">Отримати ключ Claude ↗</b></div>`}` },
   backup: { title: 'Автокопія', html: () => typeof backupCard === 'function' ? backupCard() : '' },
   data: { title: 'Дані', html: () => `<div class="st-group">${stRow('', 'Експорт', stChev(), 'data-a="exportData"')}${stRow('', 'Імпорт', stChev(), 'data-a="importData"')}${stRow('', '<span class="red">Видалити всі дані</span>', stChev(), 'data-a="resetData"')}</div>
       <div class="small muted" style="text-align:center;margin-top:12px">Дані зберігаються лише на цьому телефоні</div>` }
@@ -214,10 +223,26 @@ Object.assign(A, {
     if (!await ask({ title: 'Видалити ключ Gemini?', text: 'Після цього можна буде вставити інший ключ. Без ключа складання рецептів не працюватиме.', ok: 'Видалити', danger: true })) return;
     Keys.set(''); toast('Ключ видалено'); render(); settingsSheet();
   },
+  claudeSave: () => {
+    const key = $('#stClaude').value.replace(/\s+/g, '').replace(/^["'«“]+|["'»”]+$/g, '');
+    if (!key) return invalid('stClaude', 'Вставте ключ');
+    if (!/^sk-ant-/.test(key) || key.length > 300 || /[<>"'\\]/.test(key)) return invalid('stClaude', 'Ключ Claude починається з sk-ant- — скопіюйте його повністю');
+    ClaudeKeys.set(key); toast('Ключ Claude збережено'); settingsSheet('claude');
+  },
+  claudeDel: async () => {
+    if (!await ask({ title: 'Видалити ключ Claude?', text: 'ЛАД працюватиме лише з Gemini.', ok: 'Видалити', danger: true })) return;
+    ClaudeKeys.set(''); S.settings.ai = 'gemini'; save(); toast('Ключ видалено'); settingsSheet('claude');
+  },
+  claudeTest: async () => {
+    toast('Перевіряю…');
+    try { await claude({ contents: [{ parts: [{ text: 'Відповідай одним словом: працює' }] }] }); toast('Claude працює'); }
+    catch (e) { toast(e.message); }
+  },
+  openClaudeKey: () => openUrl('https://console.anthropic.com/settings/keys'),
   testKey: async () => {
     if (!Keys.has()) { toast('Спершу додайте ключ'); return; }
     toast('Перевіряю…');
-    try { await gemini({ contents: [{ parts: [{ text: 'Відповідай одним словом: працює' }] }] }); toast('✅ Ключ працює!'); }
+    try { await geminiOnly({ contents: [{ parts: [{ text: 'Відповідай одним словом: працює' }] }] }); toast('✅ Ключ працює!'); }
     catch (e) { toast('❌ ' + e.message); }
   },
   bioToggle: async () => {

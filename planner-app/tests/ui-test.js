@@ -895,9 +895,11 @@ async function pickDate(p, id, v) {
   {
     const q = await b.newPage({ viewport: { width: 390, height: 844 } });
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
-    const r = await q.evaluate(() => { S.goals.push({ id: 'g1', type: 'quit', title: 'Алкоголь', start: addDays(today(), -3), log: {}, attempts: [] }); save(); go('more');
+    const r = await q.evaluate(() => { S.goals.push({ id: 'g1', type: 'quit', title: 'Алкоголь', time: '00:00', start: addDays(today(), -3), log: {}, attempts: [] }); save(); go('more');
       const t = $('.tile[data-page=goals]'); return { tab: $('#tabbar [data-tab=more]').classList.contains('nag'), badge: t.querySelector('.tile-badge')?.textContent, n: $$('.tile-badge').length }; });
     ok(r.tab && r.badge === '1' && r.n === 1, 'крапка на «Ще» — і такий самий значок на плитці «Цілі та звички» ' + JSON.stringify(r));
+    const r0 = await q.evaluate(() => { S.goals[0].time = '23:59'; render(); return { tab: $('#tabbar [data-tab=more]').classList.contains('nag'), n: $$('.tile-badge').length }; });
+    ok(!r0.tab && r0.n === 0, 'до часу нагадування червоних позначок на «Ще» і плитці немає ' + JSON.stringify(r0));
     await q.close();
   }
 
@@ -1007,6 +1009,28 @@ async function pickDate(p, id, v) {
     const r = await q.evaluate(async () => { try { const a = await gemini({ contents: [] }); const b2 = await gemini({ contents: [] }, { fast: true }); return { a: a.text, b: b2.text, calls: window.__calls }; } catch (e) { return { err: e.message }; } });
     ok(r.a === 'ok' && r.b === 'ok' && r.calls.includes('gemini-3.0-flash'), 'знайдено нову модель і отримано відповідь ' + JSON.stringify(r));
     ok(r.calls && r.calls[r.calls.length - 1] === 'gemini-3.0-flash-lite', 'швидкий режим одразу бере знайдену lite-модель');
+    await q.close();
+  }
+
+  console.log('8ai. Gemini → Claude, якщо Gemini не впорався');
+  {
+    const q = await ctx.newPage(); const ea = []; q.on('pageerror', e => ea.push(e.message));
+    const calls = [];
+    await q.route('**/generativelanguage.googleapis.com/**', r => { calls.push('gemini'); r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { message: 'quota' } }) }); });
+    await q.route('**/api.anthropic.com/**', r => { calls.push('claude:' + JSON.parse(r.request().postData()).model + ':' + r.request().headers()['anthropic-version']);
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"ok":true}' }] }) }); });
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const noClaude = await q.evaluate(async () => { Keys.set('AQ.testkey1234567890abcdef'); try { await gemini({ contents: [{ parts: [{ text: 'x' }] }] }); return 'ok'; } catch (e) { return e.message; } });
+    ok(/ліміт/.test(noClaude) && !calls.some(c => c.startsWith('claude')), 'без ключа Claude — лише повідомлення Gemini, Claude не викликається ' + noClaude);
+    const withClaude = await q.evaluate(async () => { ClaudeKeys.set('sk-ant-test-1234567890'); const r = await gemini({ contents: [{ parts: [{ text: 'x' }] }], generationConfig: { responseMimeType: 'application/json' } }); return r.text; });
+    ok(withClaude === '{"ok":true}' && calls.includes('claude:claude-opus-5-5:2026-10-21'), 'Gemini не впорався → відповідь від Claude ' + calls.join(','));
+    calls.length = 0;
+    await q.evaluate(async () => { S.settings.ai = 'claude'; await gemini({ contents: [{ parts: [{ text: 'x' }] }] }); });
+    ok(calls[0] && calls[0].startsWith('claude') && !calls.includes('gemini'), 'основний Claude — питаємо його першим ' + calls.join(','));
+    await q.evaluate(() => { S.settings.ai = 'gemini'; save(); go('home'); A.settings(); }); await q.waitForTimeout(300);
+    await q.click('[data-a=stOpen][data-v=claude]'); await q.waitForTimeout(300);
+    ok(await q.locator('#sheetBody [data-a=useg], #sheetBody .seg button').count() >= 2, 'у налаштуваннях Claude можна обрати, кого питати першим');
+    ok(ea.length === 0, 'без JS-помилок (ШІ) ' + ea.join('; '));
     await q.close();
   }
 

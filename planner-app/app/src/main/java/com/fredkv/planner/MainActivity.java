@@ -454,6 +454,42 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** Claude (Anthropic Messages API): ключ додається тут і ніколи не потрапляє у веб-код. */
+        @JavascriptInterface
+        public void claude(final String body, final String id) {
+            new Thread(() -> {
+                String key = Store.get(MainActivity.this, "claude_key", "");
+                Net.Res r;
+                if (key.isEmpty()) r = new Net.Res(401, "{\"error\":{\"message\":\"API key not set\"}}");
+                else {
+                    JSONObject h = new JSONObject();
+                    try {
+                        h.put("x-api-key", key);
+                        h.put("anthropic-version", "2026-10-21");
+                        h.put("anthropic-beta", "server-side-fallback-2026-07-01");
+                    } catch (Exception ignored) {}
+                    r = Net.request("POST", "https://api.anthropic.com/v1/messages", body, h);
+                }
+                js("window.__httpCb(" + JSONObject.quote(id) + "," + r.code + "," + JSONObject.quote(r.text) + ")");
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void setClaudeKey(String key) {
+            Store.put(MainActivity.this, "claude_key", key == null || key.trim().isEmpty() ? null : key.trim());
+        }
+
+        @JavascriptInterface
+        public boolean hasClaudeKey() {
+            return !Store.get(MainActivity.this, "claude_key", "").isEmpty();
+        }
+
+        @JavascriptInterface
+        public String claudeKeyHint() {
+            String k = Store.get(MainActivity.this, "claude_key", "");
+            return k.length() < 12 ? "" : k.substring(0, 7) + "…" + k.substring(k.length() - 4);
+        }
+
         /** Lists Gemini models available for the saved key (names only are used by the web code). */
         @JavascriptInterface
         public void geminiModels(final String id) {

@@ -94,7 +94,7 @@ function parseLocal(t) {
   return vcNorm({ kind, title, date: kind === 'event' ? (date || tdy) : date, time });
 }
 async function parseVoice(text) {
-  if (!Keys.has()) return parseLocal(text);
+  if (!AI.has()) return parseLocal(text);
   const cats = Fin.cats('exp').map(c => c[0]).join(', ');
   const { text: out } = await gemini({
     contents: [{ role: 'user', parts: [{ text: `Сьогодні ${today()} (${WD_FULL[parseYmd(today()).getDay()]}). ${G('Користувач сказав', 'Користувачка сказала')}: «${text}». ` +
@@ -143,7 +143,7 @@ async function startVoice(typed) {
     text = r.text;
   }
   if (!text.trim()) return;
-  const vc = U.vc = { text, loading: false, r: parseLocal(text), refining: Keys.has(), touched: false };
+  const vc = U.vc = { text, loading: false, r: parseLocal(text), refining: AI.has(), touched: false };
   voiceSheet();
   if (!vc.refining) return;
   try {
