@@ -126,7 +126,7 @@ VIEWS.home = () => `
     ${typeof Weather !== 'undefined' ? Weather.mini() : ''}
     ${homePager()}`;
 /* «+» adds what the open tab shows: plan, goal or event (for the chosen date) */
-FABS.home = () => { const D = U.hpDate || today(), i = $('#hpager') ? U.hpIdx : 0; if (i === 1) goalSheet(); else if (i === 2) eventSheet(null, D); else taskSheet(null, U.hpDate); };
+FABS.home = () => { const D = U.hpDate || today(), i = $('#hpager') ? U.hpIdx : 0; if (i === 2) goalSheet(); else if (i === 1) eventSheet(null, D); else taskSheet(null, U.hpDate); };
 FABS.home.visible = () => !document.querySelector('.hp-add'); // «+» стоїть поруч із перемикачем (дизайн Figma)
 
 /* Home: «Цілі на сьогодні» ⇄ «Мої плани» — swipe pager; the tab strip slides with the pages, dots below */
@@ -152,7 +152,7 @@ function homePager() {
   const doneN = S.tasks.filter(t => t.done).length;
   const empty = (ic, text, btn) => `<div class="lc-empty"><span class="ic-sq">${lic(ic)}</span><div>${text}</div>${btn || ''}</div>`;
   return `<div class="hp-row"><div class="hp-strip ${U.hpCal ? 'cal-open' : ''}" id="hpStrip"><span class="hp-pill" id="hpPill" style="width:calc((100% - 8px) / ${N});transform:translateX(${U.hpIdx * 100}%)"></span>
-      ${slot(0, 'Плани')}${slot(1, `Цілі${pend ? ` <i class="hp-badge">${pend}</i>` : ''}`)}${slot(2, `Події${ev.length + bds.length ? ` <i class="hp-badge blue">${ev.length + bds.length}</i>` : ''}`)}</div>
+      ${slot(0, 'Плани')}${slot(1, `Події${ev.length + bds.length ? ` <i class="hp-badge blue">${ev.length + bds.length}</i>` : ''}`)}${slot(2, `Цілі${pend ? ` <i class="hp-badge">${pend}</i>` : ''}`)}</div>
       <button class="hp-add" data-a="addChooser" aria-label="Додати витрату, план, подію або хотілку">${lic('plus', 24)}</button></div>
     ${U.hpCal ? hpCalHtml(D) : ''}
     <div class="hp-dots" id="hpDots">${[...Array(N).keys()].map(i => `<i data-a="hpGo" data-i="${i}" class="${i === U.hpIdx ? 'on' : ''}"></i>`).join('')}</div>
@@ -160,12 +160,12 @@ function homePager() {
       <section><div class="card list-card">${head(tasks.filter(t => !t.done).length)}
         ${tasks.length ? `<div class="lc-rows">${tasks.map(taskRow).join('')}</div>` : empty('list-todo', isT ? 'Планів поки немає' : `На ${dateLabel(D).toLowerCase()} планів немає`, `<button class="btn sm" data-a="${isT ? 'taskNew' : 'hpAddTask'}">Додати план</button>`)}
         ${isT && doneN ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${doneN})</button>` : ''}</div></section>
+      <section><div class="card list-card">${head(ev.length + bds.length)}
+        ${ev.length + bds.length ? `<div class="lc-rows">${bds.map(bdRow).join('')}${ev.map(evRow).join('')}</div>` : empty('calendar-days', 'Подій на цей день немає', `<button class="btn sm" data-a="eventNew">Додати подію</button>`)}</div></section>
       <section><div class="card list-card">${head(S.goals.length)}
         ${S.goals.length ? `<div class="lc-rows">${S.goals.map(g => goalRow(g, D)).join('')}</div>
         <div class="lc-note ${isT ? (pend ? 'red' : 'green') : 'muted'}">${isT ? (pend ? `${pend} чекає на сьогодні` : 'На сьогодні все ✓') : `Відмітки за ${dateLabel(D)}`}</div>`
-        : empty('target', 'Цілей поки немає', `<button class="btn sm" data-a="goalNew">Додати ціль</button>`)}</div></section>
-      <section><div class="card list-card">${head(ev.length + bds.length)}
-        ${ev.length + bds.length ? `<div class="lc-rows">${bds.map(bdRow).join('')}${ev.map(evRow).join('')}</div>` : empty('calendar-days', 'Подій на цей день немає', `<button class="btn sm" data-a="eventNew">Додати подію</button>`)}</div></section></div>`;
+        : empty('target', 'Цілей поки немає', `<button class="btn sm" data-a="goalNew">Додати ціль</button>`)}</div></section></div>`;
 }
 
 function hpCalHtml(sel) {

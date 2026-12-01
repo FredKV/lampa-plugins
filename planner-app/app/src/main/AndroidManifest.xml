@@ -99,6 +99,8 @@
             </intent-filter>
         </activity-alias>
 
+        <provider android:name=".ShareProvider" android:authorities="${applicationId}.share"
+            android:exported="false" android:grantUriPermissions="true" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".TodayWidget" android:exported="false" android:label="ЛАД · Сьогодні">
             <intent-filter>

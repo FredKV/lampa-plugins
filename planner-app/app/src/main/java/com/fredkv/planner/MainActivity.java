@@ -756,6 +756,52 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Поділитися картинкою (data:image/...;base64 або https-адреса обкладинки) разом із текстом */
+        @JavascriptInterface
+        public void shareImage(final String src, final String text) {
+            new Thread(() -> {
+                byte[] bytes = null;
+                try {
+                    if (src != null && src.startsWith("data:")) {
+                        bytes = android.util.Base64.decode(src.substring(src.indexOf(',') + 1), android.util.Base64.DEFAULT);
+                    } else if (src != null && src.startsWith("https://")) {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(src).openConnection();
+                        c.setConnectTimeout(8000); c.setReadTimeout(12000);
+                        try (java.io.InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                            byte[] buf = new byte[16384]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); bytes = out.toByteArray();
+                        } finally { c.disconnect(); }
+                    }
+                } catch (Exception e) { bytes = null; }
+                Uri uri = null;
+                if (bytes != null && bytes.length > 0) {
+                    try {
+                        java.io.File f = new java.io.File(ShareProvider.dir(MainActivity.this), "lad-" + System.currentTimeMillis() + ".jpg");
+                        java.io.File[] old = ShareProvider.dir(MainActivity.this).listFiles();
+                        if (old != null) for (java.io.File o : old) o.delete();
+                        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(f)) { fo.write(bytes); }
+                        uri = Uri.parse("content://" + getPackageName() + ".share/" + f.getName());
+                    } catch (Exception e) { uri = null; }
+                }
+                final Uri u = uri;
+                runOnUiThread(() -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.putExtra(Intent.EXTRA_TEXT, text);
+                    if (u != null) {
+                        i.setType("image/jpeg");
+                        i.putExtra(Intent.EXTRA_STREAM, u);
+                        i.setClipData(android.content.ClipData.newRawUri("", u));
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } else i.setType("text/plain");
+                    startActivity(Intent.createChooser(i, "Поділитися"));
+                });
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String appVersion() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
+
         @JavascriptInterface
         public void toast(final String text) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, text, Toast.LENGTH_SHORT).show());

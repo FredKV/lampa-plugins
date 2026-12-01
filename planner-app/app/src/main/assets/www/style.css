@@ -1436,3 +1436,16 @@ details.card.fold { padding: 16px; }
 .rc-grp[open] .rc-chev { transform: rotate(180deg); } .rc-chev { transition: transform .2s; flex: none; }
 .rc-item { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line); font-size: 13px; }
 .rc-sel { flex: none; max-width: 112px; height: 32px; border-radius: 10px; border: 0; background: var(--card); color: var(--text); font: inherit; font-size: 12px; padding: 0 8px; }
+/* ---------- правки після перегляду на телефоні ---------- */
+.hp-row ~ .hpager { margin-top: 12px; }
+.title.t-dot { display: flex; align-items: center; min-width: 0; overflow: visible; }
+.title.t-dot > .ellipsis { min-width: 0; }
+.title.t-dot .nag-dot { flex: none; margin-left: 8px; vertical-align: 0; }
+/* скляна нижня панель: вміст під нею розмивається */
+:root, [data-theme="light"] { --tab-bg: rgba(255,255,255,.62); }
+[data-theme="dark"] { --tab-bg: rgba(32,35,37,.62); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tabbar { background: var(--tab-bg); -webkit-backdrop-filter: saturate(1.8) blur(24px); backdrop-filter: saturate(1.8) blur(24px); }
+}
+.st-about { text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); margin: 18px 8px 4px; }
+.st-about b { font-weight: 500; color: var(--text); }

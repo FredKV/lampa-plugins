@@ -67,6 +67,23 @@ function bookCover(b, size) {
   // a broken link falls back to the drawn cover
   return b.cover ? `<span class="bk-cwrap ${size}" data-gen="${esc(g)}"><img class="bk-cover ${size}" src="${esc(b.cover)}" alt="" loading="lazy" onerror="this.parentNode.innerHTML=this.parentNode.dataset.gen"></span>` : g;
 }
+/** намальована обкладинка (якщо справжньої немає) → JPEG для «Поділитися» */
+function bookCoverImage(b) {
+  const W = 600, H = 900, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), hue = Math.abs(seedOfStr(b.title + b.authors)) % 360;
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, `hsl(${hue},45%,42%)`); g.addColorStop(1, `hsl(${(hue + 30) % 360},50%,22%)`);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(36, 0, 6, H);
+  const wrap = (txt, font, y, lh, max) => {
+    x.font = font; const words = String(txt || '').split(/\s+/); let line = '', n = 0;
+    for (const w of words) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > W - 150 && line) { x.fillText(line, 80, y + n * lh); line = w; if (++n >= max) return y + n * lh; } else line = t; }
+    if (line) { x.fillText(line, 80, y + n * lh); n++; } return y + n * lh;
+  };
+  x.fillStyle = '#fff'; x.textBaseline = 'top';
+  wrap(b.title, '700 60px sans-serif', 110, 72, 6);
+  x.globalAlpha = .8; wrap(b.authors, '400 34px sans-serif', H - 180, 44, 2); x.globalAlpha = 1;
+  return c.toDataURL('image/jpeg', .9);
+}
 const seedOfStr = s => [...String(s)].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
 const pagesTxt = n => `${n} ${plural(n, 'сторінка', 'сторінки', 'сторінок')}`;
 
@@ -176,7 +193,10 @@ Object.assign(A, {
   bookShare: d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;
     const st = { want: '📚 Хочу прочитати', reading: '📖 Читаю', done: G('✅ Прочитав', '✅ Прочитала') }[b.status];
-    shareText(`${st}: «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.rating ? '\n' + '★'.repeat(b.rating) : ''}${b.short ? '\n' + b.short : ''}`);
+    const text = `${st}: «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.rating ? '\n' + '★'.repeat(b.rating) : ''}${b.short ? '\n' + b.short : ''}`;
+    if (!(Bridge && Bridge.shareImage)) { shareText(text); return; }
+    toast('Готую обкладинку…');
+    try { Bridge.shareImage(/^https:\/\//.test(b.cover || '') ? b.cover : bookCoverImage(b), text); } catch (e) { shareText(text); }
   },
   bookDel: async d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;

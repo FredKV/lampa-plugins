@@ -739,14 +739,14 @@ async function pickDate(p, id, v) {
     await q.waitForTimeout(300);
     // дизайн Figma: «Плани · Цілі · Події», дата — у шапці картки «Сьогодні»
     ok(await q.locator('#hpager > section').count() === 3 && await q.evaluate(() => $$('#hpStrip .hp-slot').length === 3 && !/\d\d\.\d\d\.\d{4}/.test($('#hpStrip').textContent) && /\d+ [а-яіїє]+/.test($('#hpager > section .lc-date').textContent)), 'смужка «Плани · Цілі · Події», дата — у шапці картки');
-    ok(await q.evaluate(() => /Плани/.test($('#hpStrip .hp-slot[data-i="0"]').textContent) && /Цілі/.test($('#hpStrip .hp-slot[data-i="1"]').textContent)), 'зліва «Плани», справа «Цілі»');
-    await q.click('#hpStrip .hp-slot[data-i="1"]'); await q.waitForTimeout(700);
-    ok(await q.evaluate(() => U.hpIdx === 1 && Math.abs($('#hpager').scrollLeft - $('#hpager').clientWidth) < 2 && !!$('#hpager > section:nth-child(2) [data-a=goalCheck]')), 'натискання на «Цілі» перегортає на цілі');
+    ok(await q.evaluate(() => /Плани/.test($('#hpStrip .hp-slot[data-i="0"]').textContent) && /Події/.test($('#hpStrip .hp-slot[data-i="1"]').textContent) && /Цілі/.test($('#hpStrip .hp-slot[data-i="2"]').textContent)), 'порядок вкладок: «Плани · Події · Цілі»');
+    await q.click('#hpStrip .hp-slot[data-i="2"]'); await q.waitForTimeout(700);
+    ok(await q.evaluate(() => U.hpIdx === 2 && Math.abs($('#hpager').scrollLeft - 2 * $('#hpager').clientWidth) < 2 && !!$('#hpager > section:nth-child(3) [data-a=goalCheck]')), 'натискання на «Цілі» перегортає на цілі');
     await q.click('[data-a=goalCheck]'); await q.waitForTimeout(200);
-    ok(await q.evaluate(() => U.hpIdx === 1 && $('#hpager').scrollLeft > 100), 'після відмітки сторінка не стрибає');
+    ok(await q.evaluate(() => U.hpIdx === 2 && $('#hpager').scrollLeft > $('#hpager').clientWidth + 100), 'після відмітки сторінка не стрибає');
     await q.evaluate(() => { const pg = $('#hpager'); pg.style.scrollSnapType = 'none'; pg.scrollLeft = pg.clientWidth * .3; hpSync(); });
     ok(await q.evaluate(() => /translateX\(3\d/.test($('#hpPill').style.transform) && /translateY\(-15/.test($('#hpStrip .hp-slot[data-i="1"] .hp-roll').style.transform)), 'перемикач рухається синхронно з карткою (30% свайпу = 30% руху плашки)');
-    await q.evaluate(() => { const pg = $('#hpager'); pg.scrollLeft = pg.clientWidth; pg.style.scrollSnapType = ''; }); await q.waitForTimeout(300);
+    await q.evaluate(() => { const pg = $('#hpager'); pg.scrollLeft = 2 * pg.clientWidth; pg.style.scrollSnapType = ''; }); await q.waitForTimeout(300);
     await q.click('#hpStrip .hp-slot.on'); await q.waitForTimeout(150);
     ok(await q.locator('.hp-cal').count() === 1, 'натискання на дату відкриває календар');
     await q.evaluate(() => A.hpPick({ d: addDays(today(), -1) })); await q.waitForTimeout(150);
@@ -828,9 +828,9 @@ async function pickDate(p, id, v) {
     const r2 = await q.evaluate(() => {
       S.events.push({ id: 'e1', title: 'Кіт срав', date: today(), time: '', note: '', important: true, remind: '' }); save(); render();
       const names = $$('#hpStrip .hp-slot .hp-l:first-child').map(x => x.textContent.trim());
-      return { slots: names.length, names, secs: $('#hpager').children.length, inToday: $$('#view h2').filter(h => h.textContent === 'Сьогодні' && !h.closest('#hpager')).length > 0, ev: $('#hpager').children[2].textContent.includes('Кіт срав'), fit: $$('#hpStrip .hp-slot').every(s => s.scrollWidth <= s.clientWidth + 1) };
+      return { slots: names.length, names, secs: $('#hpager').children.length, inToday: $$('#view h2').filter(h => h.textContent === 'Сьогодні' && !h.closest('#hpager')).length > 0, ev: $('#hpager').children[1].textContent.includes('Кіт срав'), fit: $$('#hpStrip .hp-slot').every(s => s.scrollWidth <= s.clientWidth + 1) };
     });
-    ok(r2.slots === 3 && /^Події/.test(r2.names[2]) && r2.secs === 3 && r2.ev && !r2.inToday && r2.fit, 'є подія — бейдж на «Події», подія в картці вкладки, окремого блоку «Сьогодні» немає ' + JSON.stringify(r2));
+    ok(r2.slots === 3 && /^Події/.test(r2.names[1]) && r2.secs === 3 && r2.ev && !r2.inToday && r2.fit, 'є подія — бейдж на «Події», подія в картці вкладки, окремого блоку «Сьогодні» немає ' + JSON.stringify(r2));
     await q.evaluate(() => A.hpGo({ i: 2 })); await q.waitForTimeout(700);
     ok(await q.evaluate(() => U.hpIdx === 2 && $$('#hpStrip .hp-slot')[2].classList.contains('on')), 'перегортання на «Події»');
     ok(e2.length === 0, 'без JS-помилок (3 вкладки) ' + e2.join('; '));
@@ -881,7 +881,7 @@ async function pickDate(p, id, v) {
       U.stack = []; go('finance'); A.fab(); out.fin = await h2();
       return out;
     });
-    ok(/план/i.test(r.home0) && /ціль/i.test(r.home1) && /справ|поді/i.test(r.home2), '«+» на головній: Плани → план, Цілі → ціль, Події → подія ' + JSON.stringify(r));
+    ok(/план/i.test(r.home0) && /справ|поді/i.test(r.home1) && /ціль/i.test(r.home2), '«+» на головній: Плани → план, Події → подія, Цілі → ціль ' + JSON.stringify(r));
     ok(/ціль/i.test(r.goals) && /витрат/i.test(r.fin), '«+» у цілях — ціль, у фінансах — витрата');
     ok(e2.length === 0, 'без JS-помилок (+) ' + e2.join('; '));
     await q.close();

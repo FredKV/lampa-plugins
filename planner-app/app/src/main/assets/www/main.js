@@ -54,6 +54,8 @@ const THEMES = [['light', 'Світла'], ['dark', 'Темна'], ['auto', 'Я�
 const miniIcon = id => { const ic = APP_ICONS.find(x => x[0] === id) || APP_ICONS[0]; return `<span class="st-mini" style="background:${ic[2]}">${LAD_SIGN.replace('stroke="#000"', `stroke="${ic[3]}"`)}</span>`; };
 const stHead = title => `<button class="st-back" data-a="stOpen" data-v="">${stSvg('chev', 16).replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')} Налаштування</button><h2>${title}</h2>`;
 
+/** версія з Android (versionName), у браузері — порожньо */
+function appVersion() { try { return Bridge && Bridge.appVersion ? String(Bridge.appVersion() || '') : ''; } catch (e) { return ''; } }
 function settingsSheet(sub) {
   if (sub !== undefined) U.stSub = sub;
   const s = S.settings, k = U.stSub;
@@ -73,6 +75,7 @@ function settingsSheet(sub) {
       ${stRow(stTone('gem', 'sparkles'), 'Gemini', stChev(Keys.hint() ? `<span class="st-ok">${lic('check', 16)}</span>` : 'Додати'), 'data-a="stOpen" data-v="gemini"')}
       ${Bridge && Bridge.pickBackup ? stRow(stTone('backup', 'cloud-upload'), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
       ${stRow(stTone('data', 'database'), 'Дані', stChev(), 'data-a="stOpen" data-v="data"')}</div>
+    <div class="st-about"><b>ЛАД${appVersion() ? ' ' + esc(appVersion()) : ''}</b><br>Автор: Федір Кавінський · створено з Claude</div>
   </div>`, null, onClose);
 }
 SEG_HOOKS.stGender = v => { S.settings.gender = v; save(); render(); toast(v === 'f' ? 'Звертатимусь до вас як до неї 🌸' : 'Звертатимусь до вас як до нього 💪'); };

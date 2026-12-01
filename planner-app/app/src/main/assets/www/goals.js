@@ -112,7 +112,7 @@ function goalRow(g, day) {
     <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round ${done ? 'on' : ''} ${slip ? 'slip' : ''}" data-a="goalCheck" data-id="${g.id}" data-d="${D}" aria-label="Відмітити"></button>
     <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}">
-      <div class="title ellipsis">${esc(g.title)}${!done && !slip ? '<i class="nag-dot"></i>' : ''}</div>
+      <div class="title t-dot"><span class="ellipsis">${esc(g.title)}</span>${!done && !slip ? '<i class="nag-dot"></i>' : ''}</div>
       <div class="meta">${esc(sub)}${g.min ? ` · ${esc(g.min)}` : ''}</div></div>
     <div class="goal-num" data-a="goalOpen" data-id="${g.id}">${big}</div></div>`;
 }
@@ -124,7 +124,7 @@ function goalRowPeriodic(g, done, D = today()) {
     <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round ${done ? 'on' : ''}" data-a="goalCheck" data-id="${g.id}" data-d="${D}" aria-label="Відмітити"></button>
     <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}">
-      <div class="title ellipsis">${esc(g.title)}${urgent ? '<i class="nag-dot"></i>' : ''}</div>
+      <div class="title t-dot"><span class="ellipsis">${esc(g.title)}</span>${urgent ? '<i class="nag-dot"></i>' : ''}</div>
       <div class="meta">${esc(sub)}${g.min ? ` · ${esc(g.min)}` : ''}</div></div>
     <div class="goal-num" data-a="goalOpen" data-id="${g.id}">${got}<small>/${g.times}</small></div></div>`;
 }
