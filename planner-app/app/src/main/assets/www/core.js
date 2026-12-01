@@ -243,10 +243,7 @@ function render() {
   const fab = FABS[top ? top.page : U.tab];
   const fabOn = !!fab && !(fab.visible && !fab.visible());
   /* Figma: на внутрішніх сторінках «+» живе у шапці (та сама дія data-a="fab") */
-  const headAdd = fabOn && !!top;
-  if (headAdd) { const ha = $('#top .head-actions') || $('#top').appendChild(Object.assign(document.createElement('div'), { className: 'head-actions' }));
-    ha.insertAdjacentHTML('beforeend', `<button class="head-add" data-a="fab" aria-label="Додати">${ICONS.plus}</button>`); }
-  $('#fab').classList.toggle('hidden', !fabOn || headAdd); document.body.classList.toggle('has-fab', fabOn && !headAdd);
+  $('#fab').classList.toggle('hidden', !fabOn); document.body.classList.toggle('has-fab', fabOn);
   const n = S.shop.filter(i => !i.bought).length;
   $('#shopBadge').textContent = n ? String(n) : '';
   hydratePhotos($('#view'));

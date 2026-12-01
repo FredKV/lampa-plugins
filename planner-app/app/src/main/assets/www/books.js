@@ -102,6 +102,7 @@ PAGES.books = () => {
     ${list.length ? list.map(b => `<div class="card bk-row" data-a="go" data-page="book" data-id="${b.id}">${bookCover(b, 'm')}
         <div class="grow" style="min-width:0"><b class="ellipsis2">${esc(b.title)}</b><div class="small muted ellipsis">${esc(b.authors || '')}</div>
         <div class="bk-tags">${[b.year, b.pages ? b.pages + ' стор.' : ''].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+        ${b.status === 'done' && b.rating ? `<div class="bk-rate" aria-label="Оцінка ${b.rating} з 5">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= b.rating ? 'on' : ''}">${lic('star', 18)}</i>`).join('')}</div>` : ''}
         ${b.status === 'reading' && b.pages ? progressBar(Math.min(100, (b.page || 0) / b.pages * 100), '#6c927c')
           : b.status === 'want' ? `<button class="bk-start" data-a="bookStatus" data-id="${b.id}" data-v="reading">${lic('book-marked', 16)}Почати читати</button>` : ''}</div></div>`).join('')
       : q ? emptyCard('search', 'Спробуй змінити запит.', null, 'Нічого не знайдено')

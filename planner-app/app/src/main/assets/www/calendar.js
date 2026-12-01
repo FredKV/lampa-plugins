@@ -218,6 +218,7 @@ VIEWS.calendar = () => {
 };
 A.calFocus = () => { U.calFocus = !U.calFocus; render(); };
 FABS.calendar = () => eventSheet(null, U.calSel);
+FABS.calendar.visible = () => false; // у календарі «+» не потрібен: день → «Додати»
 function calAtToday() {
   const tdy = today();
   return U.calView === 'week' ? (U.calWeek || mondayOf(tdy)) === mondayOf(tdy) : (U.cal.y === new Date().getFullYear() && U.cal.m === new Date().getMonth());

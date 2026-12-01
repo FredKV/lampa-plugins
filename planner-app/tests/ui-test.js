@@ -88,12 +88,12 @@ async function pickDate(p, id, v) {
   await p.click('[data-a=useg][data-val=budget]'); await p.waitForTimeout(100);
   await p.evaluate(() => $$('details.fold').forEach(d => d.open = true)); await p.click('[data-a=budCat][data-cat=cafe]'); await p.fill('#askNum', '2000'); await p.click('[data-a=askNumOk]'); await p.waitForTimeout(350);
   ok(await p.evaluate(() => S.budget.cats.cafe === 2000), 'ліміт «Кафе» 2000');
-  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden)'); await p.waitForTimeout(350);
   await p.fill('#xAmount', '1700'); await p.click('[data-a=pickCat][data-cat=cafe]'); await p.click('[data-a=seg][data-group=pay][data-val=cash]');
   await p.click('[data-a=txSave]'); await p.waitForTimeout(900);
   const t1 = await p.textContent('#toast'); ok(/85% ліміту/.test(t1), 'попередження бюджету: ' + t1);
   ok(await p.evaluate(() => S.tx.some(t => t.cat === 'cafe' && t.pay === 'cash')), 'витрата готівкою збережена');
-  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350); await p.fill('#xAmount', '-5'); await p.click('[data-a=txSave]'); await p.waitForTimeout(100);
+  await p.click('#fab:not(.hidden)'); await p.waitForTimeout(350); await p.fill('#xAmount', '-5'); await p.click('[data-a=txSave]'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => $('#sheetWrap').classList.contains('open')), 'відʼємна сума не пройшла валідацію');
   await p.evaluate(() => closeSheet());
   await p.screenshot({ path: shots + '03-budget.png', fullPage: true });
@@ -151,13 +151,13 @@ async function pickDate(p, id, v) {
 
   console.log('4. Дні народження');
   await p.evaluate(() => { U.stack = []; navigate('birthdays'); }); await p.waitForTimeout(100);
-  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden)'); await p.waitForTimeout(350);
   await p.fill('#pName', 'Мама'); await pickDate(p, 'pDate', d(5).replace(/^\d{4}/, '1968'));
   await p.click('[data-a=personSave]'); await p.waitForTimeout(200);
   const per = await p.evaluate(() => { const x = S.people[0]; return { age: Birthdays.currentAge(x), next: Birthdays.next(x), up: Birthdays.upcoming()[0].days }; });
   ok(per.up === 5, 'зворотний відлік 5 днів'); ok(per.age === new Date().getFullYear() - 1968 - 1 || per.age === new Date().getFullYear() - 1968, 'вік ' + per.age);
   await p.click('[data-a=personBudget]'); await p.fill('#askNum', '3000'); await p.click('[data-a=askNumOk]'); await p.waitForTimeout(350);
-  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden)'); await p.waitForTimeout(350);
   await p.fill('#gTitle', 'Шарф'); await p.fill('#gPrice', '1200'); await p.fill('#gUrl', 'not a url'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => S.people[0].gifts.length === 0), 'валідація посилання');
   await p.fill('#gUrl', 'https://example.com/scarf'); await p.click('[data-a=seg][data-group=gStatus][data-val=bought]'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(400);
@@ -197,7 +197,7 @@ async function pickDate(p, id, v) {
 
   console.log('6. Хотілки');
   await p.evaluate(() => navigate('wishes')); await p.waitForTimeout(100);
-  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden)'); await p.waitForTimeout(350);
   await p.fill('#wTitle', 'Телефон'); await p.fill('#wPrice', '30000'); await p.fill('#wStart', '8000'); await pickDate(p, 'wDue', d(200));
   await p.click('[data-a=wishSave]'); await p.waitForTimeout(200);
   const wi = await p.evaluate(() => Wishes.info(S.wishes[0]));

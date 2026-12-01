@@ -1460,3 +1460,8 @@ details.card.fold { padding: 16px; }
 .find-row2 .servings button { width: 34px; height: 34px; border-radius: 10px; background: var(--chip); display: grid; place-items: center; }
 .find-row2 .servings b { min-width: 26px; text-align: center; font-weight: 500; }
 .find-row2 .btn.ink { min-height: 44px; padding: 0 16px; border-radius: 14px; font-size: 14px; white-space: nowrap; }
+
+.all-bought { padding: 16px; margin-top: 12px; font-size: 14px; }
+.hp-row .hp-strip { margin-right: 0; }
+.bk-rate { display: flex; gap: 4px; margin-top: 12px; color: var(--line); }
+.bk-rate i { display: flex; } .bk-rate i.on { color: #e0a23a; } .bk-rate i.on svg { fill: currentColor; }

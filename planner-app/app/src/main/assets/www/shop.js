@@ -86,8 +86,9 @@ function vShop() {
   const bought = S.shop.filter(i => i.bought);
   const mergeBar = toBuy.length > 1 ? `<div class="row between shop-merge"><span class="small muted">До купівлі · ${merged.length}</span>
       <button class="link small" data-a="shopMerge">${U.shopMerge ? 'Показати окремо' : 'Обʼєднати однакові'}</button></div>` : '';
-  return head + `${mergeBar}${merged.length ? `<div class="list">${merged.map(mergedRow).join('')}</div>` : `<div class="card empty" style="padding:20px">Усе куплено ✓</div>`}
+  return head + `${mergeBar}${merged.length ? `<div class="list">${merged.map(mergedRow).join('')}</div>` : ''}
     ${bought.length ? `<div class="group-h"><span>У кошику</span><span>${money(bought.reduce((a, i) => a + num(i.price), 0))}</span></div><div class="list">${mergedItems(bought).map(mergedRow).join('')}</div>` : ''}
+    ${!merged.length ? `<div class="card empty all-bought">Усе куплено ✓</div>` : ''}
     ${boughtActions()}`;
 }
 
