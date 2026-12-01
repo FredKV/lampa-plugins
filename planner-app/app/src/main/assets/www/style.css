@@ -1465,3 +1465,6 @@ details.card.fold { padding: 16px; }
 .hp-row .hp-strip { margin-right: 0; }
 .bk-rate { display: flex; gap: 4px; margin-top: 12px; color: var(--line); }
 .bk-rate i { display: flex; } .bk-rate i.on { color: #e0a23a; } .bk-rate i.on svg { fill: currentColor; }
+
+.st-ic.st-logo { background: var(--chip); }
+[data-theme="dark"] .st-ic.st-logo { background: #fff; }

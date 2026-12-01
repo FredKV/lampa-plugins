@@ -1028,8 +1028,8 @@ async function pickDate(p, id, v) {
     await q.evaluate(async () => { S.settings.ai = 'claude'; await gemini({ contents: [{ parts: [{ text: 'x' }] }] }); });
     ok(calls[0] && calls[0].startsWith('claude') && !calls.includes('gemini'), 'основний Claude — питаємо його першим ' + calls.join(','));
     await q.evaluate(() => { S.settings.ai = 'gemini'; save(); go('home'); A.settings(); }); await q.waitForTimeout(300);
-    await q.click('[data-a=stOpen][data-v=claude]'); await q.waitForTimeout(300);
-    ok(await q.locator('#sheetBody [data-a=useg], #sheetBody .seg button').count() >= 2, 'у налаштуваннях Claude можна обрати, кого питати першим');
+    await q.click('[data-a=stOpen][data-v=ai]'); await q.waitForTimeout(300);
+    ok(await q.locator('#sheetBody [data-a=useg], #sheetBody .seg button').count() >= 2, '«ШІ для ЛАД»: Gemini і Claude в одному розділі, можна обрати, кого питати першим');
     ok(ea.length === 0, 'без JS-помилок (ШІ) ' + ea.join('; '));
     await q.close();
   }

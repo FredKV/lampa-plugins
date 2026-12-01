@@ -52,7 +52,11 @@ const stChev = val => `<span class="st-val">${val || ''}${lic('chevron-right', 1
 const stRow = (icon, label, right, attrs = '') => `<div class="st-row" ${attrs}>${icon}<span class="st-lbl">${label}</span>${right}</div>`;
 const THEMES = [['light', 'Світла'], ['dark', 'Темна'], ['auto', 'Як у системі']];
 const miniIcon = id => { const ic = APP_ICONS.find(x => x[0] === id) || APP_ICONS[0]; return `<span class="st-mini" style="background:${ic[2]}">${LAD_SIGN.replace('stroke="#000"', `stroke="${ic[3]}"`)}</span>`; };
-const stHead = title => `<button class="st-back" data-a="stOpen" data-v="">${stSvg('chev', 16).replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')} Налаштування</button><h2>${title}</h2>`;
+const stHead = (title, parent = '') => `<button class="st-back" data-a="stOpen" data-v="${parent}">${stSvg('chev', 16).replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')} ${parent ? ST_SUB[parent].title : 'Налаштування'}</button><h2>${title}</h2>`;
+/* фірмові знаки сервісів — щоб одразу було видно, який це ШІ */
+const CLAUDE_IC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="#D97757">${Array.from({ length: 12 }, (_, i) => `<rect x="11.1" y="1.6" width="1.8" height="9.2" rx=".9" transform="rotate(${i * 30 + (i % 2 ? 4 : 0)} 12 12) translate(0 ${i % 3 === 1 ? 1.4 : 0})"/>`).join('')}</g></svg>`;
+const aiLogo = k => `<span class="st-ic st-logo">${k === 'claude' ? CLAUDE_IC : GEMINI_IC}</span>`;
+const aiSummary = () => { const g = Keys.has(), c = ClaudeKeys.has(); return g && c ? (S.settings.ai === 'claude' ? 'Claude + Gemini' : 'Gemini + Claude') : g ? 'Gemini' : c ? 'Claude' : 'Додати'; };
 
 /** версія з Android (versionName), у браузері — порожньо */
 function appVersion() { try { return Bridge && Bridge.appVersion ? String(Bridge.appVersion() || '') : ''; } catch (e) { return ''; } }
@@ -60,7 +64,7 @@ function settingsSheet(sub) {
   if (sub !== undefined) U.stSub = sub;
   const s = S.settings, k = U.stSub;
   const onClose = () => { const n = $('#stName'); if (n && n.value.trim() !== S.settings.name) { S.settings.name = n.value.trim().slice(0, 30); save(); render(); } };
-  if (k) { openSheet(stHead(ST_SUB[k].title) + ST_SUB[k].html(s), null, onClose); return; }
+  if (k) { openSheet(stHead(ST_SUB[k].title, ST_SUB[k].parent) + ST_SUB[k].html(s), null, onClose); return; }
   const notifOk = !Bridge || !Bridge.notificationsAllowed || Bridge.notificationsAllowed();
   openSheet(`<h2>Налаштування</h2><div class="st-list">
     <div class="st-group st-prof">${stRow(`<span class="st-avawrap">${avatarHtml(48)}</span>`, `<span class="grow"><b class="st-name">${esc(s.name || 'Ваше імʼя')}</b><span class="st-note">Локальний профіль</span></span>`, stChev(), 'data-a="stOpen" data-v="profile"')}</div>
@@ -72,14 +76,13 @@ function settingsSheet(sub) {
       ${stRow(stTone('pin', 'lock-keyhole'), 'PIN-код', toggleHtml('stPin', !!s.pin).replace('data-a="toggle"', 'data-a="pinToggle"'))}
       ${s.pin && Bio.available() ? stRow(stTone('bio', 'fingerprint-pattern'), 'Відбиток', toggleHtml('stBio', !!s.bio).replace('data-a="toggle"', 'data-a="bioToggle"')) : ''}</div>
     <div class="st-group">
-      ${stRow(stTone('gem', 'sparkles'), 'Gemini', stChev(Keys.hint() ? `<span class="st-ok">${lic('check', 16)}</span>` : 'Додати'), 'data-a="stOpen" data-v="gemini"')}
-      ${stRow(stTone('claude', 'bot'), 'Claude', stChev(ClaudeKeys.hint() ? (S.settings.ai === 'claude' ? 'основний' : 'запасний') : 'Додати'), 'data-a="stOpen" data-v="claude"')}
+      ${stRow(stTone('gem', 'sparkles'), 'ШІ для ЛАД', stChev(aiSummary()), 'data-a="stOpen" data-v="ai"')}
       ${Bridge && Bridge.pickBackup ? stRow(stTone('backup', 'cloud-upload'), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
       ${stRow(stTone('data', 'database'), 'Дані', stChev(), 'data-a="stOpen" data-v="data"')}</div>
     <div class="st-about"><b>ЛАД${appVersion() ? ' ' + esc(appVersion()) : ''}</b><br>Автор: Федір Кавінський · створено з Claude</div>
   </div>`, null, onClose);
 }
-SEG_HOOKS.stAi = v => { S.settings.ai = v; save(); settingsSheet('claude'); toast(v === 'claude' ? 'Спершу питатиму Claude' : 'Спершу питатиму Gemini'); };
+SEG_HOOKS.stAi = v => { S.settings.ai = v; save(); settingsSheet('ai'); toast(v === 'claude' ? 'Спершу питатиму Claude' : 'Спершу питатиму Gemini'); };
 SEG_HOOKS.stGender = v => { S.settings.gender = v; save(); render(); toast(v === 'f' ? 'Звертатимусь до вас як до неї 🌸' : 'Звертатимусь до вас як до нього 💪'); };
 const ST_SUB = {
   profile: { title: 'Профіль', html: s => `<div class="prof-card">
@@ -93,15 +96,21 @@ const ST_SUB = {
       ${s.notif && Bridge && Bridge.notificationsAllowed ? (Bridge.notificationsAllowed()
         ? `<div class="st-group">${stRow('', 'Тестове зараз', stChev(), 'data-a="notifTest"')}${Bridge.testAlarm ? stRow('', 'Нагадування через 1 хв', stChev(), 'data-a="alarmTest"') : ''}</div>`
         : `<div class="st-group">${stRow('', '<span class="red">Заборонені на телефоні</span>', stChev('Дозволити'), 'data-a="notifFix"')}</div>`) : ''}` },
-  gemini: { title: 'Gemini', html: () => Keys.hint()
+  ai: { title: 'ШІ для ЛАД', html: s => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Розпізнає чеки й цінники, складає рецепти, розбирає голос і описує книги. Якщо перший ШІ не впорається, ЛАД сам спитає другий.</div>
+      <div class="st-group">
+        ${stRow(aiLogo('gemini'), '<span class="grow"><b class="st-name">Gemini</b><span class="st-note">Google · безкоштовно</span></span>', stChev(Keys.hint() ? `<span class="st-ok">${lic('check', 16)}</span>` : 'Додати'), 'data-a="stOpen" data-v="gemini"')}
+        ${stRow(aiLogo('claude'), '<span class="grow"><b class="st-name">Claude</b><span class="st-note">Anthropic · платно</span></span>', stChev(ClaudeKeys.hint() ? `<span class="st-ok">${lic('check', 16)}</span>` : 'Додати'), 'data-a="stOpen" data-v="claude"')}
+      </div>
+      ${Keys.has() && ClaudeKeys.has() ? `<div class="field" style="margin-top:14px"><label>Спершу питати</label>${seg('stAi', [['gemini', 'Gemini'], ['claude', 'Claude']], s.ai === 'claude' ? 'claude' : 'gemini')}</div>` : ''}` },
+  gemini: { title: 'Gemini', parent: 'ai', html: () => Keys.hint()
       ? `<div class="st-group">${stRow(`<span class="st-ic" style="background:var(--chip)">${GEMINI_IC}</span>`, 'Ключ додано', `<span class="green">${stSvg('check', 18)}</span>`)}${stRow('', 'Перевірити', stChev(), 'data-a="testKey"')}${stRow('', '<span class="red">Видалити ключ</span>', `<button class="del-btn" data-a="keyDel" aria-label="Видалити ключ">${ICONS.trash}</button>`)}</div>`
       : `<div class="row" style="gap:8px"><input class="input grow" id="stKey" type="password" autocomplete="off" placeholder="Вставте ключ Gemini">
           <button class="btn btn-inline" data-a="keySave">OK</button></div>
         <div style="margin:10px 4px 0"><b class="link small" data-a="openKey">Отримати безкоштовний ключ ↗</b></div>` },
-  claude: { title: 'Claude', html: s => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Платний ШІ від Anthropic. Якщо основний ШІ не впорається, ЛАД сам спитає інший — без зайвих повідомлень.</div>
+  claude: { title: 'Claude', parent: 'ai', html: s => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Платний ШІ від Anthropic. Якщо основний ШІ не впорається, ЛАД сам спитає інший — без зайвих повідомлень.</div>
       ${ClaudeKeys.hint()
-      ? `<div class="st-group">${stRow(stTone('claude', 'bot'), 'Ключ додано', `<span class="st-ok">${lic('check', 18)}</span>`)}${stRow('', 'Перевірити', stChev(), 'data-a="claudeTest"')}${stRow('', '<span class="red">Видалити ключ</span>', stChev(), 'data-a="claudeDel"')}</div>
-        <div class="field" style="margin-top:14px"><label>Спершу питати</label>${seg('stAi', [['gemini', 'Gemini (безкоштовно)'], ['claude', 'Claude']], s.ai === 'claude' ? 'claude' : 'gemini')}</div>`
+      ? `<div class="st-group">${stRow(aiLogo('claude'), 'Ключ додано', `<span class="st-ok">${lic('check', 18)}</span>`)}${stRow('', 'Перевірити', stChev(), 'data-a="claudeTest"')}${stRow('', '<span class="red">Видалити ключ</span>', stChev(), 'data-a="claudeDel"')}</div>
+`
       : `<div class="row" style="gap:8px"><input class="input grow" id="stClaude" type="password" autocomplete="off" placeholder="Вставте ключ Claude (sk-ant-…)">
           <button class="btn btn-inline" data-a="claudeSave">OK</button></div>
         <div style="margin:10px 4px 0"><b class="link small" data-a="openClaudeKey">Отримати ключ Claude ↗</b></div>`}` },
@@ -227,11 +236,11 @@ Object.assign(A, {
     const key = $('#stClaude').value.replace(/\s+/g, '').replace(/^["'«“]+|["'»”]+$/g, '');
     if (!key) return invalid('stClaude', 'Вставте ключ');
     if (!/^sk-ant-/.test(key) || key.length > 300 || /[<>"'\\]/.test(key)) return invalid('stClaude', 'Ключ Claude починається з sk-ant- — скопіюйте його повністю');
-    ClaudeKeys.set(key); toast('Ключ Claude збережено'); settingsSheet('claude');
+    ClaudeKeys.set(key); toast('Ключ Claude збережено'); settingsSheet();
   },
   claudeDel: async () => {
     if (!await ask({ title: 'Видалити ключ Claude?', text: 'ЛАД працюватиме лише з Gemini.', ok: 'Видалити', danger: true })) return;
-    ClaudeKeys.set(''); S.settings.ai = 'gemini'; save(); toast('Ключ видалено'); settingsSheet('claude');
+    ClaudeKeys.set(''); S.settings.ai = 'gemini'; save(); toast('Ключ видалено'); settingsSheet();
   },
   claudeTest: async () => {
     toast('Перевіряю…');
