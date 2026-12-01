@@ -11,6 +11,35 @@ U.bookRes = null;
 const stripHtml = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(p|div|li|h\d)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').trim();
 const httpsUrl = u => String(u || '').replace(/^http:\/\//, 'https://').replace('&edge=curl', '');
 
+/* ---------- обкладинка зі сторінки книгарні / видавництва ----------
+   ШІ дає адресу сторінки книги (і джерела свого пошуку); ЛАД відкриває сторінку і бере
+   картинку, яку сайт сам показує для неї (og:image / twitter:image). */
+function aiSourceUrls(r) {
+  const out = [];
+  try { ((r.data.candidates || [])[0].groundingMetadata.groundingChunks || []).forEach(c => c.web && c.web.uri && out.push(c.web.uri)); } catch (e) { }
+  try { (r.data.content || []).forEach(b => { if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach(x => x.url && out.push(x.url)); }); } catch (e) { }
+  return out;
+}
+const UA_HTML = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36', 'Accept': 'text/html' };
+async function ogImage(url) {
+  if (!/^https:\/\//.test(url || '')) return '';
+  const r = await Promise.race([http('GET', url, null, UA_HTML), new Promise(res => setTimeout(() => res({ status: 0, text: '' }), 12000))]);
+  if (r.status !== 200 || !r.text) return '';
+  const t = r.text.slice(0, 400000);
+  const m = t.match(/<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*content=["']([^"']+)["']/i)
+    || t.match(/<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["']/i);
+  if (!m) return '';
+  let u = m[1].replace(/&amp;/g, '&').trim();
+  try { u = new URL(u, url).href; } catch (e) { return ''; }
+  u = u.replace(/^http:\/\//, 'https://');
+  return /logo|favicon|placeholder|no[-_]?image/i.test(u) ? '' : u;
+}
+/** перша сторінка зі справжньою картинкою */
+async function coverFromPages(urls) {
+  for (const u of [...new Set(urls.filter(Boolean))].slice(0, 5)) { const img = await ogImage(u).catch(() => ''); if (img) return img; }
+  return '';
+}
+
 const Books = {
   list: st => (S.books || []).filter(b => b.status === st).sort((a, b) => (b.added || 0) - (a.added || 0)),
   /** Google Books first, Open Library when it finds little; returns [{title, authors, year, pages, desc, cover}] */
@@ -48,17 +77,31 @@ const Books = {
   async webFind(q) {
     if (!AI.has()) return [];
     const okBooks = t => { try { const j = extractJson(t); return Array.isArray(j.books) && j.books.some(b => b && b.title); } catch (e) { return false; } };
-    const { text } = await gemini({
+    const res = await gemini({
       contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті книгу за запитом «${q}». Шукай і українські видання: сайти видавництв (Старий Лев, Віват, КСД, Наш Формат, А-ба-ба-га-ла-ма-га, Фабула), Yakaboo, Книгарня Є. ` +
-        'Поверни ЛИШЕ JSON {"books":[{"title":"назва","authors":"автор(и)","year":"рік","pages":число сторінок або 0,"publisher":"видавництво","desc":"2–4 речення українською, про що книга","cover":"пряма https-адреса картинки обкладинки або порожньо"}]} — до 3 найкращих збігів. ' +
+        'Поверни ЛИШЕ JSON {"books":[{"title":"назва","authors":"автор(и)","year":"рік","pages":число сторінок або 0,"publisher":"видавництво","desc":"2–4 речення українською, про що книга","url":"адреса сторінки цієї книги на сайті видавництва чи книгарні","cover":"пряма https-адреса картинки обкладинки або порожньо"}]} — до 3 найкращих збігів. ' +
         'Якщо нічого не знайшов — {"books":[]}. Не вигадуй: лише те, що реально знайшов.' }] }],
       generationConfig: { temperature: 0.2 }
     }, { web: true, timeout: 40000, accept: okBooks });
-    const j = extractJson(text);
-    return (Array.isArray(j.books) ? j.books : []).filter(b => b && b.title).slice(0, 3).map(b => ({
+    const j = extractJson(res.text), src = aiSourceUrls(res);
+    const list = (Array.isArray(j.books) ? j.books : []).filter(b => b && b.title).slice(0, 3).map(b => ({
       title: String(b.title).slice(0, 200), authors: String(b.authors || '').slice(0, 120), year: String(b.year || '').slice(0, 4), pages: Math.max(0, Math.min(5000, +b.pages || 0)),
       desc: String(b.desc || '').slice(0, 2000), genre: '', web: true, publisher: String(b.publisher || '').slice(0, 60),
+      url: /^https:\/\/\S+$/.test(String(b.url || '')) ? String(b.url) : '',
       cover: /^https:\/\/\S+$/.test(String(b.cover || '')) ? String(b.cover) : '' }));
+    // ШІ рідко знає пряму адресу картинки — беремо обкладинку зі сторінки книги
+    await Promise.all(list.map(async (b, i) => { const img = await coverFromPages([b.url, ...(i === 0 ? src : [])]); if (img) b.cover = img; }));
+    return list;
+  },
+  /** обкладинка для вже доданої книги без картинки */
+  async findCover(b) {
+    const okUrl = t => { try { return /^https:/.test(extractJson(t).url || ''); } catch (e) { return false; } };
+    const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку книги «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.year ? ' (' + b.year + ')' : ''} на сайті видавництва або книгарні (Yakaboo, Книгарня Є, сайт видавництва), де є фото обкладинки. ` +
+      'Поверни ЛИШЕ JSON {"url":"адреса сторінки книги"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 40000, accept: okUrl });
+    let u = ''; try { u = extractJson(res.text).url || ''; } catch (e) { }
+    // будь-які адреси сторінок із відповіді теж підходять (крім прямих картинок)
+    const inText = (String(res.text).match(/https:\/\/[^\s"'<>)\]]+/g) || []).filter(x => !/\.(jpe?g|png|webp|gif)(\?|$)/i.test(x));
+    return coverFromPages([u, ...inText, ...aiSourceUrls(res)]);
   },
   /** short Ukrainian retelling and genre — only from Gemini, marked ✨ in the UI */
   async ai(b) {
@@ -135,7 +178,8 @@ PAGES.book = p => {
     title: '', actions: shareBtn('bookShare', b.id), html: `
     <div class="bk-hero">${bookCover(b, 'l')}
       <h1 class="bk-title">${esc(b.title)}</h1>${b.authors ? `<div class="muted">${esc(b.authors)}</div>` : ''}
-      <div class="bk-facts">${[b.pages ? pagesTxt(b.pages) : '', b.year, b.genre].filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div></div>
+      <div class="bk-facts">${[b.pages ? pagesTxt(b.pages) : '', b.year, b.genre].filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>
+      ${!b.cover && AI.has() ? `<button class="chip card-bg bk-findcover" data-a="bookCover" data-id="${b.id}">${lic('image', 16)}Знайти обкладинку</button>` : ''}</div>
     <div class="seg">${BOOK_ST.map(([k, l]) => `<button data-a="bookStatus" data-id="${b.id}" data-v="${k}" class="${b.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${read ? `<div class="card"><div class="row between"><b>Прогрес</b><button class="link small" data-a="bookPage" data-id="${b.id}">Сторінка ${b.page || 0}${b.pages ? ' з ' + b.pages : ''} ›</button></div>
       ${b.pages ? `<div style="margin-top:10px">${progressBar(Math.min(100, (b.page || 0) / b.pages * 100), 'var(--green)')}</div>` : ''}
@@ -183,6 +227,12 @@ Object.assign(A, {
     if (U.bookRes !== res) return;
     res.loading = false; res.list = list; bookAddSheet(q);
     if (!list.length && !list.offline && AI.has()) A.bookWeb();
+  },
+  bookCover: async d => {
+    const b = S.books.find(x => x.id === d.id); if (!b) return;
+    toast('ЛАД шукає обкладинку…');
+    try { const img = await Books.findCover(b); if (img) { b.cover = img; save(); render(); toast('Обкладинку знайдено'); } else toast('ЛАД не знайшов обкладинку'); }
+    catch (e) { toast(e.message); }
   },
   bookWeb: async () => {
     const res = U.bookRes; if (!res || !res.q || res.webLoading) return;

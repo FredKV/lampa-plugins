@@ -1481,3 +1481,5 @@ details.card.fold { padding: 16px; }
 .tx-dp .ph-field .ph-box { width: 100%; height: auto; }
 
 .bk-web { color: var(--accent); gap: 4px; }
+
+.bk-findcover { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; }
