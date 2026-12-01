@@ -20,7 +20,7 @@ const Bills = {
   }
 };
 function billsCard() {
-  const l = Bills.list(); if (!l.length) return `<button class="chip card-bg" style="margin:0 0 12px" data-a="billNew">🔁 Додати регулярний платіж</button>`;
+  const l = Bills.list(); if (!l.length) return `<button class="btn card-btn wide-add" data-a="billNew">${lic('repeat-2')}Додати регулярний платіж</button>`;
   const soon = l.filter(b => b.next <= addDays(today(), 31)).slice(0, 4);
   return `<div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Регулярні платежі</h2><button class="link small" data-a="go" data-page="bills">усі ›</button></div>
     <div class="card">
@@ -38,7 +38,7 @@ PAGES.bills = () => ({
     ${S.bills.length ? `<div class="card"><div class="row between"><span class="muted">Ще до кінця місяця</span><b>${money(Bills.leftThisMonth())}</b></div>
       <div class="row between" style="margin-top:6px"><span class="muted">На місяць загалом</span><b>${money(S.bills.reduce((a, b) => a + (b.per === 'week' ? b.amount * 52 / 12 : b.per === 'year' ? b.amount / 12 : b.amount), 0))}</b></div></div>
       <div class="list">${Bills.list().map(billRow).join('')}</div>`
-      : emptyCard('🔁', 'Комуналка, підписки, кредит, оренда — ЛАД нагадає за 3 дні й у день оплати.', { label: '+ Додати платіж', attrs: 'data-a="billNew"' })}`
+      : emptyCard('repeat-2', 'Комуналка, підписки, кредит, оренда — ЛАД нагадає за 3 дні й у день оплати.', { label: 'Додати платіж', attrs: 'data-a="billNew"' }, 'Регулярних платежів немає')}`
 });
 FABS.bills = () => billSheet();
 function billSheet(id) {
@@ -118,17 +118,22 @@ function weekStats(mon) {
 PAGES.week = () => {
   const tdy = today(), mon = parseYmd(tdy).getDay() === 0 || parseYmd(tdy).getDay() === 6 ? mondayOf(tdy) : addDays(mondayOf(tdy), -7);
   const w = weekStats(mon), diff = w.prevExp ? Math.round((w.exp - w.prevExp) / w.prevExp * 100) : 0;
+  const habits = w.goals.reduce((x, y) => x + y.n, 0), topC = w.top[0] ? Fin.cat('exp', w.top[0][0])[2] : '';
+  const mood = !w.exp && !habits ? 'Тихий тиждень' : w.prevExp && diff > 15 ? 'Насичений тиждень' : 'Спокійний ритм';
+  const next = [...w.upcoming.map(({ d, e }) => `<div class="soft-row"><span class="grow">${esc(e.title)}</span><span class="muted small">${shortDate(d)}${e.time ? ' ' + e.time : ''}</span></div>`),
+    ...w.bills.map(b => `<div class="soft-row"><span class="grow">${esc(b.name)}</span><span class="muted small">${shortDate(b.next)} · ${money(b.amount)}</span></div>`)];
   return {
-    title: 'Підсумок тижня', actions: shareBtn('weekShare', mon), html: `
-    <div class="card" style="text-align:center;padding:20px 16px">
-      <div class="small muted">${shortDate(w.mon)} – ${shortDate(w.sun)}</div>
-      <div style="font-size:34px;font-weight:800;letter-spacing:-.6px;margin:6px 0">${money(w.exp)}</div>
-      <div class="small muted">витрачено${w.prevExp ? ` · ${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)}% до минулого тижня` : ''}</div></div>
-    ${w.top.length ? `<h2>На що найбільше</h2><div class="card">${w.top.map(([c, v]) => { const k = Fin.cat('exp', c); return `<div class="row between" style="padding:7px 0"><span>${k[1]} ${esc(k[2])}</span><b>${money(v)}</b></div>`; }).join('')}</div>` : ''}
-    ${w.goals.length ? `<h2>Цілі</h2><div class="card">${w.goals.map(({ g, n }) => `<div class="row between" style="padding:7px 0"><span>${goalIconHtml(g)} ${esc(g.title)}</span><b>${g.type === 'quit' ? `${Goals.clean(g)} дн. без зривів` : g.per === 'week' ? `${n} з ${g.times}` : `${n} з 7 днів`}</b></div>`).join('')}</div>` : ''}
-    <h2>Наступний тиждень</h2>
-    <div class="card">${w.upcoming.length || w.bills.length ? [...w.upcoming.map(({ d, e }) => `<div class="row between" style="padding:7px 0"><span>${e.important ? '⭐' : '📅'} ${esc(e.title)}</span><span class="muted small">${shortDate(d)}${e.time ? ' ' + e.time : ''}</span></div>`),
-      ...w.bills.map(b => `<div class="row between" style="padding:7px 0"><span>🔁 ${esc(b.name)}</span><span class="muted small">${shortDate(b.next)} · ${money(b.amount)}</span></div>`)].join('') : '<div class="muted small">Поки нічого не заплановано</div>'}</div>`
+    title: 'Підсумок тижня', sub: `${shortDate(w.mon)} – ${shortDate(w.sun)}`, actions: shareBtn('weekShare', mon), html: `
+    <div class="card sum-card"><div class="row between"><div><div class="small muted">Цей тиждень</div><div class="sum-big">${mood}</div></div>
+      <span class="ic-sq lg t-week">${lic('sparkles')}</span></div>
+      <div class="small muted" style="margin-top:12px;line-height:1.5">${G('Ти виконав', 'Ти виконала')} ${habits} ${plural(habits, 'звичку', 'звички', 'звичок')} і ${w.tasksDone} ${plural(w.tasksDone, 'справу', 'справи', 'справ')}. ${w.exp ? `Витрачено ${money(w.exp)}${w.prevExp ? ` — ${diff > 0 ? 'на ' + diff + '% більше' : 'на ' + Math.abs(diff) + '% менше'}, ніж минулого тижня` : ''}${topC ? `, найбільше — «${esc(topC)}»` : ''}.` : 'Фінансових операцій поки немає.'}</div></div>
+    <div class="stat-grid">
+      <div class="card">${lic('list-checks')}<b>${w.tasksDone}</b><span>${plural(w.tasksDone, 'справа', 'справи', 'справ')}</span></div>
+      <div class="card">${lic('circle-check')}<b>${habits}</b><span>${plural(habits, 'звичка', 'звички', 'звичок')}</span></div>
+      <div class="card">${lic('wallet')}<b>${money(w.exp)}</b><span>витрати</span></div>
+      <div class="card">${lic('calendar-days')}<b>${w.upcoming.length}</b><span>${plural(w.upcoming.length, 'подія', 'події', 'подій')} попереду</span></div>
+    </div>
+    <div class="card"><h3 class="card-h">Що далі</h3>${next.length ? `<div class="soft-rows">${next.join('')}</div>` : '<div class="soft-rows"><div class="soft-row muted">Наступного тижня поки нічого не заплановано</div></div>'}</div>`
   };
 };
 function weekText(mon) {

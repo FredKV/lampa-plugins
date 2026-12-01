@@ -8,23 +8,23 @@ VIEWS.more = () => {
   const cyc = Cycle.status();
   const w = Weather.data();
   const tiles = [
-    ['birthdays', '🎂', 'Дні народження', bd ? `${bd.p.name} — ${Birthdays.countdown(bd.days)}` : `${S.people.length} ${plural(S.people.length, 'людина', 'людини', 'людей')}`],
-    ['goals', '🏆', 'Цілі та звички', S.goals.length ? (Goals.pending().length ? `${Goals.pending().length} чекає сьогодні` : 'Сьогодні все відмічено ✓') : 'Звички, кинути курити…'],
-    ['favs', '❤️', 'Улюблені продукти', S.favs.length ? `${S.favs.length} ${plural(S.favs.length, 'товар', 'товари', 'товарів')}` : 'Сфотографуй — і в улюблені'],
-    ['wishes', '🎯', 'Мої хотілки', act.length ? `${act.length} ${plural(act.length, 'ціль', 'цілі', 'цілей')} · ${money(act.reduce((a, x) => a + Wishes.saved(x), 0))}` : 'Цілі накопичення'],
-    ['weather', '🌤', 'Погода', w ? `${Math.round(w.data.current.temperature_2m)}° · ${Weather.place().name}` : 'Прогноз на 7 днів'],
-    ['prices', '🧺', 'Вигідні продукти', S.recipes.length ? `${S.recipes.length} ${plural(S.recipes.length, 'рецепт', 'рецепти', 'рецептів')} · ${cityName(priceCity())}` : 'Страва → де купити дешевше'],
-    ['books', '📚', 'Книги', (() => { const r = Books.list('reading'), w = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : w.length ? `${w.length} хочу прочитати` : 'Що почитати'; })()],
-    ['week', '🗓', 'Підсумок тижня', 'Витрати, цілі, що далі'],
-    ['cycle', '🌸', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
+    ['birthdays', 'cake-slice|t-bd', 'Дні народження', bd ? `${bd.p.name} — ${Birthdays.countdown(bd.days)}` : `${S.people.length} ${plural(S.people.length, 'людина', 'людини', 'людей')}`],
+    ['goals', 'trophy|t-goal', 'Цілі та звички', S.goals.length ? (Goals.pending().length ? `${Goals.pending().length} чекає сьогодні` : 'Сьогодні все відмічено ✓') : 'Звички, кинути курити…'],
+    ['favs', 'heart|t-fav', 'Улюблені продукти', S.favs.length ? `${S.favs.length} ${plural(S.favs.length, 'товар', 'товари', 'товарів')}` : 'Сфотографуй — і в улюблені'],
+    ['wishes', 'teddy-bear|t-wish', 'Мої хотілки', act.length ? `${act.length} ${plural(act.length, 'ціль', 'цілі', 'цілей')} · ${money(act.reduce((a, x) => a + Wishes.saved(x), 0))}` : 'Цілі накопичення'],
+    ['weather', 'cloud-sun|t-wea', 'Погода', w ? `${Math.round(w.data.current.temperature_2m)}° · ${Weather.place().name}` : 'Прогноз на 7 днів'],
+    ['prices', 'package-search|t-price', 'Вигідні продукти', S.recipes.length ? `${S.recipes.length} ${plural(S.recipes.length, 'рецепт', 'рецепти', 'рецептів')} · ${cityName(priceCity())}` : 'Страва → де купити дешевше'],
+    ['books', 'book-open|t-book', 'Книги', (() => { const r = Books.list('reading'), w = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : w.length ? `${w.length} хочу прочитати` : 'Що почитати'; })()],
+    ['week', 'calendar-check-2|t-week', 'Підсумок тижня', 'Витрати, цілі, що далі'],
+    ['cycle', 'flower-2|t-cyc', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
   ];
   // the red dot on «Ще» comes from goals waiting for today — the same mark sits on their tile
   const nag = { goals: S.goals.length ? Goals.pending().length : 0 };
-  return `<div class="tiles">${tiles.map(t => `<button class="tile ${nag[t[0]] ? 'has-nag' : ''}" data-a="go" data-page="${t[0]}">
-      ${nag[t[0]] ? `<i class="tile-badge">${nag[t[0]]}</i>` : ''}<span class="tile-ic">${t[1]}</span><b>${t[2]}</b><span class="small ${nag[t[0]] ? 'red' : 'muted'} ellipsis">${esc(t[3])}</span></button>`).join('')}</div>
-    <div class="list" style="margin-top:4px">
-            <div class="item" data-a="tabSeg" data-tab="finance" data-key="fin" data-val="budget"><div class="emoji sm">📊</div><div class="grow"><div class="title">Бюджет і категорії</div></div><span class="muted">›</span></div>
-      <div class="item" data-a="settings"><div class="emoji sm">⚙️</div><div class="grow"><div class="title">Налаштування</div><div class="meta">Тема, Gemini, PIN-код, дані</div></div><span class="muted">›</span></div>
+  return `<div class="tiles">${tiles.map(t => { const [ic, tone] = t[1].split('|'); return `<button class="tile ${nag[t[0]] ? 'has-nag' : ''}" data-a="go" data-page="${t[0]}">
+      ${nag[t[0]] ? `<i class="tile-badge">${nag[t[0]]}</i>` : ''}<span class="tile-ic ic-sq ${tone}">${lic(ic)}</span><span class="tile-txt"><b>${t[2]}</b><span class="small ${nag[t[0]] ? 'red' : 'muted'}">${esc(t[3])}</span></span></button>`; }).join('')}</div>
+    <div class="card list more-list">
+      <div class="item" data-a="tabSeg" data-tab="finance" data-key="fin" data-val="budget"><span class="ic-sq">${lic('chart-column')}</span><div class="grow"><div class="title">Бюджет і категорії</div></div>${lic('chevron-right', 16, 'muted')}</div>
+      <div class="item" data-a="settings"><span class="ic-sq">${lic('settings-2')}</span><div class="grow"><div class="title">Налаштування</div></div>${lic('chevron-right', 16, 'muted')}</div>
     </div>`;
 };
 
@@ -45,8 +45,10 @@ const ST_IC = {
   chev: '<path d="M9 6l6 6-6 6"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
 };
 const stSvg = (k, s = 18, c = 'currentColor') => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ST_IC[k]}</svg>`;
+/* Figma: кольорові квадрати з лінійними іконками */
+const stTone = (k, ic) => `<span class="st-ic st-t-${k}">${lic(ic)}</span>`;
 const stBox = (bg, inner) => `<span class="st-ic" style="background:${bg}">${inner}</span>`;
-const stChev = val => `<span class="st-val">${val || ''}${stSvg('chev', 16)}</span>`;
+const stChev = val => `<span class="st-val">${val || ''}${lic('chevron-right', 16)}</span>`;
 const stRow = (icon, label, right, attrs = '') => `<div class="st-row" ${attrs}>${icon}<span class="st-lbl">${label}</span>${right}</div>`;
 const THEMES = [['light', 'Світла'], ['dark', 'Темна'], ['auto', 'Як у системі']];
 const miniIcon = id => { const ic = APP_ICONS.find(x => x[0] === id) || APP_ICONS[0]; return `<span class="st-mini" style="background:${ic[2]}">${LAD_SIGN.replace('stroke="#000"', `stroke="${ic[3]}"`)}</span>`; };
@@ -58,19 +60,19 @@ function settingsSheet(sub) {
   const onClose = () => { const n = $('#stName'); if (n && n.value.trim() !== S.settings.name) { S.settings.name = n.value.trim().slice(0, 30); save(); render(); } };
   if (k) { openSheet(stHead(ST_SUB[k].title) + ST_SUB[k].html(s), null, onClose); return; }
   const notifOk = !Bridge || !Bridge.notificationsAllowed || Bridge.notificationsAllowed();
-  openSheet(`<div class="st-list">
-    <div class="st-group">${stRow(`<span class="st-avawrap">${avatarHtml(46)}</span>`, `<b class="st-name">${esc(s.name || 'Ваше імʼя')}</b>`, stChev(), 'data-a="stOpen" data-v="profile"')}</div>
+  openSheet(`<h2>Налаштування</h2><div class="st-list">
+    <div class="st-group st-prof">${stRow(`<span class="st-avawrap">${avatarHtml(48)}</span>`, `<span class="grow"><b class="st-name">${esc(s.name || 'Ваше імʼя')}</b><span class="st-note">Локальний профіль</span></span>`, stChev(), 'data-a="stOpen" data-v="profile"')}</div>
     <div class="st-group">
-      ${stRow(stBox('#5b5bd6', stSvg('theme', 18, '#fff')), 'Тема', stChev(THEMES.find(t => t[0] === s.theme)[1]), 'data-a="stOpen" data-v="theme"')}
-      ${Bridge && Bridge.setIcon ? stRow(miniIcon(curIcon()), 'Ярлик', stChev(), 'data-a="stOpen" data-v="icon"') : ''}</div>
+      ${stRow(stTone('theme', 'palette'), 'Тема', stChev(THEMES.find(t => t[0] === s.theme)[1]), 'data-a="stOpen" data-v="theme"')}
+      ${Bridge && Bridge.setIcon ? stRow(stTone('icon', 'app-window'), 'Ярлик', stChev(), 'data-a="stOpen" data-v="icon"') : ''}</div>
     <div class="st-group">
-      ${stRow(stBox('#ff6b4a', stSvg('bell', 18, '#fff')), `<span data-a="stOpen" data-v="notif">Сповіщення${s.notif && !notifOk ? ' <span class="red">!</span>' : ''}</span>`, toggleHtml('stNotif', s.notif).replace('data-a="toggle"', 'data-a="notifToggle"'))}
-      ${stRow(stBox('#34a853', stSvg('lock', 18, '#fff')), 'PIN-код', toggleHtml('stPin', !!s.pin).replace('data-a="toggle"', 'data-a="pinToggle"'))}
-      ${s.pin && Bio.available() ? stRow(stBox('#2a78d6', stSvg('finger', 18, '#fff')), 'Відбиток', toggleHtml('stBio', !!s.bio).replace('data-a="toggle"', 'data-a="bioToggle"')) : ''}</div>
+      ${stRow(stTone('notif', 'bell'), `<span data-a="stOpen" data-v="notif">Сповіщення${s.notif && !notifOk ? ' <span class="red">!</span>' : ''}</span>`, toggleHtml('stNotif', s.notif).replace('data-a="toggle"', 'data-a="notifToggle"'))}
+      ${stRow(stTone('pin', 'lock-keyhole'), 'PIN-код', toggleHtml('stPin', !!s.pin).replace('data-a="toggle"', 'data-a="pinToggle"'))}
+      ${s.pin && Bio.available() ? stRow(stTone('bio', 'fingerprint-pattern'), 'Відбиток', toggleHtml('stBio', !!s.bio).replace('data-a="toggle"', 'data-a="bioToggle"')) : ''}</div>
     <div class="st-group">
-      ${stRow(`<span class="st-ic" style="background:var(--chip)">${GEMINI_IC}</span>`, 'Gemini', stChev(Keys.hint() ? `<span class="green">${stSvg('check', 16)}</span>` : 'Додати'), 'data-a="stOpen" data-v="gemini"')}
-      ${Bridge && Bridge.pickBackup ? stRow(stBox('#0ea5e9', stSvg('cloud', 18, '#fff')), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
-      ${stRow(stBox('#8e8e93', stSvg('data', 18, '#fff')), 'Дані', stChev(), 'data-a="stOpen" data-v="data"')}</div>
+      ${stRow(stTone('gem', 'sparkles'), 'Gemini', stChev(Keys.hint() ? `<span class="st-ok">${lic('check', 16)}</span>` : 'Додати'), 'data-a="stOpen" data-v="gemini"')}
+      ${Bridge && Bridge.pickBackup ? stRow(stTone('backup', 'cloud-upload'), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
+      ${stRow(stTone('data', 'database'), 'Дані', stChev(), 'data-a="stOpen" data-v="data"')}</div>
   </div>`, null, onClose);
 }
 SEG_HOOKS.stGender = v => { S.settings.gender = v; save(); render(); toast(v === 'f' ? 'Звертатимусь до вас як до неї 🌸' : 'Звертатимусь до вас як до нього 💪'); };
@@ -276,6 +278,8 @@ document.addEventListener('click', e => {
   const fn = A[el.dataset.a];
   if (fn) { e.preventDefault(); e.stopPropagation(); Promise.resolve().then(() => fn(el.dataset, el, e)).catch(err => { console.error(err); toast('Помилка: ' + err.message); }); }
 });
+document.addEventListener('input', e => { if (e.target.id === 'bookSearch') { U.bookQ = e.target.value; clearTimeout(window.__bq); window.__bq = setTimeout(() => { render(); const el = $('#bookSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 300); } });
+document.addEventListener('input', e => { if (e.target.id === 'favSearch') { U.favQ = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const el = $('#favSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 300); } });
 document.addEventListener('input', e => { if (e.target.id === 'finSearch') { U.finFilter.q = e.target.value; clearTimeout(window.__fs); window.__fs = setTimeout(() => { render(); const el = $('#finSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 400); } });
 window.onAndroidBack = () => {
   if (typeof Picker !== 'undefined' && Picker.close()) return true;

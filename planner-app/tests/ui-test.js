@@ -83,17 +83,17 @@ async function pickDate(p, id, v) {
   await p.click('[data-tab=finance]'); await p.waitForTimeout(150);
   ok(await p.locator('.donut').count() === 1, 'діаграма категорій'); ok(await p.locator('.bars').count() === 1, 'порівняння місяців');
   const fs1 = await p.evaluate(() => { const c = $('.fin-sum'); return c ? { h: c.getBoundingClientRect().height, txt: c.textContent } : null; });
-  ok(fs1 && fs1.h < 190 && /Баланс/.test(fs1.txt) && /Доходи/.test(fs1.txt) && /Витрати/.test(fs1.txt) && /Відкладено/.test(fs1.txt) && !(await p.locator('#view .mono').count()), `компактний підсумок фінансів (${fs1 && Math.round(fs1.h)}px)`);
+  ok(fs1 && fs1.h < 230 && /Баланс/.test(fs1.txt) && /Доходи/.test(fs1.txt) && /Витрати/.test(fs1.txt) && /Відкладено/.test(fs1.txt) && !(await p.locator('#view .mono').count()), `компактний підсумок фінансів (${fs1 && Math.round(fs1.h)}px)`);
   await p.screenshot({ path: shots + '02-finance.png', fullPage: true });
   await p.click('[data-a=useg][data-val=budget]'); await p.waitForTimeout(100);
   await p.evaluate(() => $$('details.fold').forEach(d => d.open = true)); await p.click('[data-a=budCat][data-cat=cafe]'); await p.fill('#askNum', '2000'); await p.click('[data-a=askNumOk]'); await p.waitForTimeout(350);
   ok(await p.evaluate(() => S.budget.cats.cafe === 2000), 'ліміт «Кафе» 2000');
-  await p.click('#fab'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
   await p.fill('#xAmount', '1700'); await p.click('[data-a=pickCat][data-cat=cafe]'); await p.click('[data-a=seg][data-group=pay][data-val=cash]');
   await p.click('[data-a=txSave]'); await p.waitForTimeout(900);
   const t1 = await p.textContent('#toast'); ok(/85% ліміту/.test(t1), 'попередження бюджету: ' + t1);
   ok(await p.evaluate(() => S.tx.some(t => t.cat === 'cafe' && t.pay === 'cash')), 'витрата готівкою збережена');
-  await p.click('#fab'); await p.waitForTimeout(350); await p.fill('#xAmount', '-5'); await p.click('[data-a=txSave]'); await p.waitForTimeout(100);
+  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350); await p.fill('#xAmount', '-5'); await p.click('[data-a=txSave]'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => $('#sheetWrap').classList.contains('open')), 'відʼємна сума не пройшла валідацію');
   await p.evaluate(() => closeSheet());
   await p.screenshot({ path: shots + '03-budget.png', fullPage: true });
@@ -111,14 +111,14 @@ async function pickDate(p, id, v) {
   await p.evaluate(() => { U.calView = 'month'; render(); });
   const grid = await p.evaluate(() => ({ head: $$('.mh').map(x => x.textContent).join(','), cells: $$('.mcell').length, today: $$('.mcell.today').length, we: $$('.mcell.we').length, w: $('.mcell').getBoundingClientRect().width, h: $('.mcell').getBoundingClientRect().height, line: !!$('.mcell.today .mline') }));
   ok(grid.head === 'Пн,Вт,Ср,Чт,Пт,Сб,Нд' && grid.cells % 7 === 0 && grid.today === 1 && grid.we === grid.cells / 7 * 2, `сітка: ${grid.cells} клітинок, тиждень з понеділка, вихідні виділені`);
-  ok(grid.w >= 44 && grid.h >= 96 && grid.line, `великі клітинки з назвами справ (${Math.round(grid.w)}×${Math.round(grid.h)})`);
+  ok(grid.w >= 40 && grid.h >= 82 && grid.line, `клітинки за макетом (≥82px) з назвами справ (${Math.round(grid.w)}×${Math.round(grid.h)})`);
   await p.click('[data-a=calView][data-v=week]'); await p.waitForTimeout(150);
   const wk = await p.evaluate(() => ({ days: $$('.wday').length, strip: $$('.wstrip button').length, txt: $('.wday.today') && $('.wday.today').textContent }));
-  ok(wk.days === 7 && wk.strip === 7 && /Стоматолог/.test(wk.txt), 'перемикач «Тиждень»: дні зі справами');
-  ok(await p.locator('[data-a=calNav]').count() === 0, 'стрілок у шапці немає');
+  ok(wk.days === 7 && wk.strip === 0 && /Стоматолог/.test(wk.txt), 'перемикач «Тиждень»: картка з 7 днями і справами (дизайн Figma, без смужки)');
+  ok(await p.locator('#top [data-a=calNav]').count() === 2, 'у шапці стрілки ‹ › (дизайн Figma)');
   await swipe(p, -150); await p.waitForTimeout(100);
   ok(await p.evaluate(() => U.calWeek === addDays(mondayOf(today()), 7) && !!$('.wlist.swap-r')), 'свайп ← — тиждень вперед з анімацією');
-  await p.click('[data-a=calToday]'); await p.click('[data-a=calView][data-v=month]'); await p.waitForTimeout(400);
+  await p.evaluate(() => A.calToday()); await p.click('[data-a=calView][data-v=month]'); await p.waitForTimeout(400);
   await p.click('.mcell.today'); await p.waitForTimeout(350);
   const pop = await p.evaluate(() => { const el = $('#dayPop'); if (!el) return null; const r = el.getBoundingClientRect(), c = $('.mcell.today').getBoundingClientRect(); return { txt: el.textContent, above: r.bottom <= c.top + 1 || r.top >= c.bottom - 1, inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; });
   ok(pop && /10:30 Стоматолог/.test(pop.txt) && pop.above && pop.inView, 'натискання на дату → спливаюча картка з повним текстом над/під днем');
@@ -151,13 +151,13 @@ async function pickDate(p, id, v) {
 
   console.log('4. Дні народження');
   await p.evaluate(() => { U.stack = []; navigate('birthdays'); }); await p.waitForTimeout(100);
-  await p.click('#fab'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
   await p.fill('#pName', 'Мама'); await pickDate(p, 'pDate', d(5).replace(/^\d{4}/, '1968'));
   await p.click('[data-a=personSave]'); await p.waitForTimeout(200);
   const per = await p.evaluate(() => { const x = S.people[0]; return { age: Birthdays.currentAge(x), next: Birthdays.next(x), up: Birthdays.upcoming()[0].days }; });
   ok(per.up === 5, 'зворотний відлік 5 днів'); ok(per.age === new Date().getFullYear() - 1968 - 1 || per.age === new Date().getFullYear() - 1968, 'вік ' + per.age);
   await p.click('[data-a=personBudget]'); await p.fill('#askNum', '3000'); await p.click('[data-a=askNumOk]'); await p.waitForTimeout(350);
-  await p.click('#fab'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
   await p.fill('#gTitle', 'Шарф'); await p.fill('#gPrice', '1200'); await p.fill('#gUrl', 'not a url'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => S.people[0].gifts.length === 0), 'валідація посилання');
   await p.fill('#gUrl', 'https://example.com/scarf'); await p.click('[data-a=seg][data-group=gStatus][data-val=bought]'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(400);
@@ -165,17 +165,18 @@ async function pickDate(p, id, v) {
   const g = await p.evaluate(() => { const gg = S.people[0].gifts[0]; return { tx: S.tx.find(t => t.id === gg.txId) }; });
   ok(g.tx && g.tx.cat === 'gift' && g.tx.amount === 1200, 'придбаний подарунок → витрата «Подарунки»');
   await p.screenshot({ path: shots + '06-person.png', fullPage: true });
-  await p.evaluate(() => { U.tab = 'calendar'; U.stack = []; U.calSel = Birthdays.next(S.people[0]); const dt = parseYmd(U.calSel); U.cal = { y: dt.getFullYear(), m: dt.getMonth() }; render(); });
-  ok(await p.locator('.list .item:has-text("Мама")').count() > 0, 'ДН видно в календарі');
+  await p.evaluate(() => { U.tab = 'calendar'; U.stack = []; U.calSel = Birthdays.next(S.people[0]); const dt = parseYmd(U.calSel); U.cal = { y: dt.getFullYear(), m: dt.getMonth() }; U.calView = 'month'; render(); });
+  ok(await p.locator('.mcell .mline.bd:has-text("Мама")').count() > 0, 'ДН видно в календарі (мітка в сітці місяця)');
+  await p.evaluate(() => { U.calView = 'week'; render(); });
 
   console.log('5. Погода');
   await p.evaluate(() => navigate('weather')); await p.waitForTimeout(100);
   await p.fill('#wCity', 'Львів'); await p.click('[data-a=wSearch]'); await p.waitForTimeout(300);
   await p.click('[data-a=wPick]'); await p.waitForTimeout(400);
-  ok(await p.locator('.w-temp').count() === 1, 'поточна погода'); ok(await p.locator('.hour').count() === 24, '24 години'); ok(await p.locator('.trange').count() === 7, '7 днів');
+  ok(await p.locator('.wb-temp').count() === 1, 'поточна погода'); ok(await p.locator('.wb-stats > div').count() === 3, 'вітер · вологість · схід (Figma)'); ok(await p.locator('.wd-row').count() === 7, '7 днів');
   ok(await p.locator('#top [data-a=wRefresh]').count() === 1 && await p.locator('#top [data-a=wCityOpen]').count() === 1, 'ярлики «Оновити» і «Змінити місто» в шапці');
   ok(await p.locator('#view [data-a=wRefresh], #view #wCity, #view :text("Оновлено")').count() === 0, 'без рядка оновлення, кнопки й блоку зміни міста');
-  const heroH = await p.evaluate(() => $('.weather-hero').getBoundingClientRect().height); ok(heroH < 230, `компактна плашка погоди (${Math.round(heroH)}px)`);
+  const heroH = await p.evaluate(() => $('.w-big').getBoundingClientRect().height); ok(heroH < 260, `компактна плашка погоди (${Math.round(heroH)}px)`);
   await p.click('#top [data-a=wCityOpen]'); await p.waitForTimeout(350);
   await p.fill('#wCity', 'Львів'); await p.click('[data-a=wSearch]'); await p.waitForTimeout(300);
   ok(await p.locator('#sheetBody [data-a=wPick]').count() === 1, 'пошук міста у вікні з ярлика');
@@ -183,9 +184,10 @@ async function pickDate(p, id, v) {
   ok(await p.evaluate(() => !$('#sheetWrap').classList.contains('open') && Weather.place().name === 'Львів'), 'місто змінено');
   await p.screenshot({ path: shots + '07-weather.png', fullPage: true });
   await p.evaluate(() => { U.stack = []; go('home'); }); await p.waitForTimeout(150);
-  const wd = await p.evaluate(() => { const rows = $$('.w-day .wd-ic'), ts = $$('.w-day .wd-t');
-    return { n: rows.length, icX: new Set(rows.map(r => Math.round(r.getBoundingClientRect().left + r.getBoundingClientRect().width / 2))).size, tR: new Set(ts.map(t => Math.round(t.getBoundingClientRect().right))).size, txt: $('.w-day').textContent.replace(/\s+/g, ' ') }; });
-  ok(wd.n === 3 && wd.icX === 1 && wd.tR === 1 && /Сьогодні/.test(wd.txt) && /6° \/ 1°/.test(wd.txt), 'погода на головній: сьогодні + 3 дні, значки й температури рівно в колонках');
+  // дизайн Figma: місто, велика температура, «відчувається як», 4 дні в рядку
+  const wd = await p.evaluate(() => { const ds = $$('.w-home .wh-d'), tops = new Set(ds.map(d => Math.round(d.getBoundingClientRect().top)));
+    return { n: ds.length, oneRow: tops.size === 1, txt: $('.w-home').textContent.replace(/\s+/g, ' ') }; });
+  ok(wd.n === 4 && wd.oneRow && /\+3°/.test(wd.txt) && /Відчувається як −1°/.test(wd.txt) && /6°/.test(wd.txt), 'погода на головній: температура, відчуття, 4 дні в один рядок ' + JSON.stringify(wd));
   let calls = 0; await p.route('**/api.open-meteo.com/**', r => { calls++; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(weather) }); });
   await p.evaluate(() => { U.stack = []; go('home'); }); await p.waitForTimeout(300);
   ok(calls === 0, 'кеш: повторний запит не робиться');
@@ -195,7 +197,7 @@ async function pickDate(p, id, v) {
 
   console.log('6. Хотілки');
   await p.evaluate(() => navigate('wishes')); await p.waitForTimeout(100);
-  await p.click('#fab'); await p.waitForTimeout(350);
+  await p.click('#fab:not(.hidden), #top .head-add'); await p.waitForTimeout(350);
   await p.fill('#wTitle', 'Телефон'); await p.fill('#wPrice', '30000'); await p.fill('#wStart', '8000'); await pickDate(p, 'wDue', d(200));
   await p.click('[data-a=wishSave]'); await p.waitForTimeout(200);
   const wi = await p.evaluate(() => Wishes.info(S.wishes[0]));
@@ -602,7 +604,7 @@ async function pickDate(p, id, v) {
     await q.click('[data-a=receiptSave]'); await q.waitForTimeout(200);
     ok(await q.evaluate(() => { const t = S.tx.find(x => x.amount === 412.6); return t && t.cat === 'food' && /Сільпо: Молоко, Хліб, Сир/.test(t.note) && !!t.photo; }), 'витрату з чека записано разом із фото чека');
     await q.evaluate(() => { window.__openPage('week'); }); await q.waitForTimeout(200);
-    ok(await q.evaluate(() => U.stack.at(-1).page === 'week' && /витрачено/.test($('#view').textContent)), 'сповіщення «Підсумок тижня» відкриває сторінку підсумку');
+    ok(await q.evaluate(() => U.stack.at(-1).page === 'week' && /Цей тиждень/.test($('#view').textContent)), 'сповіщення «Підсумок тижня» відкриває сторінку підсумку');
     ok(await q.evaluate(() => REMINDER_PROVIDERS.flatMap(f => f()).some(r => /^week-/.test(r.id) && new Date(r.at).getDay() === 0 && new Date(r.at).getHours() === 19)), 'підсумок тижня — неділя, 19:00');
     ok(e2.length === 0, 'без JS-помилок (платежі/чек/тиждень) ' + e2.join('; '));
     await q.close();
@@ -616,7 +618,7 @@ async function pickDate(p, id, v) {
       window.__said = ['завтра о 10 стоматолог', 'витратила 250 на каву', 'купити молоко, хліб і яйця'];
       window.__bk = { uri: false, data: '' }; window.__shared = [];
       window.AndroidBridge = {
-        listenStart: () => { const t = window.__said.shift() || ''; setTimeout(() => { window.__voiceReady && window.__voiceReady(); window.__voiceRms && window.__voiceRms(6); window.__voicePartial && window.__voicePartial(t.split(' ').slice(0, 2).join(' ')); window.__seenOv = (window.__seenOv || 0) + (document.querySelector('#vcOv .vc-wave') ? 1 : 0); }, 30); setTimeout(() => window.__voiceCb(t), 120); }, listenStop: () => {},
+        listenStart: () => { const t = window.__said.shift() || ''; setTimeout(() => { window.__voiceReady && window.__voiceReady(); window.__voiceRms && window.__voiceRms(6); window.__voicePartial && window.__voicePartial(t.split(' ').slice(0, 2).join(' ')); window.__seenOv = (window.__seenOv || 0) + (document.querySelector('#vcOv .voice-visualizer') ? 1 : 0); }, 30); setTimeout(() => window.__voiceCb(t), 120); }, listenStop: () => {},
         share: t => window.__shared.push(t),
         pickBackup: () => { window.__bk.uri = true; setTimeout(() => window.__bkPicked(true), 30); }, hasBackup: () => window.__bk.uri, backupName: () => 'LAD-backup.json',
         writeBackup: j => { window.__bk.data = j; return true; }, forgetBackup: () => { window.__bk.uri = false; }, openBackup: () => setTimeout(() => window.__bkOpened(window.__bk.data), 30)
@@ -720,7 +722,8 @@ async function pickDate(p, id, v) {
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
     await q.evaluate(() => { S.goals.push({ id: 'g1', type: 'habit', title: 'Читати', per: 'day', log: {}, attempts: [] }); S.tasks.push({ id: 't1', title: 'Помити авто', prio: 2, due: '', done: false, note: '' }); save(); go('home'); });
     await q.waitForTimeout(300);
-    ok(await q.locator('#hpager > section').count() === 2 && await q.evaluate(() => $$('#hpStrip .hp-slot').length === 2 && /\d\d\.\d\d\.\d{4}/.test($('#hpStrip .hp-slot.on').textContent)), 'смужка «Цілі | Плани»: активна комірка показує дату');
+    // дизайн Figma: «Плани · Цілі · Події», дата — у шапці картки «Сьогодні»
+    ok(await q.locator('#hpager > section').count() === 3 && await q.evaluate(() => $$('#hpStrip .hp-slot').length === 3 && !/\d\d\.\d\d\.\d{4}/.test($('#hpStrip').textContent) && /\d+ [а-яіїє]+/.test($('#hpager > section .lc-date').textContent)), 'смужка «Плани · Цілі · Події», дата — у шапці картки');
     ok(await q.evaluate(() => /Плани/.test($('#hpStrip .hp-slot[data-i="0"]').textContent) && /Цілі/.test($('#hpStrip .hp-slot[data-i="1"]').textContent)), 'зліва «Плани», справа «Цілі»');
     await q.click('#hpStrip .hp-slot[data-i="1"]'); await q.waitForTimeout(700);
     ok(await q.evaluate(() => U.hpIdx === 1 && Math.abs($('#hpager').scrollLeft - $('#hpager').clientWidth) < 2 && !!$('#hpager > section:nth-child(2) [data-a=goalCheck]')), 'натискання на «Цілі» перегортає на цілі');
@@ -806,13 +809,13 @@ async function pickDate(p, id, v) {
     const e2 = []; q.on('pageerror', e => e2.push(e.message));
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
     const r1 = await q.evaluate(() => { go('home'); return { pager: !!$('#hpager'), slots: $$('#hpStrip .hp-slot').length, goalsEmpty: !!$('#hpager [data-a=goalNew]') }; });
-    ok(r1.pager && r1.slots === 2 && r1.goalsEmpty, 'без цілей і подій — все одно дві вкладки «Плани · Цілі» ' + JSON.stringify(r1));
+    ok(r1.pager && r1.slots === 3 && r1.goalsEmpty, 'без цілей і подій — усі три вкладки, у «Цілях» кнопка «Додати ціль» ' + JSON.stringify(r1));
     const r2 = await q.evaluate(() => {
       S.events.push({ id: 'e1', title: 'Кіт срав', date: today(), time: '', note: '', important: true, remind: '' }); save(); render();
       const names = $$('#hpStrip .hp-slot .hp-l:first-child').map(x => x.textContent.trim());
-      return { slots: names.length, names, secs: $('#hpager').children.length, inToday: $$('#view h2').some(h => h.textContent === 'Сьогодні'), ev: $('#hpager').children[2].textContent.includes('Кіт срав'), fit: $$('#hpStrip .hp-slot').every(s => s.scrollWidth <= s.clientWidth + 1) };
+      return { slots: names.length, names, secs: $('#hpager').children.length, inToday: $$('#view h2').filter(h => h.textContent === 'Сьогодні' && !h.closest('#hpager')).length > 0, ev: $('#hpager').children[2].textContent.includes('Кіт срав'), fit: $$('#hpStrip .hp-slot').every(s => s.scrollWidth <= s.clientWidth + 1) };
     });
-    ok(r2.slots === 3 && /^Події/.test(r2.names[2]) && r2.secs === 3 && r2.ev && !r2.inToday && r2.fit, 'є подія — третя вкладка «Події», окремого блоку «Сьогодні» з подією немає ' + JSON.stringify(r2));
+    ok(r2.slots === 3 && /^Події/.test(r2.names[2]) && r2.secs === 3 && r2.ev && !r2.inToday && r2.fit, 'є подія — бейдж на «Події», подія в картці вкладки, окремого блоку «Сьогодні» немає ' + JSON.stringify(r2));
     await q.evaluate(() => A.hpGo({ i: 2 })); await q.waitForTimeout(700);
     ok(await q.evaluate(() => U.hpIdx === 2 && $$('#hpStrip .hp-slot')[2].classList.contains('on')), 'перегортання на «Події»');
     ok(e2.length === 0, 'без JS-помилок (3 вкладки) ' + e2.join('; '));
@@ -1059,7 +1062,7 @@ async function pickDate(p, id, v) {
   {
     await p.evaluate(() => { S.settings.pin = ''; save(); U.stack = []; go('home'); });
     await p.click('[data-a=settings]'); await p.waitForTimeout(400);
-    ok(await p.locator('#sheetBody .st-row').count() >= 6 && await p.locator('#sheetBody .st-ic svg path[fill^="url(#gemG)"]').count() === 1 && await p.locator('#sheetBody input').count() === 0, 'меню: чистий список без зайвого тексту, значок Gemini');
+    ok(await p.locator('#sheetBody .st-row').count() >= 6 && await p.locator('#sheetBody .st-t-gem svg').count() === 1 && await p.locator('#sheetBody input').count() === 0, 'меню: чистий список без зайвого тексту, значок Gemini (Figma: sparkles)');
     await p.click('#sheetBody [data-a=stOpen][data-v=profile]'); await p.waitForTimeout(250);
     await p.fill('#stName', 'Танічка'); await p.evaluate(() => closeSheet()); await p.waitForTimeout(300);
     ok(await p.evaluate(() => S.settings.name === 'Танічка'), 'імʼя зберігається без кнопки «Зберегти»');

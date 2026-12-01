@@ -168,12 +168,15 @@ PAGES.favNew = () => {
 };
 
 PAGES.favs = () => {
-  const list = S.favs.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.date || '').localeCompare(a.date || ''));
+  const q = (U.favQ || '').trim().toLowerCase();
+  const all = S.favs.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.date || '').localeCompare(a.date || ''));
+  const list = q ? all.filter(f => [f.name, f.brand, f.store].join(' ').toLowerCase().includes(q)) : all;
   return {
-    title: 'Улюблені продукти', html: list.length ? `<div class="fav-grid">${list.map(f => `<button class="fav-card" data-a="go" data-page="fav" data-id="${f.id}">
+    title: 'Улюблені продукти', html: `<label class="field search-f">${lic('search', 20)}<input class="input card-bg" id="favSearch" placeholder="Знайти улюблений продукт" value="${esc(U.favQ || '')}"></label>` + (list.length ? `<div class="fav-grid">${list.map(f => `<button class="fav-card" data-a="go" data-page="fav" data-id="${f.id}">
       <div class="ph-box"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>
       <div class="fav-meta"><b class="ellipsis">${esc(f.name || 'Без назви')}</b><span class="ellipsis">${'★'.repeat(f.rating || 0)}<span class="muted">${'★'.repeat(5 - (f.rating || 0))}</span>${f.price ? ' · ' + money(f.price) : ''}</span></div></button>`).join('')}</div>`
-      : emptyCard('❤️', 'Купили щось і сподобалось? Сфотографуйте — ЛАД виріже фон і зробить красиву картку.', { label: 'Додати товар', attrs: 'data-a="favAdd"' })
+      : q && all.length ? emptyCard('search', 'Спробуйте іншу назву, бренд чи магазин.', null, 'Нічого не знайдено')
+      : emptyCard('heart', 'Купили щось і сподобалось? Сфотографуйте — ЛАД виріже фон і зробить красиву картку.', { label: 'Додати продукт', attrs: 'data-a="favAdd"' }, 'Улюблених продуктів ще немає'))
   };
 };
 FABS.favs = () => startFavorite();

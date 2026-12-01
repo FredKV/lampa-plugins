@@ -25,12 +25,12 @@ function vFinDebts() {
   const open = Debts.open(), closed = S.debts.filter(d => d.closed);
   const ins = open.filter(d => d.dir === 'in'), outs = open.filter(d => d.dir === 'out');
   return `
-    <div class="sum-tiles">
-      <div class="card"><span>Мені винні</span><b class="green">${money(Debts.total('in'))}</b><small>${ins.length} ${plural(ins.length, 'борг', 'борги', 'боргів')}</small></div>
-      <div class="card"><span>Я винна</span><b>${money(Debts.total('out'))}</b><small>${outs.length} ${plural(outs.length, 'борг', 'борги', 'боргів')}</small></div></div>
-    ${!S.debts.length ? emptyCard('🤝', 'Боргів немає. Запишіть, хто кому скільки винен — і ЛАД нагадає про повернення.', { label: '+ Додати борг', attrs: 'data-a="debtNew"' }) : ''}
-    ${ins.length ? `<div class="group-h"><span>🫴 Мені винні</span><span>${money(Debts.total('in'))}</span></div><div class="list">${ins.map(debtRow).join('')}</div>` : ''}
-    ${outs.length ? `<div class="group-h"><span>🤝 Я винна</span><span>${money(Debts.total('out'))}</span></div><div class="list">${outs.map(debtRow).join('')}</div>` : ''}
+    <div class="sum-tiles debt-tiles">
+      <div class="card"><span class="ic-sq ic-green sm">${lic('arrow-down', 16)}</span><span>Мені винні</span><b class="green">${money(Debts.total('in'))}</b><small>${ins.length} ${plural(ins.length, 'борг', 'борги', 'боргів')}</small></div>
+      <div class="card"><span class="ic-sq ic-heart sm">${lic('arrow-up', 16)}</span><span>${G('Я винен', 'Я винна')}</span><b>${money(Debts.total('out'))}</b><small>${outs.length} ${plural(outs.length, 'борг', 'борги', 'боргів')}</small></div></div>
+    ${!S.debts.length ? `<div class="card empty-state tall"><span class="ic-sq">${lic('handshake', 32)}</span><b>Боргів немає</b><div>Запишіть, хто кому скільки винен — ЛАД нагадає про повернення.</div><button class="btn sm" data-a="debtNew">Додати борг</button></div>` : ''}
+    ${ins.length ? `<div class="group-h"><span>Мені винні</span><span>${money(Debts.total('in'))}</span></div><div class="list">${ins.map(debtRow).join('')}</div>` : ''}
+    ${outs.length ? `<div class="group-h"><span>${G('Я винен', 'Я винна')}</span><span>${money(Debts.total('out'))}</span></div><div class="list">${outs.map(debtRow).join('')}</div>` : ''}
     ${closed.length ? `<details class="card" style="padding:4px 14px"><summary class="small muted" style="padding:10px 0">Повернуті (${closed.length})</summary><div class="list flat">${closed.map(debtRow).join('')}</div></details>` : ''}`;
 }
 

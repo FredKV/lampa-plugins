@@ -37,18 +37,17 @@ function wishCard(w) {
 }
 
 PAGES.wishes = () => {
-  const flt = segOf('wishFlt', 'active');
+  const flt = segOf('wishFlt', 'want');
   const act = Wishes.active(), bought = S.wishes.filter(w => w.status === 'bought');
   const totalSaved = act.reduce((a, w) => a + Wishes.saved(w), 0), totalNeed = act.reduce((a, w) => a + num(w.price), 0);
-  const list = flt === 'active' ? act : bought.sort((a, b) => (b.boughtAt || '') < (a.boughtAt || '') ? -1 : 1);
+  const list = flt === 'bought' ? bought.sort((a, b) => (b.boughtAt || '') < (a.boughtAt || '') ? -1 : 1) : act.filter(w => (w.status || 'want') === flt);
   return {
     title: 'Мої хотілки', html: `
-    ${act.length ? `<div class="sumline three">
-      <div><span>Накопичено</span><b class="violet">${money(totalSaved)}</b></div>
-      <div><span>Потрібно всього</span><b>${money(totalNeed)}</b></div>
-      <div><span>Ще відкласти</span><b>${money(Math.max(0, totalNeed - totalSaved))}</b></div></div>` : ''}
-    ${segUI('wishFlt', [['active', `Активні · ${act.length}`], ['bought', `Придбані · ${bought.length}`]])}
-    ${list.length ? list.map(wishCard).join('') : emptyCard(flt === 'active' ? '🎯' : '🛍', flt === 'active' ? 'Додайте річ чи мрію, на яку хочете накопичити.' : 'Ще нічого не придбано', flt === 'active' ? { label: 'Додати хотілку', attrs: 'data-a="wishNew"' } : null)}`
+    <div class="card sum-card"><div class="small muted">Накопичено на бажання</div>
+      <div class="row between" style="align-items:flex-end"><div class="sum-big lg">${money(totalSaved)}</div>${totalNeed ? `<div class="small muted">з ${money(totalNeed)} · ще ${money(Math.max(0, totalNeed - totalSaved))}</div>` : ''}</div>
+      ${progressBar(totalNeed ? totalSaved / totalNeed * 100 : 0, '#6c927c')}</div>
+    ${segUI('wishFlt', [['want', 'Хочу'], ['saving', 'Накопичую'], ['bought', 'Здійснено']], '', 'want')}
+    ${list.length ? list.map(wishCard).join('') : emptyCard('teddy-bear', flt !== 'bought' ? 'Додайте річ або мету, на яку хочеться накопичити.' : 'Тут зʼявляться здійснені бажання.', flt !== 'bought' ? { label: 'Додати хотілку', attrs: 'data-a="wishNew"' } : null, flt !== 'bought' ? 'Список бажань порожній' : 'Ще нічого не придбано')}`
   };
 };
 FABS.wishes = () => wishSheet();

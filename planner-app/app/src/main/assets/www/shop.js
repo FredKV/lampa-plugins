@@ -70,12 +70,14 @@ function vShop() {
   const merged = mergedItems(toBuy);
   const mergedCount = U.shopMerge && merged.length < toBuy.length ? ` → ${merged.length}` : '';
   const head = `${shopReceipt(S.shop, U.shopMode === 'all' ? mergedCount : '')}
-      <div class="sum-acts"><button class="chip card-bg grow" data-a="go" data-page="prices">🔎 Для страви</button><button class="chip card-bg grow" data-a="scanStart">📷 Сканувати</button></div>
+      <div class="sum-acts"><button class="btn card-btn" data-a="go" data-page="prices">${lic('utensils-crossed')}Для страви</button><button class="btn card-btn" data-a="scanStart">${lic('scan-line')}Сканувати</button></div>
     <div class="seg"><button data-a="shopMode" data-v="dishes" class="${U.shopMode === 'dishes' ? 'on' : ''}">Страви</button><button data-a="shopMode" data-v="all" class="${U.shopMode === 'all' ? 'on' : ''}">Усі продукти</button></div>`;
-  if (!S.shop.length) return head + emptyCard('🛒', 'Список покупок порожній.<br>Додайте товар «+» або складіть список для страви з реальними цінами магазинів.', { label: 'Підібрати продукти для страви', attrs: 'data-a="go" data-page="prices"' });
+  if (!S.shop.length) return head + `<div class="card empty-state tall"><span class="ic-sq">${lic('shopping-cart', 32)}</span><b>${U.shopMode === 'all' ? 'Продуктів ще немає' : 'Список покупок порожній'}</b>
+    <div>${U.shopMode === 'all' ? 'Додайте перший продукт до свого списку.' : 'Додайте товар або складіть список для страви з реальними цінами магазинів.'}</div>
+    <button class="btn sm" ${U.shopMode === 'all' ? 'data-a="fab"' : 'data-a="go" data-page="prices"'}>${U.shopMode === 'all' ? 'Додати продукт' : 'Підібрати продукти для страви'}</button></div>`;
   if (U.shopMode === 'dishes') {
     return head + `<div class="list">${shopDishes().map(d => `<div class="item" data-a="go" data-page="shopDish" data-id="${esc(d.name)}">
-      <div class="emoji">${dishEmoji(d.name)}</div>
+      <span class="ic-sq ic-green">${dishEmoji(d.name)}</span>
       <div class="grow" style="min-width:0"><div class="title ellipsis">${esc(d.name)}</div>
         <div class="meta">${d.bought}/${d.total} куплено${d.left ? ' · ' + money(d.left) : d.bought === d.total ? ' · усе є ✓' : ''}</div>
         ${progressBar(d.bought / d.total * 100, 'var(--green)')}</div><button class="del-btn" data-a="shopDishDel" data-id="${esc(d.name)}" aria-label="Прибрати страву">${ICONS.trash}</button></div>`).join('')}</div>
@@ -85,7 +87,7 @@ function vShop() {
   const mergeBar = toBuy.length > 1 ? `<div class="row between shop-merge"><span class="small muted">До купівлі · ${merged.length}</span>
       <button class="link small" data-a="shopMerge">${U.shopMerge ? 'Показати окремо' : 'Обʼєднати однакові'}</button></div>` : '';
   return head + `${mergeBar}${merged.length ? `<div class="list">${merged.map(mergedRow).join('')}</div>` : `<div class="card empty" style="padding:20px">Усе куплено ✓</div>`}
-    ${bought.length ? `<div class="group-h"><span>✅ У кошику</span><span>${money(bought.reduce((a, i) => a + num(i.price), 0))}</span></div><div class="list">${mergedItems(bought).map(mergedRow).join('')}</div>` : ''}
+    ${bought.length ? `<div class="group-h"><span>У кошику</span><span>${money(bought.reduce((a, i) => a + num(i.price), 0))}</span></div><div class="list">${mergedItems(bought).map(mergedRow).join('')}</div>` : ''}
     ${boughtActions()}`;
 }
 
@@ -97,7 +99,7 @@ PAGES.shopDish = p => {
   return {
     title: name, html: `${shopReceipt(items)}
     <div class="list">${toBuy.map(i => itemRow(i, false)).join('')}${!toBuy.length ? '<div class="item muted">Усе куплено ✓</div>' : ''}</div>
-    ${bought.length ? `<div class="group-h"><span>✅ У кошику</span><span>${money(bought.reduce((a, i) => a + num(i.price), 0))}</span></div><div class="list">${bought.map(i => itemRow(i, false)).join('')}</div>` : ''}
+    ${bought.length ? `<div class="group-h"><span>У кошику</span><span>${money(bought.reduce((a, i) => a + num(i.price), 0))}</span></div><div class="list">${bought.map(i => itemRow(i, false)).join('')}</div>` : ''}
     <div class="btns ${rec ? 'two' : ''}"><button class="btn ghost card-btn" data-a="shopDishDel" data-id="${esc(name)}">Прибрати страву</button>
       ${rec ? `<button class="btn" data-a="dpOpen" data-id="${rec.id}">Рецепт і ціни</button>` : ''}</div>`
   };

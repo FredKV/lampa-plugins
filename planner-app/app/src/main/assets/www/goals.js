@@ -99,18 +99,20 @@ const timesTxt = n => `${n} ${plural(n, 'раз', 'рази', 'разів')}`;
 
 function goalRow(g, day) {
   const D = typeof day === 'string' && day ? day : today(), done = Goals.doneOn(g, D), slip = Goals.slipOn(g, D); // .map() passes an index here
-  if (!Goals.started(g, D)) return `<div class="item goal-row" data-id="${g.id}">
+  if (!Goals.started(g, D)) return `<div class="item goal-row row-ic" data-id="${g.id}">
+    <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round" disabled aria-label="Ще не почалось" style="opacity:.35"></button>
-    <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}"><div class="title ellipsis">${goalIconHtml(g)} ${esc(g.title)}</div>
+    <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}"><div class="title ellipsis">${esc(g.title)}</div>
       <div class="meta">старт ${esc(dateLabel(g.start).toLowerCase())}</div></div>
     <div class="goal-num muted" data-a="goalOpen" data-id="${g.id}">—</div></div>`;
   if (Goals.periodic(g)) return goalRowPeriodic(g, done, D);
   const big = g.type === 'quit' ? Goals.clean(g) : Goals.streak(g);
   const sub = slip ? 'зрив — завтра новий день 💚' : g.type === 'quit' ? `${big} ${plural(big, 'день', 'дні', 'днів')} без` : big ? `серія ${big} ${plural(big, 'день', 'дні', 'днів')} 🔥` : 'почни серію сьогодні';
-  return `<div class="item goal-row ${done ? 'checked' : ''}" data-id="${g.id}" ${done ? '' : 'data-swr="goalCheck"'}>
+  return `<div class="item goal-row row-ic ${done ? 'checked' : ''}" data-id="${g.id}" ${done ? '' : 'data-swr="goalCheck"'}>
+    <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round ${done ? 'on' : ''} ${slip ? 'slip' : ''}" data-a="goalCheck" data-id="${g.id}" data-d="${D}" aria-label="Відмітити"></button>
     <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}">
-      <div class="title ellipsis">${goalIconHtml(g)} ${esc(g.title)}${!done && !slip ? '<i class="nag-dot"></i>' : ''}</div>
+      <div class="title ellipsis">${esc(g.title)}${!done && !slip ? '<i class="nag-dot"></i>' : ''}</div>
       <div class="meta">${esc(sub)}${g.min ? ` · ${esc(g.min)}` : ''}</div></div>
     <div class="goal-num" data-a="goalOpen" data-id="${g.id}">${big}</div></div>`;
 }
@@ -118,10 +120,11 @@ function goalRow(g, day) {
 function goalRowPeriodic(g, done, D = today()) {
   const got = Goals.doneIn(g, D), met = got >= g.times, urgent = D === today() && Goals.urgent(g, D), left = Goals.left(g, D);
   const sub = met ? `ціль ${Goals.perThis(g)} виконано ✓` : `${Goals.perThis(g)} ще ${timesTxt(left)}${urgent ? ' — сьогодні треба!' : ''}`;
-  return `<div class="item goal-row ${done || met ? 'checked' : ''}" data-id="${g.id}" ${done ? '' : 'data-swr="goalCheck"'}>
+  return `<div class="item goal-row row-ic ${done || met ? 'checked' : ''}" data-id="${g.id}" ${done ? '' : 'data-swr="goalCheck"'}>
+    <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round ${done ? 'on' : ''}" data-a="goalCheck" data-id="${g.id}" data-d="${D}" aria-label="Відмітити"></button>
     <div class="grow" style="min-width:0" data-a="goalOpen" data-id="${g.id}">
-      <div class="title ellipsis">${goalIconHtml(g)} ${esc(g.title)}${urgent ? '<i class="nag-dot"></i>' : ''}</div>
+      <div class="title ellipsis">${esc(g.title)}${urgent ? '<i class="nag-dot"></i>' : ''}</div>
       <div class="meta">${esc(sub)}${g.min ? ` · ${esc(g.min)}` : ''}</div></div>
     <div class="goal-num" data-a="goalOpen" data-id="${g.id}">${got}<small>/${g.times}</small></div></div>`;
 }
@@ -135,12 +138,20 @@ function goalsHome() {
     <div class="list">${S.goals.map(goalRow).join('')}</div>`;
 }
 
-PAGES.goals = () => ({
+PAGES.goals = () => {
+  const act = S.goals.filter(g => Goals.started(g)), dn = act.filter(g => !Goals.pending().includes(g)).length, pct = act.length ? Math.round(dn / act.length * 100) : 0;
+  const v = segOf('goalView', 'today');
+  const list = v === 'goals' ? S.goals.filter(g => g.type === 'quit') : v === 'habits' ? S.goals.filter(g => g.type !== 'quit') : S.goals;
+  return {
   title: 'Цілі та звички', html: `
-    ${S.goals.length ? `<div class="list">${S.goals.map(goalRow).join('')}</div>` : emptyCard('🏆', 'Додайте звичку («Читати 30 хв щодня») або ціль-відмову («Кинути курити») — і відмічайте щодня.', { label: '+ Нова ціль', attrs: 'data-a="goalNew"' })}
-    <div class="card st-card" style="padding:2px 14px;margin-top:14px">
-      <div class="switch"><div><b>🌶 Жорсткі нагадування</b><div class="small muted">${S.settings.tone === 'spicy' ? 'Буду соромити, поки не відмітиш 😈' : 'Лагідно нагадаю'}</div></div>${toggleHtml('gTone', S.settings.tone === 'spicy').replace('data-a="toggle"', 'data-a="goalTone"')}</div></div>`
-});
+    <div class="card sum-card"><div class="row between"><div><div class="small muted">Сьогодні</div><div class="sum-big">${dn} з ${act.length} виконано</div></div>
+      <span class="pct-circle">${pct}%</span></div>${progressBar(pct, '#6c927c')}</div>
+    ${segUI('goalView', [['today', 'Сьогодні'], ['goals', 'Цілі'], ['habits', 'Звички']])}
+    ${list.length ? `<div class="list">${list.map(goalRow).join('')}</div>` : S.goals.length ? emptyCard('trophy', v === 'goals' ? 'Ціль-відмова: «Кинути курити», «Без солодкого».' : 'Звичка: «Читати 30 хв щодня», «Вода зранку».', { label: 'Додати ціль', attrs: 'data-a="goalNew"' }, 'Тут поки порожньо') : emptyCard('trophy', 'Додайте звичку («Читати 30 хв щодня») або ціль-відмову («Кинути курити») — і відмічайте щодня.', { label: 'Додати ціль', attrs: 'data-a="goalNew"' }, 'Цілей ще немає')}
+    <div class="card st-card set-card" style="margin-top:12px">
+      <div class="switch"><span class="ic-sq ic-heart">${lic('bell')}</span><div class="grow"><b>Жорсткі нагадування</b><div class="small muted">${S.settings.tone === 'spicy' ? 'Буду соромити, поки не відмітиш 😈' : 'Лагідно нагадаю'}</div></div>${toggleHtml('gTone', S.settings.tone === 'spicy').replace('data-a="toggle"', 'data-a="goalTone"')}</div></div>`
+  };
+};
 FABS.goals = () => goalSheet();
 
 /** last 6 weeks/months with how many times the goal was done */

@@ -14,7 +14,24 @@ const WMO = {
 const WMO_NIGHT = { 0: '🌙', 1: '🌙', 2: '☁️', 51: '🌧', 61: '🌧', 80: '🌧' };
 /** icon + text; at night sun icons become moon / clouds */
 const WD_SHORT_OF = s => ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][parseYmd(s).getDay()];
+/** лінійна іконка погоди (як у дизайні Figma) */
+const wmoIc = (c, day = true) => lic(c <= 1 ? (day ? 'sun' : 'moon') : c === 2 ? 'cloud-sun' : c === 3 ? 'cloud' : c <= 48 ? 'cloud-fog' : c >= 95 ? 'cloud-lightning' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'cloud-snow' : 'cloud-rain', 16);
 const wmo = (c, day = true) => { const w = WMO[c] || ['🌡', '—']; return day || !WMO_NIGHT[c] ? w : [WMO_NIGHT[c], w[1]]; };
+/** Figma WeatherArt: м'яка ілюстрація (сонце / хмара / дощ / сніг / гроза / туман / місяць) */
+let wArtN = 0;
+function wArt(c, day = true, cls = '') {
+  const k = c <= 1 ? (day ? 'sun' : 'moon') : c === 2 ? (day ? 'part' : 'moon-c') : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c >= 95 ? 'storm' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : 'rain';
+  const n = ++wArtN, cl = `url(#wc${n})`, sn = `url(#ws${n})`;
+  const sun = (x, y, r) => `<g stroke="#e7bd70" stroke-width="2.5" stroke-linecap="round"><path d="M${x} ${y - r - 14}v-5m0 ${2 * r + 33}v-5m${r + 14}-${r + 14}h6M${x - r - 14} ${y}h-6m${2 * r + 34}-${r + 2} 4-4M${x - r - 10} ${y + r + 10}l-4 4m${2 * r + 20}-1 4 4M${x - r - 10} ${y - r - 10}l-4-4"/></g><circle cx="${x}" cy="${y}" r="${r}" fill="${sn}"/>`;
+  const moon = (x, y) => `<path d="M${x + 14} ${y - 22}a24 24 0 1 0 18 34a20 20 0 0 1-18-34z" fill="#f1dca6"/>`;
+  const cloud = (dx = 0, dy = 0) => `<path transform="translate(${dx} ${dy})" d="M29 76C9 76 8 48 27 45c0-25 37-31 45-7 23-5 35 29 14 37Z" fill="${cl}" stroke="#fff" stroke-width=".8"/>`;
+  const drops = col => `<g stroke="${col}" stroke-width="3" stroke-linecap="round"><path d="M38 80l-3 7M55 80l-3 7M72 80l-3 7"/></g>`;
+  const body = { sun: sun(60, 45, 24), moon: moon(60, 45), part: sun(78, 33, 22) + cloud(), 'moon-c': moon(78, 33) + cloud(),
+    cloud: cloud(8, -6) , fog: cloud(8, -10) + '<g stroke="#c5d2d9" stroke-width="3" stroke-linecap="round"><path d="M22 76h76M32 85h56"/></g>',
+    rain: cloud(8, -12) + drops('#7fa8cf'), snow: cloud(8, -12) + '<g fill="#b9cddd"><circle cx="38" cy="83" r="3"/><circle cx="56" cy="86" r="3"/><circle cx="74" cy="83" r="3"/></g>',
+    storm: cloud(8, -12) + '<path d="M60 70l-9 13h8l-5 10 13-15h-8l5-8z" fill="#efbc63"/>' }[k];
+  return `<svg class="w-art ${cls}" viewBox="0 0 120 90" role="img" aria-label="${esc(wmo(c, day)[1] || '')}"><defs><linearGradient id="wc${n}" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce8ee"/></linearGradient><linearGradient id="ws${n}" x2="0" y2="1"><stop stop-color="#ffe4a1"/><stop offset="1" stop-color="#efbc63"/></linearGradient></defs>${body}</svg>`;
+}
 const pad2 = n => String(n).padStart(2, '0');
 const localStamp = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 /** day/night for a local time stamp "YYYY-MM-DDTHH:MM" using the forecast's sunrise/sunset */
@@ -90,19 +107,22 @@ const Weather = {
   },
   mini() {
     const p = this.place();
-    if (!p) return `<div class="card w-mini" data-a="go" data-page="weather"><div class="w-ic">🌤</div><div class="grow"><b>Погода</b><div class="small muted">Натисніть, щоб обрати місто</div></div><span class="muted">›</span></div>`;
+    if (!p) return `<div class="card w-mini" data-a="go" data-page="weather"><span class="ic-sq ic-weather">${lic('cloud-sun')}</span><div class="grow"><b>Погода</b><div class="small muted">Натисніть, щоб обрати місто</div></div><span class="muted">›</span></div>`;
     if (this.stale() && !this.loading && !this.err) setTimeout(() => this.load(), 0);
     const c = this.data();
     if (!c) return `<div class="card w-mini" data-a="go" data-page="weather"><div class="w-ic">${this.loading ? '⏳' : '⚠️'}</div><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${this.loading ? 'Завантаження…' : esc(this.err || 'Немає даних')}</div></div></div>`;
     const cur = this.current(c.data), dl = c.data.daily;
     const deg = v => `${Math.round(v)}°`.replace('-', '−');
-    const next = [1, 2, 3].filter(i => dl.time[i]).map(i => `<span class="muted">${WD_SHORT_OF(dl.time[i])}</span><span class="wd-ic">${wmo(dl.weather_code[i])[0]}</span>
+    const next = [1, 2, 3].filter(i => dl.time[i]).map(i => `<span class="muted">${WD_SHORT_OF(dl.time[i])}</span><span class="wd-ic">${wmoIc(dl.weather_code[i])}</span>
       <span class="wd-t"><b>${deg(dl.temperature_2m_max[i])}</b><span class="muted"> / ${deg(dl.temperature_2m_min[i])}</span></span>`).join('');
-    return `<div class="card w-day" data-a="go" data-page="weather">
-      <div class="wd-now"><div class="small muted">Сьогодні</div>
-        <div class="wd-cur"><span class="wd-big-ic">${wmo(cur.weather_code, cur.day)[0]}</span><b>${deg(cur.temperature_2m)}</b></div>
-        <div class="small muted ellipsis">${deg(dl.temperature_2m_min[0])}…${deg(dl.temperature_2m_max[0])} · ${esc(p.name)}</div></div>
-      <div class="wd-next">${next}</div></div>`;
+    const sign = v => (Math.round(v) > 0 ? '+' : '') + deg(v);
+    const days = [1, 2, 3, 4].filter(i => dl.time[i]).map(i => `<div class="wh-d"><span class="muted">${WD_SHORT_OF(dl.time[i])}</span><span class="wh-dic">${wmoIc(dl.weather_code[i])}</span><span>${deg(dl.temperature_2m_max[i])}</span></div>`).join('');
+    return `<div class="card w-home" data-a="go" data-page="weather">
+      <div class="wh-top"><div class="wh-now"><div class="wh-place">${lic('map-pin', 14)}<span class="ellipsis">${esc(p.name)}</span></div>
+          <div class="wh-temp">${sign(cur.temperature_2m).replace('°', '')}<sup>°</sup></div>
+          <div class="small muted">${cur.apparent_temperature !== undefined ? `Відчувається як ${sign(cur.apparent_temperature)}` : `${deg(dl.temperature_2m_min[0])}…${deg(dl.temperature_2m_max[0])}`}</div></div>
+        <div class="wh-art"><span class="wh-big">${wArt(cur.weather_code, cur.day)}</span><span class="small muted ellipsis">${esc(wmo(cur.weather_code, cur.day)[1] || '')}</span></div></div>
+      <div class="wh-days">${days}</div></div>`;
   }
 };
 window.__resumeHooks.push(() => { if (Weather.place() && Weather.stale()) Weather.load(); });
@@ -128,41 +148,32 @@ PAGES.weather = () => {
   if (!p) return { title: 'Погода', html: `${Weather.err ? `<div class="card"><b class="red">${esc(Weather.err)}</b></div>` : ''}${Weather.loading ? '<div class="card empty"><div class="spinner"></div>Визначаю місцезнаходження…</div>' : ''}<div class="card">${cityChooser()}</div>` };
   const actions = `<button class="icon-btn sm ${Weather.loading ? 'spin' : ''}" data-a="wRefresh" aria-label="Оновити" ${Weather.loading ? 'disabled' : ''}>${ICONS.refresh}</button>
     <button class="icon-btn sm" data-a="wCityOpen" aria-label="Змінити місто">${ICONS.pin}</button>`;
-  let body = '';
+  let body = '', sub = '';
   if (c) {
     const d = c.data, cur = Weather.current(d), dl = d.daily, h = d.hourly;
     const hours = [];
     for (let i = cur.idx; i < Math.min(h.time.length, cur.idx + 24); i++) hours.push(i);
+    const ago = Math.round((Date.now() - c.ts) / 60000);
+    sub = `${p.name} · оновлено ${ago < 2 ? 'щойно' : ago < 60 ? ago + ' хв тому' : Math.round(ago / 60) + ' год тому'}`;
     body = `
-      <div class="mono weather-hero ${cur.day ? 'wh-day' : 'wh-night'}">
-        <div class="wh-top"><div class="grow" style="min-width:0"><div class="lbl ellipsis">${esc(p.name)}</div>
-          <div class="row" style="gap:10px;align-items:center"><div class="w-temp">${Math.round(cur.temperature_2m)}°</div>
-            <div><div class="wh-desc">${esc(wmo(cur.weather_code)[1])}</div><div class="wh-feel">Відчувається як ${Math.round(cur.apparent_temperature)}° · ${Math.round(dl.temperature_2m_min[0])}°…${Math.round(dl.temperature_2m_max[0])}°</div></div></div></div>
-          <div class="wh-ic">${wmo(cur.weather_code, cur.day)[0]}</div></div>
-        <div class="row4">
-          <div class="box"><div>Опади</div><div>${cur.precipitation} мм</div></div>
-          <div class="box"><div>Дощ</div><div>${cur.prob != null ? cur.prob + '%' : '—'}</div></div>
-          <div class="box"><div>Вітер</div><div>${Math.round(cur.wind_speed_10m)} м/с</div></div>
-          <div class="box"><div>Вологість</div><div>${cur.relative_humidity_2m}%</div></div>
+      <div class="card w-big">
+        <div class="row between" style="align-items:flex-start"><div style="min-width:0">
+          <div class="wb-place ellipsis">${lic('navigation', 16)}${esc(p.name)}</div>
+          <div class="wb-temp">${Math.round(cur.temperature_2m) > 0 ? '+' : ''}${Math.round(cur.temperature_2m)}°</div>
+          <div class="wb-desc">${esc(wmo(cur.weather_code)[1])} · відчувається ${Math.round(cur.apparent_temperature) > 0 ? '+' : ''}${Math.round(cur.apparent_temperature)}°</div></div>
+          <div class="wb-art">${wArt(cur.weather_code, cur.day)}</div></div>
+        <div class="wb-stats">
+          <div>${lic('wind')}<span>${String(Math.round(cur.wind_speed_10m * 10) / 10).replace('.', ',')} м/с</span></div>
+          <div>${lic('droplets')}<span>${cur.relative_humidity_2m}%</span></div>
+          <div>${lic('sunrise')}<span>${dl.sunrise && dl.sunrise[0] ? dl.sunrise[0].slice(11, 16) : '—'}</span></div>
         </div>
       </div>
-      <h2>Найближчі години</h2>
-      <div class="card hours">${hours.map((i, k) => `<div class="hour"><div class="small muted">${k === 0 ? 'Зараз' : h.time[i].slice(11, 16)}</div>
-        <div style="font-size:22px">${wmo(h.weather_code[i], h.is_day ? !!h.is_day[i] : isDayAt(d, h.time[i]))[0]}</div><b>${Math.round(h.temperature_2m[i])}°</b>
-        <div class="small" style="color:var(--blue)">${h.precipitation_probability[i] ? '💧' + h.precipitation_probability[i] + '%' : '&nbsp;'}</div></div>`).join('')}</div>
-      <h2>Прогноз на 7 днів</h2>
-      <div class="list">${dl.time.map((t, i) => {
-        const lo = Math.min(...dl.temperature_2m_min), hi = Math.max(...dl.temperature_2m_max), span = hi - lo || 1;
-        return `<div class="item"><div style="width:76px"><b>${i === 0 ? 'Сьогодні' : WD[(parseYmd(t).getDay() + 6) % 7]}</b><div class="small muted">${parseYmd(t).getDate()} ${MONTHS_SHORT[parseYmd(t).getMonth()]}</div></div>
-          <div style="font-size:24px;width:34px;text-align:center">${wmo(dl.weather_code[i])[0]}</div>
-          <div class="small" style="width:46px;color:var(--blue)">${dl.precipitation_probability_max[i] ? '💧' + dl.precipitation_probability_max[i] + '%' : ''}</div>
-          <div class="grow row" style="gap:8px"><span class="small muted">${Math.round(dl.temperature_2m_min[i])}°</span>
-            <div class="trange"><div style="left:${(dl.temperature_2m_min[i] - lo) / span * 100}%;right:${(hi - dl.temperature_2m_max[i]) / span * 100}%"></div></div>
-            <b class="small">${Math.round(dl.temperature_2m_max[i])}°</b></div></div>`;
-      }).join('')}</div>`;
+      <h2>Найближчі дні</h2>
+      <div class="card list wdays">${dl.time.map((t, i) => `<div class="wd-row"><span class="grow">${i === 0 ? 'Сьогодні' : i === 1 ? 'Завтра' : WD_FULL[parseYmd(t).getDay()].replace(/^./, x => x.toUpperCase())}</span>
+          <span class="wd-ic">${wmoIc(dl.weather_code[i], true)}</span><b>${Math.round(dl.temperature_2m_max[i]) > 0 ? '+' : ''}${Math.round(dl.temperature_2m_max[i])}°</b><span class="muted">${Math.round(dl.temperature_2m_min[i]) > 0 ? '+' : ''}${Math.round(dl.temperature_2m_min[i])}°</span></div>`).join('')}</div>`;
   } else if (Weather.loading) body = '<div class="card empty"><div class="spinner"></div>Завантаження прогнозу…</div>';
   else body = `<div class="card"><b class="red">${esc(Weather.err || 'Немає даних')}</b><div class="btns"><button class="btn" data-a="wRefresh">Спробувати ще</button></div></div>`;
-  return { title: 'Погода', actions, html: body };
+  return { title: 'Погода', sub, actions, html: body };
 };
 Object.assign(A, {
   wAuto: () => { closeSheet(); Weather.useAuto(); },

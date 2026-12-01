@@ -72,14 +72,23 @@ const pagesTxt = n => `${n} ${plural(n, 'сторінка', 'сторінки', 
 
 PAGES.books = () => {
   const cnt = Object.fromEntries(BOOK_ST.map(([k]) => [k, Books.list(k).length]));
-  const list = Books.list(U.bookTab);
+  const q = (U.bookQ || '').trim().toLowerCase();
+  const list = Books.list(U.bookTab).filter(b => !q || (b.title + ' ' + (b.authors || '')).toLowerCase().includes(q));
+  const order = ['reading', 'want', 'done'].map(k => BOOK_ST.find(x => x[0] === k));
   return {
     title: 'Книги', html: `
-    <div class="seg">${BOOK_ST.map(([k, l]) => `<button data-a="bookTab" data-v="${k}" class="${U.bookTab === k ? 'on' : ''}">${l}${cnt[k] ? ` <small class="muted">${cnt[k]}</small>` : ''}</button>`).join('')}</div>
-    ${list.length ? `<div class="bk-grid">${list.map(b => `<button class="bk-item" data-a="go" data-page="book" data-id="${b.id}">${bookCover(b, 'm')}
-        <b class="ellipsis2">${esc(b.title)}</b><span class="small muted ellipsis">${esc(b.authors || '')}</span>
-        ${b.status === 'reading' && b.pages ? progressBar(Math.min(100, (b.page || 0) / b.pages * 100), 'var(--green)') : ''}</button>`).join('')}</div>`
-      : emptyCard('📚', U.bookTab === 'want' ? 'Напишіть, яку книгу хочете прочитати, — знайду обкладинку й опис' : U.bookTab === 'reading' ? 'Зараз нічого не читаєте' : 'Тут будуть прочитані книги', U.bookTab === 'want' ? { label: 'Додати книгу', attrs: 'data-a="bookNew"' } : null)}`
+    <div class="card bk-shelf"><div class="row" style="gap:16px"><span class="ic-sq xl t-book">${lic('library-big', 28)}</span>
+      <div style="min-width:0"><div class="bk-sh-t">Твоя книжкова полиця</div><div class="small muted">Зберігай те, що хочеться прочитати</div></div></div>
+      <div class="bk-counts">${order.map(([k, l]) => `<div><b>${cnt[k]}</b><span>${l}</span></div>`).join('')}</div></div>
+    <label class="field search-f">${lic('search', 20)}<input class="input card-bg" id="bookSearch" placeholder="Знайти книгу або автора" value="${esc(U.bookQ || '')}"></label>
+    <div class="seg">${order.map(([k, l]) => `<button data-a="bookTab" data-v="${k}" class="${U.bookTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${list.length ? list.map(b => `<div class="card bk-row" data-a="go" data-page="book" data-id="${b.id}">${bookCover(b, 'm')}
+        <div class="grow" style="min-width:0"><b class="ellipsis2">${esc(b.title)}</b><div class="small muted ellipsis">${esc(b.authors || '')}</div>
+        <div class="bk-tags">${[b.year, b.pages ? b.pages + ' стор.' : ''].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+        ${b.status === 'reading' && b.pages ? progressBar(Math.min(100, (b.page || 0) / b.pages * 100), '#6c927c')
+          : b.status === 'want' ? `<button class="bk-start" data-a="bookStatus" data-id="${b.id}" data-v="reading">${lic('book-marked', 16)}Почати читати</button>` : ''}</div></div>`).join('')
+      : q ? emptyCard('search', 'Спробуй змінити запит.', null, 'Нічого не знайдено')
+      : emptyCard(U.bookTab === 'done' ? 'star' : 'book-open', U.bookTab === 'want' ? 'Напишіть, яку книгу хочете прочитати, — знайду обкладинку й опис.' : 'Додай книгу до бібліотеки — вона зʼявиться тут.', { label: 'Додати книгу', attrs: 'data-a="bookNew"' }, U.bookTab === 'want' ? 'Список порожній' : U.bookTab === 'reading' ? 'Зараз нічого не читаєш' : 'Прочитаних книг ще немає')}`
   };
 };
 FABS.books = () => bookAddSheet();

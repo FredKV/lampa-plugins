@@ -332,19 +332,22 @@ PAGES.prices = () => {
   const st = enabledStores();
   return {
     title: 'Вигідні продукти', html: `
-    <button class="city-chip" data-a="dpCity">📍 ${esc(cityName(city))} · ${st.length} ${plural(st.length, 'магазин', 'магазини', 'магазинів')} <span class="muted">змінити</span></button>
-    <div class="hero">
-      <h3 style="font-size:19px;margin-bottom:12px">Яку страву хочете приготувати?</h3>
-      <div class="row" style="gap:8px"><input class="input grow" id="dpDish" maxlength="80" placeholder="Напр. борщ український" value="${esc(U.dp.dish)}" enterkeyhint="go"></div>
-      <div class="row" style="margin-top:10px">
+    <button class="city-btn" data-a="dpCity"><span class="cb-pin">${lic('map-pin')}</span><span class="grow ellipsis">${esc(cityName(city))} · ${st.length} ${plural(st.length, 'магазин', 'магазини', 'магазинів')}</span>${lic('chevron-right', 16, 'muted')}</button>
+    <div class="card find-card">
+      <span class="ic-sq lg">${lic('package-search')}</span>
+      <h3>Що хочете знайти?</h3>
+      <div class="small muted" style="line-height:1.5">Введіть страву — складемо список інгредієнтів і порівняємо ціни у вибраних магазинах.</div>
+      <div class="find-row"><input class="input grow" id="dpDish" maxlength="80" placeholder="Напр. борщ український" value="${esc(U.dp.dish)}" enterkeyhint="go">
+        <button class="ink-sq" data-a="dpBuild" aria-label="Скласти список" ${DP.loading ? 'disabled' : ''}>${lic('search')}</button></div>
+      <div class="row" style="margin-top:12px;gap:10px">
         <div class="servings"><button data-a="dpSrv" data-d="-1">−</button><b>${U.dp.servings}</b><button data-a="dpSrv" data-d="1">+</button></div>
-        <span class="small muted grow">порції</span>
-        <button class="btn btn-inline" data-a="dpBuild" ${DP.loading ? 'disabled' : ''}>Скласти список</button>
+        <span class="small muted grow">${plural(U.dp.servings, 'порція', 'порції', 'порцій')}</span>
       </div>
     </div>
     ${DP.loading ? `<div class="card empty"><div class="spinner"></div>Складаю рецепт і список інгредієнтів…<div class="small muted" id="dpSec" style="margin-top:6px"></div></div>` : ''}
     ${DP.err && !DP.loading ? `<div class="card"><b class="red">Не вдалося</b><div class="small muted" style="margin-top:6px">${esc(DP.err)}</div></div>` : ''}
-    ${S.recipes.length ? `<h2>Збережені рецепти</h2><div class="list">${S.recipes.map(r => `<div class="item" data-a="dpOpen" data-id="${r.id}"><div class="emoji sm">🍽</div>
+    ${!S.recipes.length && !DP.loading && !DP.err ? emptyCard('shopping-bag', 'Результати з цінами та магазинами зʼявляться тут після пошуку.', null, 'Готові шукати вигідніше') : ''}
+    ${S.recipes.length ? `<h2>Збережені рецепти</h2><div class="card list">${S.recipes.map(r => `<div class="item row-ic" data-a="dpOpen" data-id="${r.id}"><span class="ic-sq">${lic('utensils-crossed')}</span>
       <div class="grow"><div class="title">${esc(r.dish)}</div><div class="meta">${r.servings} порц. · ${r.ingredients.length} інгр.${r.results ? ` · ціни від ${fmtDateTime(r.results.ts)}` : ''}</div></div><button class="del-btn" data-a="recipeDel" data-id="${r.id}" aria-label="Видалити рецепт">${ICONS.trash}</button></div>`).join('')}</div>` : ''}
 `
   };

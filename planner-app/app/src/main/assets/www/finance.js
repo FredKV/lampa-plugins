@@ -166,30 +166,26 @@ function vFinOverview() {
   const lim = S.budget.total, spentM = Fin.spentInMonth(null, n.getFullYear(), n.getMonth());
 
   return `
-    ${segUI('finPer', [['day', 'День'], ['week', 'Тиждень'], ['month', 'Місяць']], 'flat-card', 'month')}
+    ${segUI('finPer', [['day', 'День'], ['week', 'Тиждень'], ['month', 'Місяць']], 'flat', 'month')}
     <div class="card fin-sum">
       <div class="row between" style="gap:6px">
-        <button class="nav-btn sm" data-a="finNav" data-d="-1" aria-label="Попередній період">‹</button>
-        <b class="grow" style="text-align:center">${esc(p.label)}</b>
-        <button class="nav-btn sm" data-a="finNav" data-d="1" aria-label="Наступний період" ${U.finOff >= 0 ? 'disabled style="opacity:.3"' : ''}>›</button>
+        <button class="nav-btn sm" data-a="finNav" data-d="-1" aria-label="Попередній період">${lic('chevron-left', 14)}</button>
+        <div class="grow fs-label"><b>${esc(p.label)}</b><span>${({ day: 'День', week: 'Тиждень', month: 'Місяць' })[segOf('finPer', 'month')]}</span></div>
+        <button class="nav-btn sm" data-a="finNav" data-d="1" aria-label="Наступний період" ${U.finOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${lic('chevron-right', 14)}</button>
       </div>
       <div class="fin-tiles">
-        <div class="ft"><span>Баланс</span><b class="${st.bal < 0 ? 'red' : ''}">${money(st.bal)}</b><small>загальний ${money(total)}${savedAll > 0 ? ` · з них відкладено ${money(savedAll)}` : ''}</small></div>
-        <div class="ft g" data-a="finTile" data-v="inc"><span>↑ Доходи</span><b class="green">${money(st.inc)}</b></div>
-        <div class="ft r" data-a="finTile" data-v="exp"><span>↓ Витрати</span><b>${money(st.exp)}</b></div>
-        <div class="ft v" data-a="go" data-page="wishes"><span>🎯 Відкладено</span><b class="violet">${money(st.saved)}</b></div>
+        <div class="ft"><span>${lic('wallet', 14)}Баланс</span><b class="${st.bal < 0 ? 'red' : ''}">${money(st.bal)}</b><small>загальний ${money(total)}${savedAll > 0 ? ` · з них відкладено ${money(savedAll)}` : ''}</small></div>
+        <div class="ft g" data-a="finTile" data-v="inc"><span>${lic('arrow-up', 14)}Доходи</span><b class="green">${money(st.inc)}</b></div>
+        <div class="ft r" data-a="finTile" data-v="exp"><span>${lic('arrow-down', 14)}Витрати</span><b>${money(st.exp)}</b></div>
+        <div class="ft v" data-a="go" data-page="wishes"><span>${lic('target', 14)}Відкладено</span><b class="violet">${money(st.saved)}</b></div>
       </div>
     </div>
-    <div class="row" style="gap:8px;margin-bottom:12px">
-      <button class="btn sm card-btn grow" data-a="txNew" data-type="exp">− Витрата</button>
-      <button class="btn sm card-btn grow" data-a="txNew" data-type="inc">+ Дохід</button>
-      <button class="btn sm card-btn grow" data-a="receiptStart">Чек</button>
+    <div class="fin-acts">
+      <button class="btn sm card-btn" data-a="txNew" data-type="exp">${lic('arrow-down', 16)}Витрата</button>
+      <button class="btn sm card-btn" data-a="txNew" data-type="inc">${lic('arrow-up', 16)}Дохід</button>
+      <button class="btn sm card-btn" data-a="receiptStart">${lic('receipt-text', 16)}Чек</button>
     </div>
     ${U.finOff === 0 ? billsCard() : ''}
-    ${lim && segOf('finPer', 'month') === 'month' && U.finOff === 0 ? `<div class="card" data-a="useg" data-key="fin" data-val="budget">
-      <div class="row between"><b>Бюджет на місяць</b><span class="small muted">${money(spentM)} з ${money(lim)}</span></div>
-      ${progressBar(spentM / lim * 100, spentM > lim ? 'var(--red)' : spentM > lim * .8 ? 'var(--amber)' : '')}
-      <div class="small ${spentM > lim ? 'red' : 'muted'}" style="margin-top:8px">${spentM > lim ? `Перевищено на ${money(spentM - lim)}` : `Залишилось ${money(lim - spentM)}`}</div></div>` : ''}
 
     <h2>Витрати за категоріями</h2>
     ${cats.length ? `<div class="card"><div class="donut-wrap">${donut(parts, st.exp, [money(st.exp).replace(' ₴', ''), '₴ витрачено'])}
@@ -200,12 +196,12 @@ function vFinOverview() {
       </div>` : `<div class="card empty" style="padding:22px">Витрат за цей період немає</div>`}
 
     <h2>Порівняння місяців</h2>
-    <div class="card"><div class="small muted" style="margin-bottom:6px">Витрати за останні 6 місяців, ₴</div>${mb.svg}
+    <div class="card"><div class="small muted" style="margin-bottom:16px">Витрати за останні 6 місяців, ₴</div>${mb.svg}
       ${mb.cmp ? `<div class="small" style="margin-top:8px">${esc(mb.cmp)}</div>` : ''}
       <details class="table-view"><summary>Показати таблицею</summary><table>${mb.months.map(x => `<tr><td>${MONTHS[x.m]} ${x.y}</td><td class="right">${money(x.v)}</td></tr>`).join('')}</table></details></div>
 
-    <div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Операції за період</h2>
-      <button class="chip card-bg" data-a="useg" data-key="fin" data-val="ops">Уся історія</button></div>
+    <div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Операції</h2>
+      <button class="chip card-bg pill-btn" data-a="useg" data-key="fin" data-val="ops">Уся історія</button></div>
     ${st.list.length ? txGroups(st.list) : `<div class="card empty" style="padding:22px">Операцій немає</div>`}`;
 }
 
@@ -218,10 +214,11 @@ function vFinOps() {
   if (q) list = list.filter(t => [t.note, Fin.cat(t.type, t.cat)[2], String(t.amount)].join(' ').toLowerCase().includes(q));
   const shown = list.slice(0, f.limit);
   return `
-    <div class="field"><input class="input card-bg" id="finSearch" placeholder="Пошук: коментар, категорія, сума" value="${esc(f.q)}"></div>
-    <div class="seg seg-sm">${[['all', 'Усі'], ['exp', 'Витрати'], ['inc', 'Доходи'], ['save', 'Відкладено']].map(([v, l]) =>
+    <label class="field search-f">${lic('search', 20)}<input class="input card-bg" id="finSearch" placeholder="Коментар, категорія або сума" value="${esc(f.q)}"></label>
+    <div class="seg">${[['all', 'Усі'], ['exp', 'Витрати'], ['inc', 'Доходи'], ['save', 'Відкладено']].map(([v, l]) =>
       `<button class="${f.type === v ? 'on' : ''}" data-a="finType" data-v="${v}">${l}</button>`).join('')}</div>
-    ${shown.length ? txGroups(shown) : `<div class="card empty">Нічого не знайдено</div>`}
+    ${shown.length ? txGroups(shown) : `<div class="card empty-state"><span class="ic-sq">${lic('receipt-text', 28)}</span><b>${q ? 'Нічого не знайдено' : 'Операцій ще немає'}</b>
+      <div>${q ? 'Спробуйте змінити запит або фільтр.' : 'Додайте першу витрату чи дохід — історія зʼявиться тут.'}</div><button class="btn sm" data-a="txNew" data-type="exp">Додати операцію</button></div>`}
     ${list.length > shown.length ? `<button class="btn ghost" data-a="finMore">Показати ще (${list.length - shown.length})</button>` : ''}`;
 }
 
@@ -245,20 +242,20 @@ function vFinBudget() {
   const shown = cats.filter(used).sort((a, b) => (S.budget.cats[b[0]] ? 1 : 0) - (S.budget.cats[a[0]] ? 1 : 0) || Fin.spentInMonth(b[0], y, m) - Fin.spentInMonth(a[0], y, m)), rest = cats.filter(c => !used(c));
   return `
     <div class="card" data-a="budTotal">
-      <div class="row between"><b>Загальний ліміт на ${MONTHS[m].toLowerCase()}</b><span class="link small">${lim ? 'Змінити' : 'Встановити'}</span></div>
+      <div class="row between" style="align-items:flex-start;gap:12px"><b class="bud-t">Загальний ліміт на ${MONTHS[m].toLowerCase()}</b><span class="soft-btn">${lim ? 'Змінити' : 'Встановити'}</span></div>
       ${lim ? `<div style="font-size:26px;font-weight:700;margin:8px 0 2px">${money(spent)} <span class="muted" style="font-size:15px;font-weight:500">з ${money(lim)}</span></div>
         ${progressBar(spent / lim * 100, spent > lim ? 'var(--red)' : spent > lim * .8 ? 'var(--amber)' : '')}
         <div class="small ${spent > lim ? 'red' : 'muted'}" style="margin-top:8px">${spent > lim ? `⚠️ Перевищено на ${money(spent - lim)}` : `Залишилось ${money(lim - spent)} · ≈ ${money((lim - spent) / daysLeft)} на день`}</div>`
-        : `<div class="small muted" style="margin-top:6px">Задайте суму, яку плануєте витратити за місяць.</div>`}
+        : `<div class="small muted" style="margin-top:8px;line-height:1.5">Встановіть суму, яку плануєте витратити за місяць.</div>`}
     </div>
     <h2>Ліміти за категоріями</h2>
     ${shown.length ? `<div class="list">${shown.map(row).join('')}</div>` : `<div class="card empty" style="padding:20px">Цього місяця витрат ще немає</div>`}
-    ${rest.length ? `<details class="card fold"><summary><span>Інші категорії</span><span class="muted">${rest.length} ›</span></summary><div class="list flat">${rest.map(row).join('')}</div></details>` : ''}
+    ${rest.length ? `<details class="card fold"><summary><span>Інші категорії</span><span class="muted row" style="gap:6px">${rest.length}${lic('chevron-right', 16)}</span></summary><div class="list flat">${rest.map(row).join('')}</div></details>` : ''}
     <h2>Власні категорії</h2>
     <div class="list">${S.customCats.length ? S.customCats.map(c => `<div class="item"><div class="emoji">${esc(c.emoji)}</div>
       <div class="grow"><div class="title">${esc(c.name)}</div><div class="meta">${c.type === 'inc' ? 'Дохід' : 'Витрата'}</div></div>
-      <button class="chip" data-a="catDel" data-id="${c.id}">Видалити</button></div>`).join('') : `<div class="item muted small">Ще немає власних категорій</div>`}</div>
-    <button class="btn ghost card-btn" data-a="catNew">+ Створити категорію</button>`;
+      <button class="chip" data-a="catDel" data-id="${c.id}">Видалити</button></div>`).join('') : `<div class="item muted small" style="justify-content:center;min-height:80px">Ще немає власних категорій</div>`}</div>
+    <button class="btn ghost" data-a="catNew">${lic('plus', 16)}Створити категорію</button>`;
 }
 
 VIEWS.finance = () => `

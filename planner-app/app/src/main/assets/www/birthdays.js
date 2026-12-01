@@ -63,20 +63,22 @@ function avatar(p, size = 46) {
 }
 
 PAGES.birthdays = () => {
-  const list = Birthdays.upcoming();
+  const all = Birthdays.upcoming(), soon = all.filter(x => x.days <= 30).length, mf = U.bdMonth;
+  const list = mf == null ? all : all.filter(x => parseYmd(x.date).getMonth() === mf);
   return {
-    title: 'Дні народження', html: list.length ? `
-      ${list.slice(0, 1).map(x => `<div class="card bd-next" data-a="go" data-page="person" data-id="${x.p.id}">
-        <div class="grow" style="min-width:0"><div class="small muted">Найближчий</div><div style="font-size:21px;font-weight:700;margin-top:2px">${esc(x.p.name)}</div>
-        <div class="muted small">${shortDate(x.date)}${x.age ? ` · виповнюється ${x.age}` : ''}</div></div>
-        <div class="bd-days">${x.days === 0 ? '🎉' : `<b>${x.days}</b><span>${plural(x.days, 'день', 'дні', 'днів')}</span>`}</div></div>`).join('')}
-      <div class="list">${list.map(x => `<div class="item" data-a="go" data-page="person" data-id="${x.p.id}">${avatar(x.p)}
+    title: 'Дні народження', html: `
+      <div class="card sum-card row-card"><span class="ic-sq t-bd lg">${lic('cake-slice')}</span><div class="grow"><div class="small muted">Наступні 30 днів</div>
+        <div class="sum-big">${soon} ${plural(soon, 'день народження', 'дні народження', 'днів народження')}</div></div></div>
+      <div class="month-chips">${MONTHS.map((n, i) => `<button class="mchip ${mf === i ? 'on' : ''}" data-a="bdMonth" data-m="${i}">${n}</button>`).join('')}</div>
+      ${list.length ? `<div class="card list">${list.map(x => `<div class="item" data-a="go" data-page="person" data-id="${x.p.id}">${avatar(x.p)}
         <div class="grow"><div class="title">${esc(x.p.name)}</div>
-        <div class="meta">${shortDate(x.date)}${x.age ? ` · ${x.age} ${plural(x.age, 'рік', 'роки', 'років')}` : ''}${(x.p.gifts || []).length ? ` · 🎁 ${x.p.gifts.length}` : ''}</div></div>
+        <div class="meta">${shortDate(x.date)}${x.age ? ` · ${x.age} ${plural(x.age, 'рік', 'роки', 'років')}` : ''}${(x.p.gifts || []).length ? ` · ${x.p.gifts.length} ${plural(x.p.gifts.length, 'ідея', 'ідеї', 'ідей')}` : ''}</div></div>
         <span class="pill ${x.days <= 7 ? 'red' : ''}">${Birthdays.countdown(x.days)}</span></div>`).join('')}</div>`
-      : emptyCard('🎂', 'Додайте близьких — ЛАД нагадає про свято та допоможе з подарунком.', { label: 'Додати людину', attrs: 'data-a="personNew"' })
+      : all.length ? emptyCard('gift', 'Цього місяця днів народження немає.', null, 'Нікого в цьому місяці')
+      : emptyCard('gift', 'Додайте близьких — ЛАД нагадає про свято та допоможе з подарунком.', { label: 'Додати день народження', attrs: 'data-a="personNew"' }, 'Ще нікого немає')}`
   };
 };
+A.bdMonth = d => { U.bdMonth = U.bdMonth === +d.m ? null : +d.m; render(); };
 FABS.birthdays = () => personSheet();
 
 PAGES.person = p => {
@@ -91,17 +93,17 @@ PAGES.person = p => {
       <div class="muted">${pr.noYear ? `${+pr.bday.slice(8)} ${MONTHS_GEN[+pr.bday.slice(5, 7) - 1]}` : `${+pr.bday.slice(8)} ${MONTHS_GEN[+pr.bday.slice(5, 7) - 1]} ${pr.bday.slice(0, 4)}`}${age !== null ? ` · ${age} ${plural(age, 'рік', 'роки', 'років')}` : ''}</div>
       <div class="countdown-box">${days === 0 ? '🎉 Сьогодні свято!' : `До свята: <b>${days}</b> ${plural(days, 'день', 'дні', 'днів')}`}${nextAge ? ` · виповниться ${nextAge}` : ''}</div>
       ${pr.note ? `<div class="small muted" style="margin-top:8px">${esc(pr.note)}</div>` : ''}
-      <div class="small muted" style="margin-top:8px">🔔 Нагадаю за 2 тижні, за тиждень і в день свята</div>
+      <div class="small muted row" style="margin-top:8px;gap:6px;justify-content:center">${lic('bell', 14)}Нагадаю за 2 тижні, за тиждень і в день свята</div>
       <div class="btns"><button class="btn ghost" data-a="personEdit" data-id="${pr.id}">Редагувати</button></div>
     </div>
     <div class="card" data-a="personBudget" data-id="${pr.id}">
-      <div class="row between"><b>Бюджет на подарунок</b><span class="link small">${pr.budget ? 'Змінити' : 'Задати'}</span></div>
+      <div class="row between" style="gap:12px"><b class="bud-t">Бюджет на подарунок</b><span class="soft-btn">${pr.budget ? 'Змінити' : 'Задати'}</span></div>
       ${pr.budget ? `<div class="small muted" style="margin-top:6px">Заплановано ${money(t.planned)} з ${money(pr.budget)} · придбано на ${money(t.bought)}</div>
         ${progressBar(t.planned / pr.budget * 100, t.planned > pr.budget ? 'var(--red)' : '')}
         <div class="small ${t.planned > pr.budget ? 'red' : 'muted'}" style="margin-top:6px">${t.planned > pr.budget ? `Перевищено на ${money(t.planned - pr.budget)}` : `Залишилось ${money(pr.budget - t.planned)}`}</div>`
         : `<div class="small muted" style="margin-top:6px">Скільки готові витратити на подарунок?</div>`}
     </div>
-    <div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Ідеї подарунків</h2><button class="link small" data-a="giftNew" data-pid="${pr.id}">+ Ідея</button></div>
+    <div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Ідеї подарунків</h2><button class="chip card-bg pill-btn" data-a="giftNew" data-pid="${pr.id}">Додати ідею</button></div>
     ${gifts.length ? `<div class="list">${gifts.map(g => `<div class="item" data-a="giftEdit" data-pid="${pr.id}" data-id="${g.id}">
       ${g.photo ? `<div class="thumb ph-box"><img data-photo="${esc(g.photo)}" alt=""></div>` : `<div class="emoji">${GIFT_STATUS[g.status][0]}</div>`}
       <div class="grow"><div class="title">${esc(g.title)}</div><div class="meta"><span class="pill ${g.status === 'bought' ? 'green' : g.status === 'planned' ? 'blue' : ''}">${GIFT_STATUS[g.status][1]}</span>${g.url ? '🔗' : ''}${g.note ? `<span class="ellipsis">${esc(g.note)}</span>` : ''}</div></div>

@@ -21,7 +21,7 @@ function enhancePickers(root = document) {
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'input pick-btn' + (inp.value ? '' : ' pk-empty');
     btn.dataset.a = 'openPicker'; btn.dataset.for = inp.id;
-    btn.innerHTML = `<span>${esc(pickLabel(kind, inp.value))}</span>${kind === 'date' ? '📅' : '🕒'}`;
+    btn.innerHTML = `<span>${esc(pickLabel(kind, inp.value))}</span>${kind === 'date' ? lic('calendar-days', 18, 'muted') : lic('clock', 18, 'muted')}`;
     inp.type = 'hidden'; inp.after(btn);
   });
 }

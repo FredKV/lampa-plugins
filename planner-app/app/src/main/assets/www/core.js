@@ -59,26 +59,13 @@ const shortDate = s => { const d = parseYmd(s); return `${d.getDate()} ${MONTHS_
 /* ---------------- icons ---------------- */
 const P = 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"';
 const ICONS = {
-  home: `<svg viewBox="0 0 24 24" ${P}><path d="M3.5 10.5 12 3.8l8.5 6.7V19a1.8 1.8 0 0 1-1.8 1.8H5.3A1.8 1.8 0 0 1 3.5 19z"/><path d="M9.5 20.8v-6h5v6"/></svg>`,
-  calendar: `<svg viewBox="0 0 24 24" ${P}><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/><circle cx="12" cy="15" r="1.3" fill="currentColor"/></svg>`,
-  wallet: `<svg viewBox="0 0 24 24" ${P}><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16.5" height="11.5" rx="3"/><path d="M16 13.8h1.5"/></svg>`,
-  cart: `<svg viewBox="0 0 24 24" ${P}><path d="M3 4h2.2l2.2 11h10.4l2-8H6.3"/><circle cx="9" cy="19.2" r="1.4"/><circle cx="17" cy="19.2" r="1.4"/></svg>`,
-  grid: `<svg viewBox="0 0 24 24" ${P}><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>`,
-  gear: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
-  back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`,
-  plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
-  camera: `<svg viewBox="0 0 24 24" ${P}><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>`,
-  refresh: `<svg viewBox="0 0 24 24" ${P}><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>`,
+  /* лінійні іконки Lucide (icons.js) — той самий набір, що в дизайні Figma */
+  home: lic('house', 22), calendar: lic('calendar-days', 22), wallet: lic('wallet', 22), cart: lic('shopping-cart', 22), bag: lic('shopping-bag', 22),
+  grid: lic('ellipsis', 22), more: lic('ellipsis', 22), gear: lic('settings-2', 22), back: lic('chevron-left', 22), plus: lic('plus', 22), x: lic('x', 20),
+  camera: lic('camera', 20), refresh: lic('refresh-cw', 20),
   finger: `<span class="fp-mask" aria-hidden="true"></span>`,
-  backspace: `<svg viewBox="0 0 24 24" ${P}><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>`,
-  trash: `<svg viewBox="0 0 24 24" ${P}><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>`,
-  mic: `<svg viewBox="0 0 24 24" ${P}><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg>`,
-  inbox: `<svg viewBox="0 0 24 24" ${P}><path d="M12 3v11"/><path d="M7.5 9.5L12 14l4.5-4.5"/><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12"/></svg>`,
-  share: `<svg viewBox="0 0 24 24" ${P}><path d="M12 15V3"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12"/></svg>`,
-  ext: `<svg viewBox="0 0 24 24" ${P}><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>`,
-  pin: `<svg viewBox="0 0 24 24" ${P}><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>`,
-  search: `<svg viewBox="0 0 24 24" ${P}><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>`,
-  lock: `<svg viewBox="0 0 24 24" ${P}><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>`,
+  backspace: lic('delete', 26), trash: lic('trash-2', 20), mic: lic('mic', 22), inbox: lic('download', 22), share: lic('upload', 22),
+  ext: lic('arrow-up-right', 18), pin: lic('map-pin', 18), search: lic('search', 20), lock: lic('lock', 20),
   spark: `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10z"/></svg>`
 };
 function paintIcons(root = document) {
@@ -203,27 +190,33 @@ function go(tab) {
   if (U.tab !== tab) { U.tab = tab; try { localStorage.setItem('planer.tab', tab); } catch (e) { } window.scrollTo(0, 0); }
   render();
 }
-function renderHeader(title, actions) {
+/* підзаголовки над назвами (як у дизайні Figma) — лише текст оформлення */
+const TAB_SUBS = { calendar: 'Календар', finance: 'Твій простір', shop: 'Список і ціни', more: 'Усе важливе' };
+const PAGE_SUBS = { birthdays: 'Памʼятні дати', person: 'День народження', goals: 'Фокус і регулярність', goal: 'Ціль', wishes: 'Бажання й накопичення', wish: 'Хотілка',
+  favs: 'Швидкий доступ', fav: 'Улюблений продукт', favNew: 'Новий продукт', weather: 'Прогноз', prices: 'Порівняння цін', recipe: 'Рецепт', priceResults: 'Де купити',
+  books: 'Моя бібліотека', book: 'Книга', week: 'Твій тиждень', cycle: 'Приватне відстеження', debt: 'Борги', bills: 'Фінанси', shopDish: 'Покупки' };
+function renderHeader(title, actions, page, sub0) {
   const head = $('#top');
   if (title !== undefined) {
-    head.innerHTML = `<button class="icon-btn" data-a="back" aria-label="Назад">${ICONS.back}</button>
-      <div class="grow page-title ellipsis">${esc(title)}</div>${actions ? `<div class="head-actions">${actions}</div>` : '<span style="width:44px"></span>'}`;
+    const sub = sub0 || PAGE_SUBS[page] || '';
+    head.innerHTML = `<button class="icon-btn back-btn" data-a="back" aria-label="Назад">${ICONS.back}</button>
+      <div class="grow page-head">${sub ? `<div class="ttl-sub ellipsis">${esc(sub)}</div>` : ''}<div class="page-title ellipsis">${esc(title)}</div></div>${actions ? `<div class="head-actions">${actions}</div>` : ''}`;
     return;
   }
   if (U.tab !== 'home' && TAB_HEADERS[U.tab]) {
     const t = TAB_HEADERS[U.tab]();
-    head.innerHTML = `<div class="grow tab-title">${t.title}</div>${t.actions ? `<div class="head-actions">${t.actions}</div>` : ''}`;
+    head.innerHTML = `<div class="grow">${TAB_SUBS[U.tab] ? `<div class="ttl-sub">${TAB_SUBS[U.tab]}</div>` : ''}<div class="tab-title">${t.title}</div></div>${t.actions ? `<div class="head-actions">${t.actions}</div>` : ''}`;
     return;
   }
   const h = new Date().getHours();
   const g = h < 5 ? 'Доброї ночі' : h < 12 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
   const d = new Date();
   const wd = WD_FULL[d.getDay()];
-  head.innerHTML = `<div class="grow">
-      <div class="hello">${esc(S.settings.name ? `${g}, ${S.settings.name}` : g)}</div>
+  head.innerHTML = `<div class="grow home-head">
+      <div class="ttl-sub">${esc(S.settings.name ? g + ',' : g)}</div>${S.settings.name ? `<div class="hello">${esc(S.settings.name)}</div>` : ''}
       <div class="sub">${wd[0].toUpperCase() + wd.slice(1)}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]}</div></div>
-    <button class="icon-btn" data-a="voiceStart" aria-label="Додати голосом" style="margin-right:8px">${ICONS.mic}</button>
-    ${S.settings.avatar ? `<button class="head-ava ph-box" data-a="settings" aria-label="Налаштування"><img data-photo="${esc(S.settings.avatar)}" alt=""></button>` : `<button class="icon-btn" data-a="settings" aria-label="Налаштування">${ICONS.gear}</button>`}`;
+    <div class="head-actions"><button class="icon-btn" data-a="voiceStart" aria-label="Додати голосом">${ICONS.mic}</button>
+    ${S.settings.avatar ? `<button class="head-ava ph-box" data-a="settings" aria-label="Налаштування"><img data-photo="${esc(S.settings.avatar)}" alt=""></button>` : `<button class="icon-btn" data-a="settings" aria-label="Налаштування">${ICONS.gear}</button>`}</div>`;
 }
 function render() {
   if (typeof closeDayPop === 'function') closeDayPop();
@@ -233,7 +226,7 @@ function render() {
     if (top) {
       const r = PAGES[top.page] ? PAGES[top.page](top.p) : null;
       if (!r) { U.stack.pop(); return render(); }
-      renderHeader(r.title, r.actions);
+      renderHeader(r.title, r.actions, top.page, r.sub);
       html = r.html;
     } else {
       renderHeader();
@@ -249,7 +242,11 @@ function render() {
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === U.tab));
   const fab = FABS[top ? top.page : U.tab];
   const fabOn = !!fab && !(fab.visible && !fab.visible());
-  $('#fab').classList.toggle('hidden', !fabOn); document.body.classList.toggle('has-fab', fabOn);
+  /* Figma: на внутрішніх сторінках «+» живе у шапці (та сама дія data-a="fab") */
+  const headAdd = fabOn && !!top;
+  if (headAdd) { const ha = $('#top .head-actions') || $('#top').appendChild(Object.assign(document.createElement('div'), { className: 'head-actions' }));
+    ha.insertAdjacentHTML('beforeend', `<button class="head-add" data-a="fab" aria-label="Додати">${ICONS.plus}</button>`); }
+  $('#fab').classList.toggle('hidden', !fabOn || headAdd); document.body.classList.toggle('has-fab', fabOn && !headAdd);
   const n = S.shop.filter(i => !i.bought).length;
   $('#shopBadge').textContent = n ? String(n) : '';
   hydratePhotos($('#view'));
@@ -481,6 +478,7 @@ function toast(msg) {
 let sheetOnClose = null;
 function openSheet(html, onMount, onClose) {
   if (sheetOnClose) { const f = sheetOnClose; sheetOnClose = null; f(); }
+  $('#sheetWrap').classList.remove('as-modal');
   $('#sheetBody').innerHTML = html;
   paintIcons($('#sheetBody'));
   hydratePhotos($('#sheetBody'));
@@ -548,7 +546,8 @@ const seg = (group, options, val, cls = 'flat') =>
 const goLink = url => `<button class="go-link" data-a="openLink" data-url="${esc(url)}" aria-label="Відкрити товар у магазині">${ICONS.ext}</button>`;
 const toggleHtml = (id, on) => `<button class="toggle ${on ? 'on' : ''}" data-a="toggle" id="${id}"></button>`;
 const progressBar = (pct, color) => `<div class="progress"><div style="width:${clamp(pct, 0, 100)}%;${color ? 'background:' + color : ''}"></div></div>`;
-const emptyCard = (emoji, text, btn) => `<div class="card empty"><div class="big">${emoji}</div>${text}${btn ? `<div class="btns"><button class="btn sm" style="margin:0 auto" ${btn.attrs}>${btn.label}</button></div>` : ''}</div>`;
+/* порожній стан як у Figma: квадрат з іконкою, заголовок, пояснення, темна кнопка */
+const emptyCard = (icon, text, btn, title) => `<div class="card empty-state"><span class="ic-sq">${typeof LUCIDE !== 'undefined' && LUCIDE[icon] ? lic(icon, 28) : `<span class="big">${icon}</span>`}</span>${title ? `<b>${title}</b>` : ''}<div>${text}</div>${btn ? `<button class="btn sm ink" ${btn.attrs}>${btn.label.replace(/^\+\s*/, '')}</button>` : ''}</div>`;
 
 /** Validates a sheet field; shows a toast and focuses the field on error. */
 function invalid(id, msg) { toast(msg); const el = document.getElementById(id); if (el) { el.classList.add('err'); el.focus(); setTimeout(() => el.classList.remove('err'), 1500); } return true; }

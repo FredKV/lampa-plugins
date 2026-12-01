@@ -11,18 +11,23 @@
 function listenOverlay() {
   return new Promise(res => {
     const ov = document.createElement('div'); ov.className = 'vc-ov'; ov.id = 'vcOv';
-    ov.innerHTML = `<div class="vc-text" id="vcLive">Говоріть…</div><div class="vc-wave">${Array.from({ length: 21 }, () => '<i></i>').join('')}</div>
-      <div class="vc-hint" id="vcHint">Я слухаю</div><button class="vc-x" data-a="vcCancel" aria-label="Скасувати">✕</button>`;
+    /* Figma AssistantScreen: скляна картка, кільця реагують на гучність голосу */
+    ov.innerHTML = `<button class="vc-x" data-a="vcCancel" aria-label="Скасувати">${lic('chevron-left', 22)}</button>
+      <section class="vc-card"><span class="voice-visualizer is-idle" id="vcVis" style="--voice-level:0">
+          <span class="voice-ring voice-ring--outer"></span><span class="voice-ring voice-ring--inner"></span><span class="voice-halo"></span>
+          <span class="voice-core">${lic('mic', 32)}</span></span>
+        <h1 class="vc-title">Говоріть, я вас слухаю</h1><p class="vc-hint" id="vcHint" role="status">Очікую мікрофон…</p>
+        <div class="vc-lbl">Розпізнаний текст</div><div class="vc-text" id="vcLive">${G('Тут зʼявиться те, що я почув…', 'Тут зʼявиться те, що я почула…')}</div></section>`;
     document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add('show'));
-    const bars = [...ov.querySelectorAll('.vc-wave i')]; let lvl = 0, raf = 0, t0 = performance.now();
-    const draw = now => { bars.forEach((b, i) => { const w = Math.sin(now / 160 + i * .7) * .5 + .5; b.style.transform = `scaleY(${.15 + Math.min(1, lvl) * (.35 + w * .65)})`; }); raf = requestAnimationFrame(draw); };
+    const vis = ov.querySelector('#vcVis'); let lvl = 0, sm = 0, raf = 0;
+    const draw = () => { sm += (Math.min(1, lvl) - sm) * (lvl > sm ? .38 : .14); vis.style.setProperty('--voice-level', sm.toFixed(3)); raf = requestAnimationFrame(draw); };
     raf = requestAnimationFrame(draw);
     const done = r => { cancelAnimationFrame(raf); ov.classList.remove('show'); setTimeout(() => ov.remove(), 220); ['__voiceCb', '__voicePartial', '__voiceRms', '__voiceReady'].forEach(k => window[k] = null); res(r); };
-    window.__voiceReady = () => { $('#vcHint').textContent = 'Я слухаю'; };
+    window.__voiceReady = () => { $('#vcHint').textContent = 'Мікрофон реагує на гучність голосу'; vis.classList.replace('is-idle', 'is-listening'); };
     window.__voiceRms = db => { lvl = lvl * .6 + Math.max(0, (db + 2) / 10) * .4; };
-    window.__voicePartial = t => { const el = $('#vcLive'); if (el) el.textContent = `«${t}»`; };
+    window.__voicePartial = t => { const el = $('#vcLive'); if (el) { el.textContent = t; el.classList.add('on'); } };
     window.__voiceCb = (t, fail, why) => {
-      if (t) { const el = $('#vcLive'); if (el) el.textContent = `«${t}»`; haptic && haptic('tick'); setTimeout(() => done({ text: t }), 120); return; }
+      if (t) { const el = $('#vcLive'); if (el) { el.textContent = t; el.classList.add('on'); } haptic && haptic('tick'); setTimeout(() => done({ text: t }), 120); return; }
       done({ text: '', fail: !!fail, why: why || '' });
     };
     A.vcCancel = () => { try { Bridge.listenStop(true); } catch (e) { } done({ text: '', cancel: true }); };

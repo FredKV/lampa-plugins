@@ -148,6 +148,16 @@ function dayEntries(date, cmap, withCycle) {
   return out;
 }
 
+/** Figma rows: colour bar + title + time; same actions as before */
+function dayRows(date, cmap, showCycle) {
+  const dd = dayData(date, cmap), out = [];
+  dd.bds.forEach(b => out.push({ cls: 'bd', title: `День народження: ${b.p.name}`, short: `ДН ${b.p.name}`, time: 'Весь день', attrs: `data-a="go" data-page="person" data-id="${b.p.id}"` }));
+  dd.evs.forEach(e => out.push({ cls: e.important ? 'imp' : 'ev', title: e.title, short: e.title, time: e.time || 'Весь день', attrs: `data-a="eventEdit" data-id="${e.id}"` }));
+  dd.tasks.forEach(t => out.push({ cls: 'pl', title: t.title, short: t.title, time: t.time || 'План', done: t.done, attrs: `data-a="taskEdit" data-id="${t.id}"` }));
+  if (showCycle && dd.cyc) out.push({ cls: 'cy', title: CYC_LABEL[dd.cyc].replace(/^\S+\s/, ''), short: 'Цикл', time: 'прогноз', attrs: 'data-a="go" data-page="cycle"' });
+  return out;
+}
+U.calFocus = false;
 function calMonthView(cmap, showCycle) {
   const { y, m } = U.cal, tdy = today();
   const offset = (new Date(y, m, 1).getDay() + 6) % 7, start = new Date(y, m, 1 - offset);
@@ -156,27 +166,33 @@ function calMonthView(cmap, showCycle) {
   for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const ds = ymd(d), list = dayEntries(ds, cmap, showCycle), cyc = showCycle ? cmap[ds] : '';
-    const shown = list.slice(0, 3);
+    const rows = dayRows(ds, cmap, false), shown = rows.slice(0, 2);
     cells += `<button class="mcell ${d.getMonth() !== m ? 'other' : ''} ${i % 7 > 4 ? 'we' : ''} ${ds === tdy ? 'today' : ''} ${ds === U.calSel ? 'sel' : ''} ${cyc ? 'c-' + cyc : ''}" data-a="calPick" data-d="${ds}">
       <span class="mnum">${d.getDate()}${cyc && CYC_DROP[cyc] ? `<i class="cdrop c-${cyc}">${CYC_DROP[cyc]}</i>` : ''}</span>
-      ${shown.map(e => `<span class="mline ${e.cls} ${e.done ? 'done' : ''}">${esc(e.text)}</span>`).join('')}
-      ${list.length > 3 ? `<span class="mmore">+${list.length - 3}</span>` : ''}</button>`;
+      ${shown.map(e => `<span class="mline ${e.cls} ${e.done ? 'done' : ''}">${esc(e.short)}</span>`).join('')}
+      ${rows.length > 2 ? `<span class="mmore">+${rows.length - 2}</span>` : ''}</button>`;
   }
   return `<div class="mgrid" id="cgrid">${cells}</div>`;
+}
+/** «Збільшити події»: only the days that have entries, as big rows (Figma) */
+function calMonthFocus(cmap, showCycle) {
+  const { y, m } = U.cal, n = new Date(y, m + 1, 0).getDate(), out = [];
+  for (let k = 1; k <= n; k++) { const ds = ymd(new Date(y, m, k)), rows = dayRows(ds, cmap, showCycle); if (rows.length) out.push([ds, rows]); }
+  if (!out.length) return '<div class="lc-empty">Цього місяця записів немає</div>';
+  return `<div class="mfocus">${out.map(([ds, rows]) => `<div class="mf-day ${ds === U.calSel ? 'sel' : ''}"><button class="mf-date" data-a="calPick" data-d="${ds}"><b>${parseYmd(ds).getDate()}</b><span>${WD[(parseYmd(ds).getDay() + 6) % 7]}</span></button>
+    <div class="mf-list">${rows.map(e => `<button class="mf-ent ${e.cls} ${e.done ? 'done' : ''}" ${e.attrs}><i class="bar"></i><span class="grow"><b>${esc(e.title)}</b><span>${esc(e.time)}</span></span></button>`).join('')}</div></div>`).join('')}</div>`;
 }
 
 const CYC_DROP = { period: '🩸', predicted: '🩸', ovulation: '🌱' };
 function calWeekView(cmap, showCycle) {
   const tdy = today(), mon = U.calWeek || mondayOf(tdy);
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
-  return `<div class="wstrip" id="cgrid">${days.map((ds, i) => { const d = parseYmd(ds), n = dayEntries(ds, cmap, showCycle).length;
-      return `<button class="${ds === tdy ? 'today' : ''} ${ds === U.calSel ? 'sel' : ''} ${i > 4 ? 'we' : ''}" data-a="calWeekPick" data-d="${ds}">${WD[i]}<b>${d.getDate()}</b><i class="${n ? 'has' : ''}"></i>${showCycle && CYC_DROP[cmap[ds]] ? `<em class="cdrop c-${cmap[ds]}">${CYC_DROP[cmap[ds]]}</em>` : ''}</button>`; }).join('')}</div>
-    <div class="list wlist">${days.map((ds, i) => {
-      const d = parseYmd(ds), list = dayEntries(ds, cmap, showCycle);
-      return `<div class="wday ${ds === tdy ? 'today' : ''}" id="wd-${ds}">
+  return `<div class="card list wlist" id="cgrid">${days.map((ds, i) => {
+      const d = parseYmd(ds), rows = dayRows(ds, cmap, showCycle);
+      return `<div class="wday ${ds === tdy ? 'today' : ''} ${ds === U.calSel ? 'sel' : ''}" id="wd-${ds}">
         <button class="wdn" data-a="calPick" data-d="${ds}"><b>${d.getDate()}</b><span>${WD[i]}${showCycle && CYC_DROP[cmap[ds]] ? ` <i class="cdrop c-${cmap[ds]}">${CYC_DROP[cmap[ds]]}</i>` : ''}</span></button>
-        <div class="wen">${list.length ? list.map(e => `<button class="went ${e.cls} ${e.done ? 'done' : ''}" ${e.attrs}>${esc(e.text)}</button>`).join('')
-          : ds >= today() ? `<button class="wempty" data-a="calAddOn" data-d="${ds}">+ додати</button>` : ''}</div></div>`;
+        <div class="wen">${rows.length ? rows.map(e => `<button class="went ${e.cls} ${e.done ? 'done' : ''}" ${e.attrs}><i class="bar"></i><span class="grow"><b>${esc(e.title)}</b><span>${esc(e.time)}</span></span>${lic('chevron-right', 16, 'muted')}</button>`).join('')
+          : ds >= today() ? `<button class="wempty" data-a="calAddOn" data-d="${ds}">${lic('plus', 16)}Додати</button>` : ''}</div></div>`;
     }).join('')}</div>`;
 }
 
@@ -185,24 +201,22 @@ VIEWS.calendar = () => {
   const cmap = showCycle ? Cycle.map() : {};
   const tdy = today(), week = U.calView === 'week';
   if (week && !U.calWeek) U.calWeek = mondayOf(U.calSel || tdy);
-  const atToday = calAtToday();
-  // upcoming list only under the month grid
-  let up = '';
+  let month = '';
   if (!week) {
-    const items = [];
-    for (let k = 0; k < 14 && items.length < 8; k++) { const ds = addDays(tdy, k); dayEntries(ds, cmap, showCycle).filter(e => !e.done).forEach(e => items.push({ ds, e })); }
-    up = `<h2>Найближчі 2 тижні</h2>${items.length ? `<div class="list">${items.slice(0, 8).map(({ ds, e }) => `<div class="item" ${e.attrs}><div class="up-date"><b>${parseYmd(ds).getDate()}</b><span>${MONTHS_SHORT[parseYmd(ds).getMonth()]}</span></div>
-      <div class="grow" style="min-width:0"><div class="title ellipsis"><span class="tdot ${e.cls}"></span>${esc(e.text)}</div><div class="meta">${ds === tdy ? 'Сьогодні' : ds === addDays(tdy, 1) ? 'Завтра' : dateLabel(ds)}</div></div></div>`).join('')}</div>`
-      : `<div class="card empty" style="padding:20px">Найближчим часом нічого не заплановано</div>`}`;
+    const { y, m } = U.cal, n = new Date(y, m + 1, 0).getDate();
+    let withRows = 0; for (let k = 1; k <= n; k++) if (dayRows(ymd(new Date(y, m, k)), cmap, false).length) withRows++;
+    month = `<div class="card mgrid-card"><div class="mg-head"><div><b>Події місяця</b><div class="mg-sub">${U.calFocus ? 'Показано лише дні із записами' : `${withRows} ${plural(withRows, 'день', 'дні', 'днів')} із записами`}</div></div>
+      <button class="mg-focus ${U.calFocus ? 'on' : ''}" data-a="calFocus">${lic(U.calFocus ? 'minimize-2' : 'maximize-2', 16)}${U.calFocus ? 'Звичайний вигляд' : 'Збільшити події'}</button></div>
+      ${U.calFocus ? calMonthFocus(cmap, false) : calMonthView(cmap, showCycle)}</div>`;
   }
   return `
-    <div class="seg" style="margin-bottom:10px"><button data-a="calView" data-v="week" class="${week ? 'on' : ''}">Тиждень</button><button data-a="calView" data-v="month" class="${!week ? 'on' : ''}">Місяць</button></div>
-    ${week ? calWeekView(cmap, showCycle) : `<div class="card mgrid-card">${calMonthView(cmap, showCycle)}</div>`}
-    <div class="legend-row" style="margin:8px 0 4px">
+    <div class="seg" style="margin-bottom:12px"><button data-a="calView" data-v="week" class="${week ? 'on' : ''}">Тиждень</button><button data-a="calView" data-v="month" class="${!week ? 'on' : ''}">Місяць</button></div>
+    ${week ? calWeekView(cmap, showCycle) : month}
+    <div class="legend-row cal-legend">
       <span><i class="tdot imp"></i>Важливо</span><span><i class="tdot ev"></i>Подія</span><span><i class="tdot pl"></i>План</span><span><i class="tdot bd"></i>ДН</span>${showCycle ? '<span><i class="tdot cy"></i>Цикл</span>' : ''}
-    </div>
-    ${up}`;
+    </div>`;
 };
+A.calFocus = () => { U.calFocus = !U.calFocus; render(); };
 FABS.calendar = () => eventSheet(null, U.calSel);
 function calAtToday() {
   const tdy = today();
@@ -212,10 +226,9 @@ TAB_HEADERS.calendar = () => {
   let title;
   if (U.calView === 'week') {
     const mon = U.calWeek || mondayOf(today()), a = parseYmd(mon), b = parseYmd(addDays(mon, 6));
-    title = a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} <span class="muted">${MONTHS_GEN[b.getMonth()]}</span>` : `${a.getDate()} ${MONTHS_SHORT[a.getMonth()]} – ${b.getDate()} ${MONTHS_SHORT[b.getMonth()]}`;
-  } else title = `${MONTHS[U.cal.m]} <span class="muted">${U.cal.y}</span>`;
-  return { title, actions: `${!calAtToday() ? '<button class="chip card-bg" data-a="calToday">Сьогодні</button>' : ''}
-` };
+    title = a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MONTHS_GEN[b.getMonth()]}` : `${a.getDate()} ${MONTHS_SHORT[a.getMonth()]} – ${b.getDate()} ${MONTHS_SHORT[b.getMonth()]}`;
+  } else title = `${MONTHS[U.cal.m]} ${U.cal.y}`;
+  return { title, actions: `<button class="icon-btn" data-a="calNav" data-d="-1" aria-label="Попередній період">${lic('chevron-left', 22)}</button><button class="icon-btn" data-a="calNav" data-d="1" aria-label="Наступний період">${lic('chevron-right', 22)}</button>` };
 };
 
 /* ---------------- day popover (month view) ---------------- */
@@ -346,7 +359,7 @@ PAGES.cycle = () => {
   const hist = ps.map(p => {
     const i = all.findIndex(x => x.id === p.id); const nextP = all[i + 1];
     const len = nextP ? diffDays(p.start, nextP.start) : null;
-    return `<div class="item" data-a="cycEdit" data-id="${p.id}"><div class="emoji sm" style="background:var(--period-bg)">🩸</div>
+    return `<div class="item row-ic" data-a="cycEdit" data-id="${p.id}"><span class="ic-sq cyc-ic">${lic('droplets')}</span>
       <div class="grow"><div class="title">${shortDate(p.start)} — ${p.end ? shortDate(p.end) : 'триває'}</div>
       <div class="meta">${p.end ? `${Cycle.duration(p)} ${plural(Cycle.duration(p), 'день', 'дні', 'днів')}` : 'останній день не вказано'}${len ? ` · цикл ${len} ${plural(len, 'день', 'дні', 'днів')}${len < 15 || len > 60 ? ' (не враховано)' : ''}` : ' · поточний цикл'}</div></div></div>`;
   }).join('');
@@ -359,15 +372,17 @@ PAGES.cycle = () => {
       ${st.ongoing ? `<div class="btns"><button class="btn" data-a="cycEnd" data-d="${today()}">Сьогодні останній день</button></div>`
         : `<div class="btns"><button class="btn" data-a="cycStart" data-d="${today()}">Почалась сьогодні</button></div>`}
       <div class="cyc-stats"><span>Цикл <b>${avgC}</b> дн.</span><span>Менструація <b>${avgP}</b> дн.</span>${reg ? `<span class="pill ${reg.label === 'Регулярний' ? 'green' : reg.label === 'Нерегулярний' ? 'red' : 'blue'}">${reg.label}</span>` : `<span class="muted">${S.cycle.periods.length} ${plural(S.cycle.periods.length, 'запис', 'записи', 'записів')}</span>`}</div>
-    </div>` : `<div class="card empty"><div class="big">🌸</div>Позначте перший день останньої менструації — і ЛАД порахує прогноз.
-      <div class="btns"><button class="btn sm" style="margin:0 auto" data-a="cycNew">Додати</button></div></div>`}
-    ${ps.length ? `<div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Попередні цикли</h2><button class="link small" data-a="cycNew">+ Додати</button></div><div class="list">${hist}</div>` : ''}
+    </div>` : `<div class="card cyc-empty"><span class="ic-sq cyc-ic">${lic('flower-2', 32)}</span><b>Почнімо з першого дня</b>
+      <div>Позначте перший день останньої менструації — ЛАД розрахує орієнтовний прогноз.</div>
+      <button class="btn sm cyc-btn" data-a="cycNew">Позначити день</button></div>`}
+    ${ps.length ? `<div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Попередні цикли</h2><button class="chip card-bg pill-btn" data-a="cycNew">Додати</button></div><div class="card list">${hist}</div>` : ''}
     <h2>Налаштування</h2>
-    <div class="card">
-      <div class="switch"><div><b>Нагадування</b><div class="small muted">Перед очікуваним початком</div></div>${toggleHtml('cycRem', S.cycle.remind).replace('data-a="toggle"', 'data-a="cycRemind"')}</div>
-      ${S.cycle.remind ? `<div class="field" style="margin:4px 0 8px">${seg('cycDays', [['0', 'У день'], ['1', '1 день'], ['2', '2 дні'], ['3', '3 дні']], String(S.cycle.remindDays))}</div>` : ''}
-      <div class="switch"><div><b>Приховати в календарі</b><div class="small muted">Цикл не показуватиметься в календарі та на головній</div></div>${toggleHtml('cycHide', S.cycle.hide).replace('data-a="toggle"', 'data-a="cycHide"')}</div>
+    <div class="card set-card cyc-set">
+      <div class="switch"><span class="ic-sq cyc-ic">${lic('bell')}</span><div class="grow"><b>Нагадування</b><div class="small muted">Перед очікуваним початком</div></div>${toggleHtml('cycRem', S.cycle.remind).replace('data-a="toggle"', 'data-a="cycRemind"')}</div>
+      ${S.cycle.remind ? `<div class="field" style="margin:0 0 14px">${seg('cycDays', [['0', 'У день'], ['1', '1 день'], ['2', '2 дні'], ['3', '3 дні']], String(S.cycle.remindDays))}</div>` : ''}
+      <div class="switch"><span class="ic-sq">${lic('calendar-days')}</span><div class="grow"><b>Приховати в календарі</b><div class="small muted">Не показувати цикл у календарі та на головній</div></div>${toggleHtml('cycHide', S.cycle.hide).replace('data-a="toggle"', 'data-a="cycHide"')}</div>
     </div>
+    <div class="foot-note">Дані циклу зберігаються приватно на вашому телефоні.</div>
     ${S.cycle.periods.length ? `<button class="btn danger" data-a="cycWipe">Видалити всі дані циклу</button>` : ''}`
   };
 };

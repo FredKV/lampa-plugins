@@ -16,18 +16,19 @@
     <button data-a="tab" data-tab="home"><i data-ic="home"></i><span>Головна</span></button>
     <button data-a="tab" data-tab="calendar"><i data-ic="calendar"></i><span>Календар</span></button>
     <button data-a="tab" data-tab="finance"><i data-ic="wallet"></i><span>Фінанси</span></button>
-    <button data-a="tab" data-tab="shop"><i data-ic="cart"></i><span>Покупки</span><b class="badge" id="shopBadge"></b></button>
-    <button data-a="tab" data-tab="more"><i data-ic="grid"></i><span>Ще</span></button>
+    <button data-a="tab" data-tab="shop"><i data-ic="bag"></i><span>Покупки</span><b class="badge" id="shopBadge"></b></button>
+    <button data-a="tab" data-tab="more"><i data-ic="more"></i><span>Ще</span></button>
   </nav>
 </div>
 
 <div class="sheet-wrap" id="sheetWrap">
   <div class="sheet-bg" data-a="closeSheet"></div>
-  <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetBody"></div></div>
+  <div class="sheet" id="sheet"><div class="grab"></div><button class="sheet-x" data-a="closeSheet" aria-label="Закрити"><i data-ic="x"></i></button><div id="sheetBody"></div></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <div class="lock" id="lock"></div>
 
+<script src="icons.js"></script>
 <script src="recipes.js"></script>
 <script src="core.js"></script>
 <script src="finance.js"></script>
