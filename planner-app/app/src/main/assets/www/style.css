@@ -1468,3 +1468,14 @@ details.card.fold { padding: 16px; }
 
 .st-ic.st-logo { background: var(--chip); }
 [data-theme="dark"] .st-ic.st-logo { background: #fff; }
+
+/* кнопка фото: іконка по центру */
+.chip.ph-chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 16px; }
+.chip.ph-chip .lic { flex: none; }
+/* витрата: дата + чек в одному рядку */
+.tx-dp { display: flex; gap: 10px; align-items: flex-start; }
+.tx-dp > .field { margin-bottom: 14px; min-width: 0; }
+.tx-dp .ph-field { flex-wrap: nowrap; }
+.tx-dp .ph-field .ph-box { width: 48px; height: 48px; }
+.tx-dp:has(.ph-box) { flex-wrap: wrap; } .tx-dp:has(.ph-box) > .field { flex: 1 1 100%; }
+.tx-dp .ph-field .ph-box { width: 100%; height: auto; }

@@ -139,7 +139,7 @@ function writeFavForm(v) {
 function fillFromAi(ai) {
   const set = (id, v) => { const el = $(id); if (el && !el.value && v) el.value = v; };
   set('#fvName', ai.name); set('#fvBrand', ai.brand); set('#fvTag', ai.tagline);
-  if (ai.name) { toast('✨ Gemini розпізнав товар'); renderAd(); }
+  if (ai.name) { toast('✨ ЛАД розпізнав товар'); renderAd(); }
 }
 const starsHtml = v => `<div class="stars" data-v="${v || 0}">${[1, 2, 3, 4, 5].map(i => `<button data-a="favStar" data-v="${i}" class="${i <= v ? 'on' : ''}" aria-label="${i}">★</button>`).join('')}</div>`;
 function setStars(v) { const s = $('.stars'); if (!s) return; s.dataset.v = v; $$('button', s).forEach(b => b.classList.toggle('on', +b.dataset.v <= v)); }

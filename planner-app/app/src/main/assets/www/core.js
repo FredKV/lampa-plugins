@@ -345,12 +345,13 @@ const AI = { has: () => Keys.has() || ClaudeKeys.has(), order: () => {
   return both.filter(p => p === 'claude' ? ClaudeKeys.has() : Keys.has());
 } };
 /** запит у форматі Gemini → Messages API Claude */
-function claudeBody(body) {
+function claudeBody(body, opts = {}) {
   const json = body.generationConfig && /json/.test(body.generationConfig.responseMimeType || '');
   const messages = (body.contents || []).map(c => ({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(p =>
     p.inline_data ? { type: 'image', source: { type: 'base64', media_type: p.inline_data.mime_type || 'image/jpeg', data: p.inline_data.data } } : { type: 'text', text: String(p.text || '') }) }));
   const out = { model: CLAUDE_MODEL, max_tokens: 8000, output_config: { effort: 'low' }, fallbacks: 'default', messages };
-  if (json) out.system = 'Відповідай лише одним валідним JSON-обʼєктом, без пояснень і без ```.';
+  if (json) out.system = 'Відповідай лише одним валідним JSON-обʼєктом, без пояснень і без ```.' + (opts.web ? ' Якщо не впевнений — спершу знайди інформацію через веб-пошук.' : '');
+  if (opts.web) out.tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }];
   return out;
 }
 function claudeRaw(b) {
@@ -359,33 +360,38 @@ function claudeRaw(b) {
     'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' });
 }
 async function claude(body, opts = {}) {
-  const r = await Promise.race([claudeRaw(claudeBody(body)), new Promise(res => setTimeout(() => res({ status: 408, text: '' }), opts.timeout || 60000))]);
+  const r = await Promise.race([claudeRaw(claudeBody(body, opts)), new Promise(res => setTimeout(() => res({ status: 408, text: '' }), Math.max(opts.timeout || 0, opts.web ? 90000 : 60000)))]);
   let data = null; try { data = JSON.parse(r.text); } catch (e) { }
   if (r.status !== 200) {
     const msg = data && data.error ? data.error.message : r.text;
-    const e = new Error(r.status === 401 ? 'Ключ Claude недійсний. Перевірте його в налаштуваннях.' : r.status === 429 ? 'Claude перевантажений або вичерпано ліміт. Спробуйте пізніше.'
-      : r.status === 0 ? 'Не вдалося зʼєднатися з Claude.' : `Claude: помилка ${r.status} ${String(msg || '').slice(0, 160)}`); e.status = r.status; throw e;
+    const e = new Error(r.status === 401 ? 'Ключ Claude недійсний. Перевірте його в налаштуваннях.' : r.status === 429 ? 'У ЛАД зараз забагато запитів. Спробуйте пізніше.'
+      : r.status === 0 ? 'Не вдалося зʼєднатися.' : `Помилка ${r.status} ${String(msg || '').slice(0, 160)}`); e.status = r.status; throw e;
   }
-  if (data.stop_reason === 'refusal') throw new Error('Claude не може відповісти на цей запит.');
-  const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-  if (!text) throw new Error('Claude повернув порожню відповідь.');
+  if (data.stop_reason === 'refusal') throw new Error('ЛАД не може відповісти на цей запит.');
+  const texts = (data.content || []).filter(b => b.type === 'text').map(b => b.text);
+  const text = (opts.web ? texts.join('') : texts.join('')).trim();
+  if (!text) throw new Error('ЛАД не отримав відповіді.');
   return { text, data, provider: 'claude' };
 }
 /** Головний вхід для всіх функцій ЛАД: спершу обраний ШІ, а якщо він не впорався — інший (якщо є ключ).
  *  Без ключа Claude поводиться як раніше — лише Gemini з його повідомленнями про помилку. */
 async function gemini(body, opts = {}) {
   const order = AI.order();
-  if (!order.length) throw new Error('Додайте безкоштовний ключ Gemini у Налаштуваннях.');
-  let first = null;
+  if (!order.length) throw new Error('Додайте ключ у Налаштуваннях → «ШІ для ЛАД».');
+  let first = null, weak = null;
   for (const p of order) {
-    try { return p === 'claude' ? await claude(body, opts) : await geminiOnly(body, opts); }
-    catch (e) { if (!first) first = e; }
+    try {
+      const r = p === 'claude' ? await claude(body, opts) : await geminiOnly(body, opts);
+      if (!opts.accept || opts.accept(r.text)) return r;
+      weak = weak || r; // відповідь є, але порожня по суті («не знаю») — спробуємо інший ШІ
+    } catch (e) { if (!first) first = e; }
   }
+  if (weak) return weak;
   throw first;
 }
 /** Calls Gemini and returns {text, data}. Throws Error with a human message. */
 async function geminiOnly(body, opts = {}) {
-  if (!Keys.has()) throw new Error('Додайте безкоштовний ключ Gemini у Налаштуваннях.');
+  if (!Keys.has()) throw new Error('Додайте ключ у Налаштуваннях → «ШІ для ЛАД».');
   const base = geminiCached() || GEMINI_MODELS;
   const pref = opts.fast ? (base.find(m => m.includes('lite')) || base[0]) : geminiOk;
   const order = pref ? [pref, ...base.filter(m => m !== pref)] : base.slice();
@@ -410,22 +416,22 @@ async function geminiOnly(body, opts = {}) {
     if (r.status === 0) {
       const t = String(r.text || '');
       err = /UnknownHost|ENOTFOUND|Unable to resolve/i.test(t) ? 'Немає підключення до інтернету.'
-        : /Timeout|timed out/i.test(t) ? 'Gemini занадто довго не відповідає. Спробуйте ще раз.'
-        : /SSL|Certificate|handshake/i.test(t) ? 'Помилка захищеного зʼєднання з Gemini. Перевірте дату й час на телефоні.'
-        : `Не вдалося зʼєднатися з Gemini (${t.replace(/^.*?(\w+Exception)/, '$1').slice(0, 80)}).`;
+        : /Timeout|timed out/i.test(t) ? 'ЛАД занадто довго думає. Спробуйте ще раз.'
+        : /SSL|Certificate|handshake/i.test(t) ? 'Помилка захищеного зʼєднання. Перевірте дату й час на телефоні.'
+        : `Не вдалося зʼєднатися (${t.replace(/^.*?(\w+Exception)/, '$1').slice(0, 80)}).`;
     }
     else if ((r.status === 400 && /api key/i.test(msg || '')) || r.status === 401) err = 'Ключ Gemini недійсний. Перевірте його в налаштуваннях.';
-    else if (r.status === 403) err = 'Доступ заборонено (403). Перевірте ключ або чи доступний Gemini API у вашому регіоні.';
-    else if (r.status === 404) err = `Для цього ключа не знайдено доступної моделі Gemini${msg ? ' (' + String(msg).slice(0, 120) + ')' : ''}. Перевірте, що ключ створено в Google AI Studio.`;
-    else if (r.status === 408) err = 'Gemini занадто довго не відповідає. Спробуйте ще раз трохи пізніше.';
-    else if (r.status === 429) err = 'Вичерпано безкоштовний ліміт запитів Gemini. Зачекайте й спробуйте пізніше.';
-    else if (r.status >= 500) err = 'Сервіс Gemini тимчасово недоступний. Спробуйте пізніше.';
+    else if (r.status === 403) err = 'Доступ заборонено (403). Перевірте ключ у розділі «ШІ для ЛАД».';
+    else if (r.status === 404) err = `Для цього ключа не знайдено доступної моделі${msg ? ' (' + String(msg).slice(0, 120) + ')' : ''}. Перевірте, що ключ створено в Google AI Studio.`;
+    else if (r.status === 408) err = 'ЛАД занадто довго думає. Спробуйте ще раз трохи пізніше.';
+    else if (r.status === 429) err = 'У ЛАД зараз забагато запитів. Зачекайте трохи й спробуйте ще раз.';
+    else if (r.status >= 500) err = 'ЛАД тимчасово не може відповісти. Спробуйте пізніше.';
     else err = `Помилка ${r.status}: ${String(msg || '').slice(0, 200)}`;
     const e = new Error(err); e.status = r.status; throw e;
   }
   const cand = data && data.candidates && data.candidates[0];
   const text = cand && cand.content && cand.content.parts ? cand.content.parts.map(p => p.text || '').join('') : '';
-  if (!text) throw new Error('Gemini повернув порожню відповідь. Спробуйте ще раз.');
+  if (!text) throw new Error('ЛАД не отримав відповіді. Спробуйте ще раз.');
   return { text, data, cand };
 }
 function extractJson(text) {
@@ -503,7 +509,7 @@ function pickPhoto(maxSide = 900) {
 const photoField = (id, label = 'Додати фото') => `
   <div class="ph-field" id="phField" data-val="${esc(id || '')}">
     ${id ? `<div class="ph-box"><img data-photo="${esc(id)}" alt=""></div>` : ''}
-    <button class="chip" data-a="phPick">${ICONS.camera.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px;margin-right:4px"')}${id ? 'Змінити фото' : label}</button>
+    <button class="chip ph-chip" data-a="phPick">${lic('camera', 18)}<span>${id ? 'Змінити фото' : label}</span></button>
     ${id ? `<button class="chip" data-a="phRemove">Прибрати</button>` : ''}
   </div>`;
 const photoVal = root => { const f = $('#phField', root); return f ? f.dataset.val || '' : ''; };

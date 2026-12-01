@@ -53,7 +53,7 @@ const Books = {
         'Напиши українською 2–3 речення, про що ця книга, без спойлерів, і жанр 1–2 словами. Якщо не знаєш цієї книги і опису немає — поверни порожні рядки, нічого не вигадуй. ' +
         'Відповідай ЛИШЕ JSON: {"short":"...","genre":"..."}' }] }],
       generationConfig: { temperature: 0.3, responseMimeType: 'application/json', maxOutputTokens: 400 }
-    }, { fast: true, timeout: 20000 });
+    }, { fast: true, timeout: 20000, web: true, accept: t => { try { return !!String(extractJson(t).short || '').trim(); } catch (e) { return false; } } });
     const j = extractJson(text);
     b.short = String(j.short || '').slice(0, 600); if (j.genre && !b.genre) b.genre = String(j.genre).slice(0, 40); b.aiDone = true;
   }
@@ -126,10 +126,10 @@ PAGES.book = p => {
       <div class="row" style="gap:8px;margin-top:12px">${[10, 25, 50].map(n => `<button class="chip grow" data-a="bookAddPages" data-id="${b.id}" data-n="${n}">+${n}</button>`).join('')}</div></div>` : ''}
     ${done ? `<div class="card"><div class="row between"><b>Моя оцінка</b><span class="small muted">${b.finished ? 'прочитано ' + esc(shortDate(b.finished)) : ''}</span></div>
       <div class="bk-stars">${[1, 2, 3, 4, 5].map(n => `<button data-a="bookRate" data-id="${b.id}" data-n="${n}" class="${(b.rating || 0) >= n ? 'on' : ''}" aria-label="${n}">★</button>`).join('')}</div></div>` : ''}
-    ${b.short ? `<h2>Коротко <span class="vc-ai" title="Gemini" style="animation:none"></span></h2><div class="card bk-desc">${esc(b.short)}</div>` : ''}
+    ${b.short ? `<h2>Коротко <span class="vc-ai" title="ЛАД" style="animation:none"></span></h2><div class="card bk-desc">${esc(b.short)}</div>` : ''}
     ${desc ? `<h2>${b.short ? 'Опис видавця' : 'Опис'}</h2><details class="card bk-desc fold-text"><summary><span class="bk-clamp">${esc(desc)}</span><span class="link small">Детальніше</span></summary><div>${esc(desc).replace(/\n/g, '<br>')}</div></details>` : ''}
     ${!b.short && AI.has() ? `<button class="btn ghost card-btn" data-a="bookAi" data-id="${b.id}">✨ Коротко про книгу</button>` : ''}
-    ${!desc && !b.short && !AI.has() ? `<div class="small muted" style="margin:8px 6px">Опису в каталозі немає. Додайте ключ Gemini у налаштуваннях — і він коротко розповість про книгу.</div>` : ''}
+    ${!desc && !b.short && !AI.has() ? `<div class="small muted" style="margin:8px 6px">Опису в каталозі немає. Додайте ключ у розділі «ШІ для ЛАД» — і він коротко розповість про книгу.</div>` : ''}
     <div class="btns"><button class="btn danger" data-a="bookDel" data-id="${b.id}">Видалити</button></div>`
   };
 };
@@ -188,8 +188,8 @@ Object.assign(A, {
   bookRate: d => { const b = S.books.find(x => x.id === d.id); if (!b) return; b.rating = +d.n === b.rating ? 0 : +d.n; save(); render(); },
   bookAi: async d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;
-    toast('✨ Gemini читає про книгу…');
-    try { b.aiDone = false; await Books.ai(b); save(); render(); if (!b.short) toast('Gemini не знає цієї книги'); } catch (e) { toast('❌ ' + e.message); }
+    toast('✨ ЛАД читає про книгу…');
+    try { b.aiDone = false; await Books.ai(b); save(); render(); if (!b.short) toast('ЛАД не знає цієї книги'); } catch (e) { toast('❌ ' + e.message); }
   },
   bookShare: d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;

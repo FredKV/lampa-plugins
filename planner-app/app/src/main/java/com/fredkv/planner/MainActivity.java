@@ -468,7 +468,7 @@ public class MainActivity extends Activity {
                         h.put("anthropic-version", "2026-10-21");
                         h.put("anthropic-beta", "server-side-fallback-2026-07-01");
                     } catch (Exception ignored) {}
-                    r = Net.request("POST", "https://api.anthropic.com/v1/messages", body, h);
+                    r = Net.request("POST", "https://api.anthropic.com/v1/messages", body, h, 95000);
                 }
                 js("window.__httpCb(" + JSONObject.quote(id) + "," + r.code + "," + JSONObject.quote(r.text) + ")");
             }).start();

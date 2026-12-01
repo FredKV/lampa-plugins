@@ -117,7 +117,7 @@ function voiceSheet() {
   const r = v.r, money_ = r.kind === 'expense' || r.kind === 'income', dated = r.kind !== 'shop';
   if (r.kind === 'event' && !r.date) r.date = today();
   if (money_ && !r.date) r.date = today();
-  openSheet(`<h2>Голосом${v.refining ? ' <span class="vc-ai" title="Gemini уточнює"></span>' : ''}</h2><div class="vc-said">«${esc(v.text)}»</div>
+  openSheet(`<h2>Голосом${v.refining ? ' <span class="vc-ai" title="ЛАД уточнює"></span>' : ''}</h2><div class="vc-said">«${esc(v.text)}»</div>
     <div class="seg flat seg-sm vc-kind">${Object.entries(VC_LBL).map(([k, l]) => `<button class="${k === r.kind ? 'on' : ''}" data-a="vcKind" data-v="${k}">${l.split(' ')[1].replace('У', 'Покупки')}</button>`).join('')}</div>
     <div class="field"><input class="input" id="vcTitle" maxlength="200" placeholder="${r.kind === 'shop' ? 'Товари через кому' : 'Що'}" value="${esc(r.kind === 'shop' ? r.items.join(', ') : r.title)}"></div>
     ${money_ ? `<div class="field"><input class="input big" id="vcAmount" inputmode="decimal" placeholder="0 ₴" value="${r.amount || ''}"></div>` : ''}

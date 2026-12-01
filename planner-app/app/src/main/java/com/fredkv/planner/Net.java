@@ -18,11 +18,15 @@ final class Net {
     static Res request(String method, String url, String body) { return request(method, url, body, null); }
 
     static Res request(String method, String url, String body, org.json.JSONObject headers) {
+        return request(method, url, body, headers, 45000);
+    }
+
+    static Res request(String method, String url, String body, org.json.JSONObject headers, int readTimeout) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setRequestMethod(method);
             c.setConnectTimeout(20000);
-            c.setReadTimeout(45000);
+            c.setReadTimeout(readTimeout);
             c.setRequestProperty("Accept", "application/json");
             if (headers != null) {
                 java.util.Iterator<String> it = headers.keys();

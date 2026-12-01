@@ -233,10 +233,10 @@ function builtinRecipe(dish, servings) {
 async function buildRecipe(dish, servings) {
   if (AI.has()) {
     try { return await buildRecipeAI(dish, servings); }
-    catch (e) { const r = builtinRecipe(dish, servings); if (r) { toast('Gemini не відповів — взяв вбудований рецепт'); return r; } throw e; }
+    catch (e) { const r = builtinRecipe(dish, servings); if (r) { toast('ЛАД не відповів — взяв вбудований рецепт'); return r; } throw e; }
   }
   const r = builtinRecipe(dish, servings);
-  if (!r) throw new Error('Без ключа Gemini доступні лише вбудовані рецепти: борщ, вареники, олівʼє, сирники, карбонара, млинці. Додайте безкоштовний ключ у Налаштуваннях, щоб складати рецепт будь-якої страви.');
+  if (!r) throw new Error('Без ключа ШІ доступні лише вбудовані рецепти: борщ, вареники, олівʼє, сирники, карбонара, млинці. Додайте безкоштовний ключ у Налаштуваннях, щоб складати рецепт будь-якої страви.');
   return r;
 }
 async function buildRecipeAI(dish, servings) {
@@ -357,7 +357,7 @@ PAGES.recipe = () => {
   return {
     title: r.dish, html: `
     <div class="card compact-head">
-      <div class="row between"><div><div class="small muted">${r.time ? esc(r.time) + ' · ' : ''}${r.source === 'ai' ? '✨ рецепт від Gemini' : r.source === 'builtin' ? 'вбудований рецепт' : 'мій рецепт'}</div>
+      <div class="row between"><div><div class="small muted">${r.time ? esc(r.time) + ' · ' : ''}${r.source === 'ai' ? '✨ рецепт від ЛАД' : r.source === 'builtin' ? 'вбудований рецепт' : 'мій рецепт'}</div>
         <b>${r.ingredients.length} ${plural(r.ingredients.length, 'інгредієнт', 'інгредієнти', 'інгредієнтів')} · купити ${need}</b></div>
         <div class="servings"><button data-a="rcSrv" data-d="-1">−</button><b>${r.servings}</b><button data-a="rcSrv" data-d="1">+</button></div></div>
     </div>

@@ -1021,7 +1021,7 @@ async function pickDate(p, id, v) {
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"ok":true}' }] }) }); });
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
     const noClaude = await q.evaluate(async () => { Keys.set('AQ.testkey1234567890abcdef'); try { await gemini({ contents: [{ parts: [{ text: 'x' }] }] }); return 'ok'; } catch (e) { return e.message; } });
-    ok(/ліміт/.test(noClaude) && !calls.some(c => c.startsWith('claude')), 'без ключа Claude — лише повідомлення Gemini, Claude не викликається ' + noClaude);
+    ok(/забагато запитів/.test(noClaude) && !calls.some(c => c.startsWith('claude')), 'без ключа Claude — звичайне повідомлення від ЛАД, Claude не викликається ' + noClaude);
     const withClaude = await q.evaluate(async () => { ClaudeKeys.set('sk-ant-test-1234567890'); const r = await gemini({ contents: [{ parts: [{ text: 'x' }] }], generationConfig: { responseMimeType: 'application/json' } }); return r.text; });
     ok(withClaude === '{"ok":true}' && calls.includes('claude:claude-opus-5-5:2026-10-21'), 'Gemini не впорався → відповідь від Claude ' + calls.join(','));
     calls.length = 0;
@@ -1030,6 +1030,14 @@ async function pickDate(p, id, v) {
     await q.evaluate(() => { S.settings.ai = 'gemini'; save(); go('home'); A.settings(); }); await q.waitForTimeout(300);
     await q.click('[data-a=stOpen][data-v=ai]'); await q.waitForTimeout(300);
     ok(await q.locator('#sheetBody [data-a=useg], #sheetBody .seg button').count() >= 2, '«ШІ для ЛАД»: Gemini і Claude в одному розділі, можна обрати, кого питати першим');
+    // Gemini відповів «не знаю» (порожній опис) → ЛАД питає Claude з веб-пошуком
+    await q.unroute('**/generativelanguage.googleapis.com/**'); await q.unroute('**/api.anthropic.com/**');
+    let tools = null;
+    await q.route('**/generativelanguage.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"short":"","genre":""}' }] } }] }) }));
+    await q.route('**/api.anthropic.com/**', r => { tools = JSON.parse(r.request().postData()).tools;
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"short":"Роман про юнака Еміля.","genre":"Роман"}' }] }) }); });
+    const bk = await q.evaluate(async () => { S.settings.ai = 'gemini'; const b = { id: 'bx', title: 'Книга Еміля', authors: 'Ілларіон Павлюк', status: 'want' }; S.books.push(b); await Books.ai(b); return b.short; });
+    ok(bk === 'Роман про юнака Еміля.' && tools && tools[0].type === 'web_search_20260209', 'Gemini не знає книги → ЛАД питає Claude з пошуком в інтернеті ' + bk);
     ok(ea.length === 0, 'без JS-помилок (ШІ) ' + ea.join('; '));
     await q.close();
   }
