@@ -154,7 +154,7 @@ function homePager() {
       <div class="grow" style="min-width:0"><div class="title">День народження: ${esc(b.p.name)}</div><div class="meta">${b.age ? b.age + ' ' + plural(b.age, 'рік', 'роки', 'років') : 'Не забудь привітати'}</div><div class="meta">Весь день</div></div></div>`;
   const shortDay = ds => { const k = diffDays(today(), ds); if (k === 0) return 'Сьогодні'; if (k === 1) return 'Завтра'; if (k === -1) return 'Вчора'; const x = parseYmd(ds); return `${x.getDate()} ${MONTHS_SHORT[x.getMonth()]}`; };
   const sub2 = [DP ? shortDay(DP) : 'Усі плани', shortDay(DE), shortDay(D)];
-  const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-roll" style="transform:translateY(${i === U.hpIdx ? -50 : 0}%)"><span class="hp-l">${name}</span><span class="hp-l">${sub2[i]}<i class="hp-chev"></i></span></span></button>`;
+  const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-roll" style="transform:translateY(${i === U.hpIdx ? -50 : 0}%)"><span class="hp-l">${name}</span><span class="hp-l">${i === 2 ? name : `${sub2[i]}<i class="hp-chev"></i>`}</span></span></button>`; // Цілі — без зміни підпису
   const head = n => `<div class="lc-head"><div class="row" style="gap:10px"><h2>${isT ? 'Сьогодні' : esc(dateLabel(D))}</h2><span class="lc-cnt">${n}</span></div>
       <button class="lc-date ${U.hpCal ? 'open' : ''}" data-a="hpCal" aria-label="Обрати дату">${esc(dayLabel)}<i class="hp-chev"></i></button></div>`;
   const tasks = !DP ? S.tasks.slice().sort((a, b) => (a.done - b.done) || taskSort(a, b)) : S.tasks.filter(t => t.due === DP).sort((a, b) => (a.done - b.done) || taskSort(a, b));

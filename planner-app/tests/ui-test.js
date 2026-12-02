@@ -770,7 +770,7 @@ async function pickDate(p, id, v) {
     const evd = await q.evaluate(() => { U.hpIdx = 1; render(); A.hpCal(); A.hpPick({ d: addDays(today(), 1) }); return { t: $('#hpager > section:nth-child(2) .lc-pick').textContent.trim(), p: U.planDate }; });
     ok(/Завтра/.test(evd.t) && evd.p === '', 'Події: за замовчуванням сьогодні, через стрілочку — інший день ' + JSON.stringify(evd));
     const sl = await q.evaluate(() => { U.planDate = ''; U.hpIdx = 0; render(); return $$('#hpStrip .hp-slot').map(x => x.textContent.replace(/\s+/g, ' ').trim()); });
-    ok(/Плани.*Усі плани/.test(sl[0]) && /Події.*(Сьогодні|Завтра)/.test(sl[1]) && /Цілі.*(Сьогодні|Вчора|Завтра|\d)/.test(sl[2]), 'підпис вкладки прокручується з назви в «Усі плани» / «Сьогодні» ' + JSON.stringify(sl));
+    ok(/Плани.*Усі плани/.test(sl[0]) && /Події.*(Сьогодні|Завтра)/.test(sl[1]) && /^Цілі[^А-Яа-яІіЇїЄє]*Цілі/.test(sl[2]) && !/Сьогодні|Вчора|Завтра/.test(sl[2]), 'підпис Планів і Подій прокручується в «Усі плани» / «Сьогодні», Цілі — без змін ' + JSON.stringify(sl));
     await q.evaluate(() => { U.evDate = ''; U.hpIdx = 0; render(); });
     ok(e2.length === 0, 'без JS-помилок (перегортання) ' + e2.join('; '));
     await q.close();
