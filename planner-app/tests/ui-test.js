@@ -1080,6 +1080,36 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8pq. Якість підбору продуктів');
+  {
+    const q = await ctx.newPage(); const eq = []; q.on('pageerror', e => eq.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r = await q.evaluate(() => {
+      const o = (title, price, packG) => ({ title, price, packG, kg: false, vol: false, packCount: 0, inStock: true });
+      const mince = normIngredient({ name: 'Фарш яловичо-свинячий', qty: 500, unit: 'г', grams: 500, query: 'фарш', must: ['фарш'] });
+      const m = bestOffers([o('Фарш рибний з лососевих сортів риби 500г', 74.8, 500), o('Фарш курячий 500г', 80, 500), o('Фарш яловичо-свинячий охолоджений 500г', 120, 500), o('Фарш рослинний соєвий 300г', 60, 300)], mince).map(x => x.title);
+      const nut = normIngredient({ name: 'Мускатний горіх', qty: 1, unit: 'ч. л.', grams: 3, query: 'мускатний горіх', must: ['мускат'] });
+      const n = bestOffers([o('Мускатний горіх мелений 10г', 35, 10), o('Приправа мускатний горіх 15г', 30, 15)], nut).map(x => x.title);
+      const fish = normIngredient({ name: 'Фарш рибний', qty: 500, unit: 'г', grams: 500, query: 'фарш рибний', must: ['фарш'] });
+      const f = bestOffers([o('Фарш рибний з лососевих сортів риби 500г', 74.8, 500), o('Фарш свинячий 500г', 90, 500)], fish).map(x => x.title);
+      return { m, n, f };
+    });
+    ok(r.m.length === 1 && /яловичо-свинячий/.test(r.m[0]), 'мʼясний фарш: не рибний, не курячий і не рослинний, а саме яловичо-свинячий ' + JSON.stringify(r.m));
+    ok(r.n.length >= 1 && r.n.some(t => /мелений/.test(t)), 'мускатний горіх мелений знаходиться (для спецій «мелений» — не стоп-слово) ' + JSON.stringify(r.n));
+    ok(r.f.length === 1 && /рибний/.test(r.f[0]), 'рибний фарш: свинячий не пропонується ' + JSON.stringify(r.f));
+    // ШІ прибирає те, що не підходить
+    await q.route('**/generativelanguage.googleapis.com/**', rt => rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"ok":{"0":[1]}}' }] } }] }) }));
+    const v = await q.evaluate(async () => {
+      Keys.set('AQ.testkey1234567890abcdef');
+      const ing = { id: 'i1', name: 'Томати у власному соку', query: 'томати' };
+      const res = { cells: { 'i1|atb': [{ title: 'Соус томатний 300г' }, { title: 'Томати очищені у власному соку 400г' }] } };
+      await vetOffers([ing], res); return res.cells['i1|atb'].map(x => x.title);
+    });
+    ok(v.length === 1 && /власному соку/.test(v[0]), 'ЛАД перевіряє знайдені товари і прибирає невідповідні ' + JSON.stringify(v));
+    ok(eq.length === 0, 'без JS-помилок (підбір продуктів) ' + eq.join('; '));
+    await q.close();
+  }
+
   console.log('8b. Улюблені продукти');
   {
     const fx = n => path.join(__dirname, 'fixtures', n);

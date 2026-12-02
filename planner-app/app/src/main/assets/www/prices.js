@@ -158,6 +158,33 @@ function searchSpec(ing) {
   const exclude = [...new Set([...(ing.exclude || []), ...DEFAULT_EXCLUDE])].map(s => s.toLowerCase()).filter(e => !own.includes(e) && !must.some(m => m.startsWith(e) || e.startsWith(m)));
   return { query, must, exclude };
 }
+/* групи продуктів, які не можна плутати: шукаєш м'ясний фарш — рибний не підходить */
+const KINDS = {
+  meat: ['свин', 'ялов', 'телят', 'мясн', 'мясо', 'курк', 'курят', 'курин', 'бройл', 'індич', 'качин', 'качк', 'кроля', 'кролик', 'барани', 'бекон', 'шинк', 'фарш'],
+  fish: ['риб', 'лосос', 'сьомг', 'оселед', 'тунц', 'тунець', 'скумбр', 'хек', 'минта', 'тріск', 'форел', 'короп', 'судак', 'щук', 'краб', 'кревет', 'кальмар', 'мідії', 'мідій', 'морепрод', 'ікр', 'шпрот', 'сардин', 'анчоус'],
+  plant: ['рослин', 'соєв', 'веган', 'вегетар', 'пісний', 'нутов']
+};
+const kindsOf = text => { const tk = tokens(text).map(t => t.replace(/ʼ|'/g, '')); const out = new Set();
+  Object.entries(KINDS).forEach(([k, ws]) => { if (tk.some(t => ws.some(w => t.startsWith(w)))) out.add(k); }); return out; };
+/** товар «чужої» групи: для м'яса — риба чи рослинне, для риби — м'ясо */
+function kindClash(offer, ing) {
+  const want = kindsOf(ing.name + ' ' + (ing.query || '')); if (!want.size) return false;
+  const want2 = new Set(want); if (want2.has('fish')) want2.delete('meat'); // «фарш рибний» — це риба
+  const has = kindsOf(offer.title);
+  if (want2.has('meat') && !want2.has('fish')) return has.has('fish') || (has.has('plant') && !want2.has('plant'));
+  if (want2.has('fish')) return [...has].some(k => k === 'meat' && !tokens(offer.title).some(t => KINDS.fish.some(w => t.startsWith(w))));
+  return false;
+}
+/* спеції, сухі трави, борошно тощо часто «мелені» — для них ці стоп-слова не діють */
+const SPICE = ['мускат', 'кориц', 'паприк', 'куркум', 'імбир', 'гвоздик', 'кардамон', 'орегано', 'базилік', 'чебрец', 'розмарин', 'перець', 'кмин', 'коріандр', 'ваніл', 'спеці', 'приправ', 'хмелі', 'зіра', 'карі', 'гірчиц'];
+const isSpice = ing => tokens(ing.name + ' ' + (ing.query || '')).some(t => SPICE.some(w => t.startsWith(w)));
+const STOP_SHORT = new Set(['для', 'або', 'без', 'свіжий', 'свіжа', 'свіже', 'свіжі', 'шт', 'кг', 'грам', 'упак']);
+/** наскільки назва товару схожа на потрібне (кількість спільних основ слів) */
+function relevance(offer, ing) {
+  const want = [...new Set(tokens(ing.name + ' ' + (ing.query || '')).filter(w => w.length >= 4 && !STOP_SHORT.has(w)).map(w => w.slice(0, 4)))];
+  const tk = tokens(offer.title);
+  return want.filter(s => tk.some(t => t.startsWith(s))).length;
+}
 /** All key stems present, one of them among the first words (the product type), no excluded words. */
 function matches(offer, spec) {
   const tk = tokens(offer.title), head = tk.slice(0, 3);
@@ -188,8 +215,17 @@ function costFor(offer, ing) {
   };
 }
 function bestOffers(list, ing) {
-  const spec = searchSpec(ing);
-  return list.filter(o => o.price > 0 && matches(o, spec)).map(o => ({ ...o, ...costFor(o, ing) })).filter(o => o.cost > 0)
+  const spec = searchSpec(ing), spice = isSpice(ing);
+  const ok = (o, sp) => o.price > 0 && matches(o, sp) && !kindClash(o, ing);
+  // для спецій «мелений», «приправа» тощо — не стоп-слова
+  const strict = spice ? { ...spec, exclude: spec.exclude.filter(e => !['мелен', 'приправ', 'кориц', 'ваніл', 'сушен', 'гранул'].includes(e)) } : spec;
+  let found = list.filter(o => ok(o, strict));
+  // нічого — м'якше: ключове слово будь-де в назві, лише власні стоп-слова інгредієнта
+  if (!found.length) { const soft = { ...spec, exclude: (ing.exclude || []).map(s => s.toLowerCase()) }; found = list.filter(o => o.price > 0 && !kindClash(o, ing) && soft.must.every(m => tokens(o.title).some(t => t.startsWith(m))) && !soft.exclude.some(e => tokens(o.title).some(t => t.startsWith(e)))); }
+  // спершу найсхожіші за назвою (фарш яловичо-свинячий, а не просто «фарш»), серед них — найдешевші
+  const scored = found.map(o => ({ ...o, ...costFor(o, ing), rel: relevance(o, ing) })).filter(o => o.cost > 0);
+  const top = Math.max(0, ...scored.map(o => o.rel));
+  return scored.filter(o => o.rel >= top)
     .sort((a, b) => (a.inStock === false) - (b.inStock === false) || (!a.exact) - (!b.exact) || a.cost - b.cost || (a.perKg || 1e9) - (b.perKg || 1e9));
 }
 
@@ -204,6 +240,7 @@ function normIngredient(i) {
   return {
     id: uid(), name, ...amt, query: String(i.query || '').slice(0, 60), must: Array.isArray(i.must) ? i.must.slice(0, 3).map(String) : [],
     exclude: Array.isArray(i.exclude) ? i.exclude.slice(0, 10).map(String) : [],
+    alts: Array.isArray(i.alts) ? i.alts.slice(0, 3).map(x => String(x).slice(0, 40)).filter(Boolean) : [],
     have: !!i.pantry || PANTRY.some(p => name.toLowerCase().includes(p))
   };
 }
@@ -217,11 +254,12 @@ function recipePrompt(dish, servings) {
 - count — кількість штук, якщо unit "шт", інакше 0
 - query — короткий пошуковий запит для каталогу супермаркету (1–3 слова, напр. "буряк", "лопатка свиняча", "томатна паста")
 - must — 1–2 основи слів без закінчень, які обовʼязково є в назві потрібного товару (напр. ["буряк"], ["свин"], ["томат","паст"])
-- exclude — основи слів, яких не має бути в назві (напр. для сирого буряка ["варен","корейськ"])
+- exclude — основи слів, яких не має бути в назві (напр. для сирого буряка ["варен","корейськ"]; для мʼясного фаршу ["риб","лосос","курк"] якщо потрібна свинина/яловичина)
+- alts — 1–3 інші назви, під якими цей товар продають у магазинах (напр. для "Листи для лазаньї" — ["лазанья","lasagne","паста лазанья"]; для "Мускатний горіх" — ["мускатний горіх мелений","мускатний горіх"])
 - pantry — true для солі, перцю, води, лаврового листа та спецій, що зазвичай є вдома
 Також: time — орієнтовний час, steps — 3–8 коротких кроків.
 НЕ вказуй ціни. Відповідай ЛИШЕ JSON:
-{"dish":"Назва","servings":${servings},"time":"~1 год","ingredients":[{"name":"Буряк","qty":2,"unit":"шт","grams":500,"count":2,"query":"буряк","must":["буряк"],"exclude":["варен"],"pantry":false}],"steps":["..."]}
+{"dish":"Назва","servings":${servings},"time":"~1 год","ingredients":[{"name":"Буряк","qty":2,"unit":"шт","grams":500,"count":2,"query":"буряк","must":["буряк"],"exclude":["варен"],"alts":["буряк столовий"],"pantry":false}],"steps":["..."]}
 Якщо це не страва — {"error":"коротке пояснення"}.`;
 }
 function builtinRecipe(dish, servings) {
@@ -263,6 +301,28 @@ async function pool(tasks, n, onDone) {
   await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, run));
 }
 const DP = { loading: false, err: '', progress: 0, view: 'combined' };
+/** ШІ дивиться на знайдені назви товарів і прибирає те, що не підходить до рецепта
+ *  (рибний фарш замість мʼясного, соус замість томатів тощо). Без ключа — лише звичайний підбір. */
+async function vetOffers(ings, res) {
+  if (!AI.has()) return;
+  const lists = ings.map(ing => [...new Set(Object.keys(res.cells).filter(k => k.startsWith(ing.id + '|')).flatMap(k => res.cells[k].map(o => o.title)))].slice(0, 14));
+  if (!lists.some(l => l.length)) return;
+  const el = $('#dpProgT'); if (el) el.textContent = 'Перевіряю, чи це ті продукти…';
+  const prompt = 'Я шукаю в українських супермаркетах продукти для рецепта. Для кожного інгредієнта є список назв знайдених товарів. ' +
+    'Познач, які товари справді підходять як цей інгредієнт (той самий продукт: мʼясний фарш — не рибний і не рослинний; сирі томати — не соус; листи для лазаньї — так, сухі; мускатний горіх — цілий чи мелений підходить). ' +
+    'Не підходять готові страви, соуси, снеки, інший вид мʼяса чи риби, ніж потрібно.\n' +
+    ings.map((ing, i) => `${i}. ${ing.name}${ing.query ? ' (' + ing.query + ')' : ''}:\n` + lists[i].map((t, j) => `  ${j}) ${t}`).join('\n')).join('\n') +
+    '\nВідповідай ЛИШЕ JSON: {"ok":{"0":[номери товарів, що підходять],"1":[...]}}';
+  try {
+    const { text } = await gemini({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }, { fast: true, timeout: 25000 });
+    const ok = (extractJson(text) || {}).ok; if (!ok || typeof ok !== 'object') return;
+    ings.forEach((ing, i) => {
+      if (!Array.isArray(ok[i]) && !Array.isArray(ok[String(i)])) return; // ШІ про цей інгредієнт нічого не сказав — лишаємо як є
+      const good = new Set((ok[i] || ok[String(i)]).map(j => lists[i][+j]).filter(Boolean));
+      Object.keys(res.cells).filter(k => k.startsWith(ing.id + '|')).forEach(k => { res.cells[k] = res.cells[k].filter(o => good.has(o.title)); });
+    });
+  } catch (e) { /* без перевірки — звичайний підбір */ }
+}
 async function runSearch(recipe) {
   const ings = recipe.ingredients.filter(i => !i.have && (i.grams || i.count));
   if (!ings.length) { toast('Усі інгредієнти позначено як наявні вдома'); return; }
@@ -276,14 +336,20 @@ async function runSearch(recipe) {
   stores.forEach((st, si) => ings.forEach(ing => tasks.push(async () => {
     const meta = res.stores[si];
     try {
-      const list = await fetchOffers(st, searchSpec(ing).query);
-      const offers = bestOffers(list, ing).slice(0, 4);
+      let offers = bestOffers(await fetchOffers(st, searchSpec(ing).query), ing);
+      // не знайшлось — пробуємо інші назви товару (від ШІ або коротший запит)
+      const alts = [...(ing.alts || []), tokens(searchSpec(ing).query).filter(w => w.length > 3).sort((a, b) => b.length - a.length)[0]]
+        .filter(q => q && q.toLowerCase() !== searchSpec(ing).query);
+      for (const q of [...new Set(alts)].slice(0, 3)) { if (offers.length) break; offers = bestOffers(await fetchOffers(st, q), { ...ing, query: q, must: [] }); }
+      offers = offers.slice(0, 6);
       res.cells[ing.id + '|' + st.key] = offers.map(o => ({ title: o.title, url: o.url, img: o.img, price: round2(o.price), cost: o.cost, buy: o.buy, perKg: o.perKg, unitLbl: o.unitLbl, inStock: o.inStock, exact: o.exact, kg: o.kg }));
       meta.ok++;
     } catch (e) { meta.fail++; meta.err = /HTTP 4|HTTP 5/.test(e.message) ? 'сервіс магазину відповів помилкою' : 'немає зʼєднання'; }
   })));
   await pool(tasks, 6, () => { done++; DP.progress = done / total; const el = $('#dpProg'); if (el) { el.style.width = Math.round(DP.progress * 100) + '%'; $('#dpProgT').textContent = `${done} з ${total} запитів`; } });
   res.stores.forEach(s => { s.failed = s.ok === 0 && s.fail > 0; });
+  await vetOffers(ings, res);
+  Object.keys(res.cells).forEach(k => { res.cells[k] = res.cells[k].slice(0, 4); });
   recipe.results = res; recipe.plan = { mode: 'combined', store: '', picks: {} };
   DP.loading = false;
   if (res.stores.every(s => s.failed)) DP.err = 'Не вдалося отримати ціни з жодного магазину. Перевірте підключення до інтернету.';
