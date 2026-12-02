@@ -126,40 +126,48 @@ VIEWS.home = () => `
     ${typeof Weather !== 'undefined' ? Weather.mini() : ''}
     ${homePager()}`;
 /* «+» adds what the open tab shows: plan, goal or event (for the chosen date) */
-FABS.home = () => { const D = U.hpDate || today(), i = $('#hpager') ? U.hpIdx : 0; if (i === 2) goalSheet(); else if (i === 1) eventSheet(null, D); else taskSheet(null, U.hpDate); };
+FABS.home = () => { const i = $('#hpager') ? U.hpIdx : 0; if (i === 2) goalSheet(); else if (i === 1) eventSheet(null, U.evDate || today()); else taskSheet(null, U.planDate); };
 
 /* Home: «Цілі на сьогодні» ⇄ «Мої плани» — swipe pager; the tab strip slides with the pages, dots below */
 U.hpIdx = U.hpIdx || 0;
-U.hpDate = '';
+U.hpDate = '';   // Цілі: '' = сьогодні
+U.planDate = ''; // Плани: '' = усі плани
+U.evDate = '';   // Події: '' = сьогодні
 U.hpCal = null; // {y, m} when the dropdown calendar is open
+/** обраний день вкладки, яка зараз відкрита ('' у Планах = усі) */
+const hpSelOf = i => i === 0 ? U.planDate : i === 1 ? (U.evDate || today()) : (U.hpDate || today());
+const hpTitle = ds => ds === today() ? 'Сьогодні' : esc(dateLabel(ds));
 function homePager() {
   const D = U.hpDate || today(), isT = D === today(), d = parseYmd(D);
   const pend = isT ? Goals.late().length : 0, waitN = isT ? Goals.pending().length : 0;
   const dayLabel = `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
-  const ev = S.events.filter(e => repeatsOn(e.date, e.repeat, D)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
-  const bds = typeof Birthdays !== 'undefined' ? Birthdays.upcoming(366).filter(b => b.date === D || (isT && b.days === 0)) : [];
+  const DE = U.evDate || today(), evT = DE === today();
+  const ev = S.events.filter(e => repeatsOn(e.date, e.repeat, DE)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
+  const bds = typeof Birthdays !== 'undefined' ? Birthdays.upcoming(366).filter(b => b.date === DE || (evT && b.days === 0)) : [];
+  const DP = U.planDate;
+  // заголовок картки зі стрілочкою, що відкриває календар
+  const pickHead = (title, n) => `<div class="lc-head"><button class="lc-pick ${U.hpCal ? 'open' : ''}" data-a="hpCal" aria-label="Обрати день"><h2>${title}</h2>${lic('chevron-down', 20)}</button><span class="lc-cnt">${n}</span><span class="grow"></span></div>`;
   const N = 3; U.hpN = N; if (U.hpIdx > N - 1) U.hpIdx = N - 1;
   const evRow = e => `<div class="item row-ic" data-a="eventEdit" data-id="${e.id}"><span class="ic-sq ${e.important ? 'ic-birthday' : 'ic-event'}">${lic(e.important ? 'star' : 'calendar-days')}</span>
       <div class="grow" style="min-width:0"><div class="title">${esc(e.title)}</div>${e.note ? `<div class="meta">${esc(e.note)}</div>` : ''}<div class="meta">${e.time ? esc(e.time) : 'Весь день'}</div></div></div>`;
   const bdRow = b => `<div class="item row-ic" data-a="go" data-page="person" data-id="${b.p.id}"><span class="ic-sq ic-birthday">${lic('gift')}</span>
       <div class="grow" style="min-width:0"><div class="title">День народження: ${esc(b.p.name)}</div><div class="meta">${b.age ? b.age + ' ' + plural(b.age, 'рік', 'роки', 'років') : 'Не забудь привітати'}</div><div class="meta">Весь день</div></div></div>`;
-  // the tab keeps two identical lines so the existing roll animation stays still
-  const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-roll" style="transform:translateY(${i === U.hpIdx ? -100 : 0}%)"><span class="hp-l">${name}</span><span class="hp-l">${name}</span></span></button>`;
+  const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-l">${name}</span></button>`;
   const head = n => `<div class="lc-head"><div class="row" style="gap:10px"><h2>${isT ? 'Сьогодні' : esc(dateLabel(D))}</h2><span class="lc-cnt">${n}</span></div>
       <button class="lc-date ${U.hpCal ? 'open' : ''}" data-a="hpCal" aria-label="Обрати дату">${esc(dayLabel)}<i class="hp-chev"></i></button></div>`;
-  const tasks = isT ? S.tasks.slice().sort((a, b) => (a.done - b.done) || taskSort(a, b)) : S.tasks.filter(t => t.due === D).sort(taskSort);
+  const tasks = !DP ? S.tasks.slice().sort((a, b) => (a.done - b.done) || taskSort(a, b)) : S.tasks.filter(t => t.due === DP).sort((a, b) => (a.done - b.done) || taskSort(a, b));
   const doneN = S.tasks.filter(t => t.done).length;
   const empty = (ic, text, btn) => `<div class="lc-empty"><span class="ic-sq">${lic(ic)}</span><div>${text}</div>${btn || ''}</div>`;
   return `<div class="hp-row"><div class="hp-strip ${U.hpCal ? 'cal-open' : ''}" id="hpStrip"><span class="hp-pill" id="hpPill" style="width:calc((100% - 8px) / ${N});transform:translateX(${U.hpIdx * 100}%)"></span>
       ${slot(0, 'Плани')}${slot(1, `Події${ev.length + bds.length ? ` <i class="hp-badge blue">${ev.length + bds.length}</i>` : ''}`)}${slot(2, `Цілі${pend ? ` <i class="hp-badge">${pend}</i>` : ''}`)}</div>
 </div>
-    ${U.hpCal ? hpCalHtml(D) : ''}
+    ${U.hpCal ? hpCalHtml(hpSelOf(U.hpIdx)) : ''}
     <div class="hp-dots" id="hpDots">${[...Array(N).keys()].map(i => `<i data-a="hpGo" data-i="${i}" class="${i === U.hpIdx ? 'on' : ''}"></i>`).join('')}</div>
     <div class="hpager" id="hpager">
-      <section><div class="card list-card">${head(tasks.filter(t => !t.done).length)}
-        ${tasks.length ? `<div class="lc-rows">${tasks.map(taskRow).join('')}</div>` : empty('list-todo', isT ? 'Планів поки немає' : `На ${dateLabel(D).toLowerCase()} планів немає`, `<button class="btn sm" data-a="${isT ? 'taskNew' : 'hpAddTask'}">Додати план</button>`)}
-        ${isT && doneN ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${doneN})</button>` : ''}</div></section>
-      <section><div class="card list-card">${head(ev.length + bds.length)}
+      <section><div class="card list-card">${pickHead(DP ? hpTitle(DP) : 'Усі плани', tasks.filter(t => !t.done).length)}
+        ${tasks.length ? `<div class="lc-rows">${tasks.map(taskRow).join('')}</div>` : empty('list-todo', !DP ? 'Планів поки немає' : `На ${dateLabel(DP).toLowerCase()} планів немає`, `<button class="btn sm" data-a="${!DP ? 'taskNew' : 'hpAddTask'}">Додати план</button>`)}
+        ${!DP && doneN ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${doneN})</button>` : ''}</div></section>
+      <section><div class="card list-card">${pickHead(hpTitle(DE), ev.length + bds.length)}
         ${ev.length + bds.length ? `<div class="lc-rows">${bds.map(bdRow).join('')}${ev.map(evRow).join('')}</div>` : empty('calendar-days', 'Подій на цей день немає', `<button class="btn sm" data-a="eventNew">Додати подію</button>`)}</div></section>
       <section><div class="card list-card">${head(S.goals.length)}
         ${S.goals.length ? `<div class="lc-rows">${S.goals.map(g => goalRow(g, D)).join('')}</div>
@@ -173,14 +181,14 @@ function hpCalHtml(sel) {
   for (let dd = 1; dd <= days; dd++) { const ds = ymd(new Date(y, m, dd)); cells += `<button data-a="hpPick" data-d="${ds}" class="${ds === sel ? 'sel' : ''} ${ds === tdy ? 'tdy' : ''}">${dd}</button>`; }
   return `<div class="card hp-cal"><div class="row between"><button class="nav-btn sm" data-a="hpCalNav" data-d="-1">‹</button><b>${MONTHS[m]} ${y}</b><button class="nav-btn sm" data-a="hpCalNav" data-d="1">›</button></div>
     <div class="hp-cal-g">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'].map(w => `<span class="muted">${w}</span>`).join('')}${cells}</div>
-    ${sel !== tdy ? `<button class="chip card-bg" style="margin-top:8px" data-a="hpPick" data-d="${tdy}">Сьогодні</button>` : ''}</div>`;
+    ${U.hpIdx !== 0 && sel !== tdy ? `<button class="chip card-bg" style="margin-top:8px" data-a="hpPick" data-d="${tdy}">Сьогодні</button>` : ''}</div>`;
 }
 let hpLastK = null;
 function hpSync(idx) {
   const pg = $('#hpager'); if (!pg) return;
   const x = Math.max(0, Math.min((U.hpN || 2) - 1, idx === undefined ? pg.scrollLeft / pg.clientWidth : idx)), k = Math.round(x);
   const pill = $('#hpPill'); if (pill) pill.style.transform = `translateX(${x * 100}%)`;
-  $$('#hpStrip .hp-slot').forEach((el, i) => { const t = Math.max(0, 1 - Math.abs(x - i)); el.firstChild.style.transform = `translateY(${-t * 50}%)`; el.classList.toggle('on', i === k); });
+  $$('#hpStrip .hp-slot').forEach((el, i) => el.classList.toggle('on', i === k));
   $$('.hp-dots i').forEach((d, i) => d.classList.toggle('on', i === k));
   if (hpLastK !== null && k !== hpLastK && typeof haptic === 'function') haptic('tick');
   hpLastK = k;
@@ -206,10 +214,15 @@ AFTER_RENDER.push(() => {
 });
 Object.assign(A, {
   hpSlot: d => { if (+d.i === U.hpIdx) A.hpCal(); else A.hpGo(d); },
-  hpCal: () => { if (U.hpCal) U.hpCal = null; else { const d = parseYmd(U.hpDate || today()); U.hpCal = { y: d.getFullYear(), m: d.getMonth() }; } render(); },
+  hpCal: () => { if (U.hpCal) U.hpCal = null; else { const d = parseYmd(hpSelOf(U.hpIdx) || today()); U.hpCal = { y: d.getFullYear(), m: d.getMonth() }; } render(); },
   hpCalNav: d => { let { y, m } = U.hpCal; m += +d.d; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } U.hpCal = { y, m }; render(); },
-  hpPick: d => { U.hpDate = d.d === today() ? '' : d.d; U.hpCal = null; render(); },
-  hpAddTask: () => taskSheet(null, U.hpDate)
+  hpPick: d => {
+    if (U.hpIdx === 0) U.planDate = d.d === U.planDate ? '' : d.d; // той самий день ще раз — знову всі плани
+    else if (U.hpIdx === 1) U.evDate = d.d === today() ? '' : d.d;
+    else U.hpDate = d.d === today() ? '' : d.d;
+    U.hpCal = null; render();
+  },
+  hpAddTask: () => taskSheet(null, U.planDate)
 });
 A.addChooser = () => {
   const row = (ic, cls, label, attrs) => `<button class="ch-row" ${attrs}><span class="ic-sq ${cls}">${lic(ic)}</span><span class="grow">${label}</span>${lic('chevron-right', 20, 'muted')}</button>`;

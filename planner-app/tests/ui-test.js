@@ -742,20 +742,34 @@ async function pickDate(p, id, v) {
     await q.evaluate(() => { S.goals.push({ id: 'g1', type: 'habit', title: 'Читати', per: 'day', log: {}, attempts: [] }); S.tasks.push({ id: 't1', title: 'Помити авто', prio: 2, due: '', done: false, note: '' }); save(); go('home'); });
     await q.waitForTimeout(300);
     // дизайн Figma: «Плани · Цілі · Події», дата — у шапці картки «Сьогодні»
-    ok(await q.locator('#hpager > section').count() === 3 && await q.evaluate(() => $$('#hpStrip .hp-slot').length === 3 && !/\d\d\.\d\d\.\d{4}/.test($('#hpStrip').textContent) && /\d+ [а-яіїє]+/.test($('#hpager > section .lc-date').textContent)), 'смужка «Плани · Цілі · Події», дата — у шапці картки');
+    ok(await q.locator('#hpager > section').count() === 3 && await q.evaluate(() => $$('#hpStrip .hp-slot').length === 3 && !/\d\d\.\d\d\.\d{4}/.test($('#hpStrip').textContent) && /Усі плани/.test($('#hpager > section:nth-child(1) .lc-pick').textContent) && /Сьогодні/.test($('#hpager > section:nth-child(2) .lc-pick').textContent)), 'смужка з трьох вкладок: «Усі плани» та «Сьогодні» в Подіях, зі стрілочкою календаря');
     ok(await q.evaluate(() => /Плани/.test($('#hpStrip .hp-slot[data-i="0"]').textContent) && /Події/.test($('#hpStrip .hp-slot[data-i="1"]').textContent) && /Цілі/.test($('#hpStrip .hp-slot[data-i="2"]').textContent)), 'порядок вкладок: «Плани · Події · Цілі»');
     await q.click('#hpStrip .hp-slot[data-i="2"]'); await q.waitForTimeout(700);
     ok(await q.evaluate(() => U.hpIdx === 2 && Math.abs($('#hpager').scrollLeft - 2 * $('#hpager').clientWidth) < 2 && !!$('#hpager > section:nth-child(3) [data-a=goalCheck]')), 'натискання на «Цілі» перегортає на цілі');
     await q.click('[data-a=goalCheck]'); await q.waitForTimeout(200);
     ok(await q.evaluate(() => U.hpIdx === 2 && $('#hpager').scrollLeft > $('#hpager').clientWidth + 100), 'після відмітки сторінка не стрибає');
     await q.evaluate(() => { const pg = $('#hpager'); pg.style.scrollSnapType = 'none'; pg.scrollLeft = pg.clientWidth * .3; hpSync(); });
-    ok(await q.evaluate(() => /translateX\(3\d/.test($('#hpPill').style.transform) && /translateY\(-15/.test($('#hpStrip .hp-slot[data-i="1"] .hp-roll').style.transform)), 'перемикач рухається синхронно з карткою (30% свайпу = 30% руху плашки)');
+    ok(await q.evaluate(() => /translateX\(3\d/.test($('#hpPill').style.transform) && !$('#hpStrip .hp-roll')), 'перемикач (без прокручування тексту) рухається синхронно з карткою (30% свайпу = 30% руху плашки)');
     await q.evaluate(() => { const pg = $('#hpager'); pg.scrollLeft = 2 * pg.clientWidth; pg.style.scrollSnapType = ''; }); await q.waitForTimeout(300);
     await q.click('#hpStrip .hp-slot.on'); await q.waitForTimeout(150);
     ok(await q.locator('.hp-cal').count() === 1, 'натискання на дату відкриває календар');
     await q.evaluate(() => A.hpPick({ d: addDays(today(), -1) })); await q.waitForTimeout(150);
     await q.click('[data-a=goalCheck]'); await q.waitForTimeout(150);
     ok(await q.evaluate(() => !$('.hp-cal') && S.goals[0].log[addDays(today(), -1)] === 1), 'обрано вчора — відмітка зараховується за вчора');
+    // Плани: за замовчуванням усі; день — через стрілочку; той самий день ще раз — знову всі
+    const pl = await q.evaluate(() => {
+      S.tasks.push({ id: 't2', title: 'Купити квіти', prio: 2, due: addDays(today(), 3), done: false, note: '' }); save();
+      U.hpIdx = 0; U.planDate = ''; render();
+      const all = $$('#hpager > section:nth-child(1) .lc-rows .item').length;
+      A.hpCal(); const cal = !!$('.hp-cal'); A.hpPick({ d: addDays(today(), 3) });
+      const day = { n: $$('#hpager > section:nth-child(1) .lc-rows .item').length, t: $('#hpager > section:nth-child(1) .lc-pick').textContent.trim() };
+      A.hpCal(); A.hpPick({ d: addDays(today(), 3) });
+      return { all, cal, day, back: $('#hpager > section:nth-child(1) .lc-pick').textContent.trim(), ev: U.evDate };
+    });
+    ok(pl.all === 2 && pl.cal && pl.day.n === 1 && !/Усі/.test(pl.day.t) && /Усі плани/.test(pl.back) && pl.ev === '', 'Плани: усі → обраний день → знову всі; дата Подій не змінилась ' + JSON.stringify(pl));
+    const evd = await q.evaluate(() => { U.hpIdx = 1; render(); A.hpCal(); A.hpPick({ d: addDays(today(), 1) }); return { t: $('#hpager > section:nth-child(2) .lc-pick').textContent.trim(), p: U.planDate }; });
+    ok(/Завтра/.test(evd.t) && evd.p === '', 'Події: за замовчуванням сьогодні, через стрілочку — інший день ' + JSON.stringify(evd));
+    await q.evaluate(() => { U.evDate = ''; U.hpIdx = 0; render(); });
     ok(e2.length === 0, 'без JS-помилок (перегортання) ' + e2.join('; '));
     await q.close();
   }

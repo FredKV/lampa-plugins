@@ -1483,3 +1483,9 @@ details.card.fold { padding: 16px; }
 .bk-web { color: var(--accent); gap: 4px; }
 
 .bk-findcover { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; }
+
+/* головна: заголовок картки зі стрілочкою календаря */
+.lc-pick { display: inline-flex; align-items: center; gap: 6px; padding: 0; min-height: 40px; color: var(--text); }
+.lc-pick h2 { margin: 0; }
+.lc-pick .lic { color: var(--muted); transition: transform .25s; }
+.lc-pick.open .lic { transform: rotate(180deg); }
