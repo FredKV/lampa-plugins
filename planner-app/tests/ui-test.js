@@ -749,7 +749,7 @@ async function pickDate(p, id, v) {
     await q.click('[data-a=goalCheck]'); await q.waitForTimeout(200);
     ok(await q.evaluate(() => U.hpIdx === 2 && $('#hpager').scrollLeft > $('#hpager').clientWidth + 100), 'після відмітки сторінка не стрибає');
     await q.evaluate(() => { const pg = $('#hpager'); pg.style.scrollSnapType = 'none'; pg.scrollLeft = pg.clientWidth * .3; hpSync(); });
-    ok(await q.evaluate(() => /translateX\(3\d/.test($('#hpPill').style.transform) && !$('#hpStrip .hp-roll')), 'перемикач (без прокручування тексту) рухається синхронно з карткою (30% свайпу = 30% руху плашки)');
+    ok(await q.evaluate(() => /translateX\(3\d/.test($('#hpPill').style.transform) && /translateY\(-15/.test($('#hpStrip .hp-slot[data-i="1"] .hp-roll').style.transform)), 'перемикач і прокручування підпису рухаються синхронно з карткою (30% свайпу = 30% руху плашки)');
     await q.evaluate(() => { const pg = $('#hpager'); pg.scrollLeft = 2 * pg.clientWidth; pg.style.scrollSnapType = ''; }); await q.waitForTimeout(300);
     await q.click('#hpStrip .hp-slot.on'); await q.waitForTimeout(150);
     ok(await q.locator('.hp-cal').count() === 1, 'натискання на дату відкриває календар');
@@ -769,6 +769,8 @@ async function pickDate(p, id, v) {
     ok(pl.all === 2 && pl.cal && pl.day.n === 1 && !/Усі/.test(pl.day.t) && /Усі плани/.test(pl.back) && pl.ev === '', 'Плани: усі → обраний день → знову всі; дата Подій не змінилась ' + JSON.stringify(pl));
     const evd = await q.evaluate(() => { U.hpIdx = 1; render(); A.hpCal(); A.hpPick({ d: addDays(today(), 1) }); return { t: $('#hpager > section:nth-child(2) .lc-pick').textContent.trim(), p: U.planDate }; });
     ok(/Завтра/.test(evd.t) && evd.p === '', 'Події: за замовчуванням сьогодні, через стрілочку — інший день ' + JSON.stringify(evd));
+    const sl = await q.evaluate(() => { U.planDate = ''; U.hpIdx = 0; render(); return $$('#hpStrip .hp-slot').map(x => x.textContent.replace(/\s+/g, ' ').trim()); });
+    ok(/Плани.*Усі плани/.test(sl[0]) && /Події.*(Сьогодні|Завтра)/.test(sl[1]) && /Цілі.*(Сьогодні|Вчора|Завтра|\d)/.test(sl[2]), 'підпис вкладки прокручується з назви в «Усі плани» / «Сьогодні» ' + JSON.stringify(sl));
     await q.evaluate(() => { U.evDate = ''; U.hpIdx = 0; render(); });
     ok(e2.length === 0, 'без JS-помилок (перегортання) ' + e2.join('; '));
     await q.close();

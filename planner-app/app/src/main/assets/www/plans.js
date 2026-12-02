@@ -152,7 +152,9 @@ function homePager() {
       <div class="grow" style="min-width:0"><div class="title">${esc(e.title)}</div>${e.note ? `<div class="meta">${esc(e.note)}</div>` : ''}<div class="meta">${e.time ? esc(e.time) : 'Весь день'}</div></div></div>`;
   const bdRow = b => `<div class="item row-ic" data-a="go" data-page="person" data-id="${b.p.id}"><span class="ic-sq ic-birthday">${lic('gift')}</span>
       <div class="grow" style="min-width:0"><div class="title">День народження: ${esc(b.p.name)}</div><div class="meta">${b.age ? b.age + ' ' + plural(b.age, 'рік', 'роки', 'років') : 'Не забудь привітати'}</div><div class="meta">Весь день</div></div></div>`;
-  const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-l">${name}</span></button>`;
+  const shortDay = ds => { const k = diffDays(today(), ds); if (k === 0) return 'Сьогодні'; if (k === 1) return 'Завтра'; if (k === -1) return 'Вчора'; const x = parseYmd(ds); return `${x.getDate()} ${MONTHS_SHORT[x.getMonth()]}`; };
+  const sub2 = [DP ? shortDay(DP) : 'Усі плани', shortDay(DE), shortDay(D)];
+  const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-roll" style="transform:translateY(${i === U.hpIdx ? -50 : 0}%)"><span class="hp-l">${name}</span><span class="hp-l">${sub2[i]}<i class="hp-chev"></i></span></span></button>`;
   const head = n => `<div class="lc-head"><div class="row" style="gap:10px"><h2>${isT ? 'Сьогодні' : esc(dateLabel(D))}</h2><span class="lc-cnt">${n}</span></div>
       <button class="lc-date ${U.hpCal ? 'open' : ''}" data-a="hpCal" aria-label="Обрати дату">${esc(dayLabel)}<i class="hp-chev"></i></button></div>`;
   const tasks = !DP ? S.tasks.slice().sort((a, b) => (a.done - b.done) || taskSort(a, b)) : S.tasks.filter(t => t.due === DP).sort((a, b) => (a.done - b.done) || taskSort(a, b));
@@ -188,7 +190,7 @@ function hpSync(idx) {
   const pg = $('#hpager'); if (!pg) return;
   const x = Math.max(0, Math.min((U.hpN || 2) - 1, idx === undefined ? pg.scrollLeft / pg.clientWidth : idx)), k = Math.round(x);
   const pill = $('#hpPill'); if (pill) pill.style.transform = `translateX(${x * 100}%)`;
-  $$('#hpStrip .hp-slot').forEach((el, i) => el.classList.toggle('on', i === k));
+  $$('#hpStrip .hp-slot').forEach((el, i) => { const t = Math.max(0, 1 - Math.abs(x - i)); el.firstChild.style.transform = `translateY(${-t * 50}%)`; el.classList.toggle('on', i === k); });
   $$('.hp-dots i').forEach((d, i) => d.classList.toggle('on', i === k));
   if (hpLastK !== null && k !== hpLastK && typeof haptic === 'function') haptic('tick');
   hpLastK = k;
