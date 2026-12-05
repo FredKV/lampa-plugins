@@ -1,0 +1,3 @@
+Шрифт e-Ukraine та e-Ukraine Head © Міністерство цифрової трансформації України.
+Ліцензія: Creative Commons Attribution 4.0 International (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+У застосунку ЛАД використовується лише за вибором користувача (Налаштування → Шрифт), з підписом про авторство.

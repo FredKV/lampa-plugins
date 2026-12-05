@@ -457,6 +457,8 @@ function applyTheme() {
   if (Bridge && Bridge.setTheme) Bridge.setTheme(dark, dark ? '#0b0b0d' : '#e6f0fb');
 }
 if (mq && mq.addEventListener) mq.addEventListener('change', applyTheme);
+/** шрифт: 'sys' — системний (за замовчуванням), 'eu' — e-Ukraine */
+function applyFont() { document.documentElement.classList.toggle('font-eu', S.settings.font === 'eu'); }
 
 /* ---------------- photos (IndexedDB) ---------------- */
 const Photos = (() => {

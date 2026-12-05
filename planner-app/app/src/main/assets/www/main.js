@@ -71,6 +71,7 @@ function settingsSheet(sub) {
     <div class="st-group st-prof">${stRow(`<span class="st-avawrap">${avatarHtml(48)}</span>`, `<span class="grow"><b class="st-name">${esc(s.name || 'Ваше імʼя')}</b><span class="st-note">Локальний профіль</span></span>`, stChev(), 'data-a="stOpen" data-v="profile"')}</div>
     <div class="st-group">
       ${stRow(stTone('theme', 'palette'), 'Тема', stChev(THEMES.find(t => t[0] === s.theme)[1]), 'data-a="stOpen" data-v="theme"')}
+      ${stRow(stTone('font', 'type'), 'Шрифт', stChev(s.font === 'eu' ? 'e-Ukraine' : 'Системний'), 'data-a="stOpen" data-v="font"')}
       ${Bridge && Bridge.setIcon ? stRow(stTone('icon', 'app-window'), 'Ярлик', stChev(), 'data-a="stOpen" data-v="icon"') : ''}</div>
     <div class="st-group">
       ${stRow(stTone('notif', 'bell'), `<span data-a="stOpen" data-v="notif">Сповіщення${s.notif && !notifOk ? ' <span class="red">!</span>' : ''}</span>`, toggleHtml('stNotif', s.notif).replace('data-a="toggle"', 'data-a="notifToggle"'))}
@@ -80,7 +81,7 @@ function settingsSheet(sub) {
       ${stRow(stTone('gem', 'sparkles'), 'ШІ для ЛАД', stChev(aiSummary()), 'data-a="stOpen" data-v="ai"')}
       ${Bridge && Bridge.pickBackup ? stRow(stTone('backup', 'cloud-upload'), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
       ${stRow(stTone('data', 'database'), 'Дані', stChev(), 'data-a="stOpen" data-v="data"')}</div>
-    <div class="st-about"><b>ЛАД${appVersion() ? ' ' + esc(appVersion()) : ''}</b><br>Автор: Федір Кавінський · створено з <span class="st-claude">${CLAUDE_IC.replace('width="22" height="22"', 'width="14" height="14"')}Claude</span></div>
+    <div class="st-about"><b>ЛАД${appVersion() ? ' ' + esc(appVersion()) : ''}</b><br>Автор: Федір Кавінський · створено з <span class="st-claude">${CLAUDE_IC.replace('width="22" height="22"', 'width="14" height="14"')}Claude</span>${s.font === 'eu' ? '<br>Шрифт e-Ukraine © Мінцифри, CC BY 4.0' : ''}</div>
   </div>`, null, onClose);
 }
 SEG_HOOKS.stAi = v => { S.settings.ai = v; save(); settingsSheet('ai'); toast(v === 'claude' ? 'Спершу питатиму Claude' : 'Спершу питатиму Gemini'); };
@@ -90,6 +91,9 @@ const ST_SUB = {
       <button class="st-ava-btn" data-a="avatarMenu" aria-label="Фото профілю">${avatarHtml(64)}<span class="st-cam">${ICONS.camera.replace('<svg', '<svg width="14" height="14"')}</span></button>
       <div class="grow" style="min-width:0"><input class="name-input" id="stName" maxlength="30" placeholder="Ваше імʼя" value="${esc(s.name)}"></div></div>
     <div class="field" style="margin-top:14px"><label>Звертатися до мене</label>${seg('stGender', [['m', 'Він'], ['f', 'Вона']], userGender())}</div>` },
+  font: { title: 'Шрифт', html: s => `<div class="st-group">${[['sys', 'Системний', 'font-pv-sys', 'Як зараз — шрифт телефона'], ['eu', 'e-Ukraine', 'font-pv-eu', 'Шрифт Дії від Мінцифри']].map(([v, l, cls, note]) =>
+      stRow('', `<span class="grow"><b class="st-name ${cls}">${l}</b><span class="st-note ${cls}">${note} · Аа Бб Її 123</span></span>`, (s.font === 'eu' ? 'eu' : 'sys') === v ? `<span class="st-ok">${lic('check', 18)}</span>` : '', `data-a="fontSet" data-v="${v}"`)).join('')}</div>
+      <div class="small muted" style="margin:10px 6px 0;line-height:1.5">Шрифт e-Ukraine © Мінцифри, ліцензія CC BY 4.0.</div>` },
   theme: { title: 'Тема', html: s => `<div class="st-group">${THEMES.map(([v, l]) => stRow('', l, s.theme === v ? `<span class="green">${stSvg('check', 20)}</span>` : '', `data-a="themeSet" data-v="${v}"`)).join('')}</div>` },
   icon: { title: 'Ярлик', html: () => `<div class="icon-pick">${APP_ICONS.map(([id, label, bg, line]) => `<button data-a="iconPick" data-v="${id}" class="${curIcon() === id ? 'on' : ''}" aria-label="${label}">
         <span style="background:${bg}">${LAD_SIGN.replace('stroke="#000"', `stroke="${line}"`)}</span></button>`).join('')}</div>` },
@@ -182,6 +186,7 @@ Object.assign(A, {
   settings: () => settingsSheet(''),
   stOpen: d => settingsSheet(d.v || ''),
   themeSet: d => { S.settings.theme = d.v; save(); applyTheme(); settingsSheet(); },
+  fontSet: d => { S.settings.font = d.v === 'eu' ? 'eu' : 'sys'; save(); applyFont(); render(); settingsSheet(); },
   closeSheet: () => closeSheet(),
   fab: () => { const top = U.stack[U.stack.length - 1]; const f = FABS[top ? top.page : U.tab]; if (f) f(); },
 
@@ -298,7 +303,7 @@ Object.assign(A, {
     if (parsed.photos) for (const [id, v] of Object.entries(parsed.photos)) {
       if (typeof v === 'string' && v.startsWith('data:image/')) { try { const db = await new Promise((res, rej) => { const r = indexedDB.open('tanichka-photos', 1); r.onsuccess = () => res(r.result); r.onerror = rej; }); await new Promise(res => { const t = db.transaction('p', 'readwrite'); t.objectStore('p').put(v, id); t.oncomplete = res; t.onerror = res; }); } catch (e) { } }
     }
-    save(); applyTheme(); render(); toast('Дані імпортовано');
+    save(); applyTheme(); applyFont(); render(); toast('Дані імпортовано');
   },
   resetData: async () => {
     if (!await ask({ title: 'Видалити ВСІ дані?', text: 'Плани, події, фінанси, цикл, дні народження, хотілки, покупки та фото буде видалено безповоротно.', ok: 'Видалити все', danger: true })) return;
@@ -337,7 +342,7 @@ window.addEventListener('error', e => console.error(e.message));
   $('#fab').innerHTML = ICONS.plus;
   paintIcons();
   if (S._legacyKey) { if (!Keys.has()) Keys.set(S._legacyKey); delete S._legacyKey; save(); } // v1 stored the key in web storage
-  applyTheme();
+  applyTheme(); applyFont();
   if (S.settings.pin) Lock.show('unlock');
   render();
   LockNative.sync(); LockNative.ready();

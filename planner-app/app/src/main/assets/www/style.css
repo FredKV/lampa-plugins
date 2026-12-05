@@ -41,7 +41,7 @@
   --sh-card: 0 1px 2px rgba(0,0,0,.04), 0 6px 24px rgba(20,30,60,.06);
   --sh-floating: 0 8px 24px rgba(0,0,0,.22);
   /* типографіка */
-  --font-family: "e-Ukraine", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-family: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
   --fs-2xs: 10px; --fs-xs: 11px; --fs-sm: 12px; --fs-body-sm: 13px; --fs-body: 14px; --fs-md: 15px;
   --fs-lg: 16px; --fs-xl: 18px; --fs-2xl: 20px; --fs-3xl: 22px;
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700; --fw-heavy: 800;
@@ -187,7 +187,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; }
 body {
-  font-family: "e-Ukraine", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-family);
   color: var(--text);
   background: var(--app-bg) fixed;
   background-color: var(--solid-bg);
@@ -1503,3 +1503,16 @@ details.card.fold { padding: 16px; }
 .mv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .mv-chips .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 13px; }
 .st-claude { display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px; }
+
+/* ---------- шрифт e-Ukraine (© Мінцифри, CC BY 4.0) — вмикається в Налаштуваннях ---------- */
+@font-face { font-family: "LAD e-Ukraine"; src: url("fonts/e-Ukraine-Regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "LAD e-Ukraine"; src: url("fonts/e-Ukraine-Medium.otf") format("opentype"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "LAD e-Ukraine"; src: url("fonts/e-Ukraine-Bold.otf") format("opentype"); font-weight: 700 900; font-display: swap; }
+@font-face { font-family: "LAD e-Ukraine Head"; src: url("fonts/e-UkraineHead-Regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "LAD e-Ukraine Head"; src: url("fonts/e-UkraineHead-Medium.otf") format("opentype"); font-weight: 500 900; font-display: swap; }
+html.font-eu { --font-family: "LAD e-Ukraine", "Roboto", system-ui, sans-serif; }
+html.font-eu body, html.font-eu button, html.font-eu input, html.font-eu textarea, html.font-eu select { font-family: var(--font-family); }
+html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-title, html.font-eu .hello, html.font-eu .bk-title { font-family: "LAD e-Ukraine Head", var(--font-family); }
+.font-pv-eu { font-family: "LAD e-Ukraine", sans-serif; } .font-pv-sys { font-family: "Roboto", system-ui, sans-serif; }
+.st-note.lic-line { margin-top: 2px; }
+.st-t-font { background: #eef1f7; color: #5d6f93; }
