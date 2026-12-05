@@ -620,6 +620,7 @@ function openSheet(html, onMount, onClose) {
   if (onMount) onMount($('#sheetBody'));
 }
 function closeSheet() {
+  const ce = $('#catEdit'); if (ce) ce.remove(); // віконце категорії не лишається висіти без форми
   if (!$('#sheetWrap').classList.contains('open')) return false;
   $('#sheetWrap').classList.remove('open');
   if (document.activeElement) document.activeElement.blur();

@@ -1222,7 +1222,9 @@ async function pickDate(p, id, v) {
     ok(/Їжа додому/.test(r.chip) && r.amount === '123' && r.sheet && r.name === 'Їжа додому' && r.on, 'категорію перейменовано — форма відкрита, сума збережена ' + JSON.stringify(r));
     await q.click('[data-a=txSave]'); await q.waitForTimeout(200);
     ok(await q.evaluate(() => S.tx.some(t => t.cat === 'food' && t.amount === 123) && /Їжа додому/.test($('#view').textContent)), 'витрата записана, нова назва категорії видна у фінансах');
-    await q.evaluate(() => catEditOpen('food', 'exp')); await q.click('#catEdit [data-a=ceReset]'); await q.waitForTimeout(100);
+    const bk = await q.evaluate(() => { txSheet(null, 'exp'); catEditOpen('food', 'exp'); const h = window.onAndroidBack(); return { h, dlg: !!$('#catEdit'), sheet: $('#sheetWrap').classList.contains('open') }; });
+    ok(bk.h && !bk.dlg && bk.sheet, 'жест «назад» закриває віконце категорії, а форма лишається ' + JSON.stringify(bk));
+    await q.evaluate(() => { closeSheet(); catEditOpen('food', 'exp'); }); await q.click('#catEdit [data-a=ceReset]'); await q.waitForTimeout(100);
     ok(await q.evaluate(() => Fin.cat('exp', 'food')[2] === 'Продукти'), '«Як було» повертає стандартну назву');
     ok(ec.length === 0, 'без JS-помилок (категорії) ' + ec.join('; '));
     await q.close();

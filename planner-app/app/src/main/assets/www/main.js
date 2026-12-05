@@ -367,6 +367,9 @@ document.addEventListener('input', e => { if (e.target.id === 'bookSearch') { U.
 document.addEventListener('input', e => { if (e.target.id === 'favSearch') { U.favQ = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const el = $('#favSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 300); } });
 document.addEventListener('input', e => { if (e.target.id === 'finSearch') { U.finFilter.q = e.target.value; clearTimeout(window.__fs); window.__fs = setTimeout(() => { render(); const el = $('#finSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 400); } });
 window.onAndroidBack = () => {
+  // спершу — віконця поверх усього: редагування категорії, голосове вікно
+  if ($('#catEdit')) { closeCatEdit(); return true; }
+  if ($('#vcOv') && A.vcCancel) { A.vcCancel(); return true; }
   if (typeof Picker !== 'undefined' && Picker.close()) return true;
   if (typeof closeDayPop === 'function' && closeDayPop()) return true;
   if (Lock.locked) return false;
