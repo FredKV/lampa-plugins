@@ -192,11 +192,12 @@ PAGES.fav = p => {
   const f = S.favs.find(x => x.id === p.id); if (!f) return null;
   if (!f.img && !f.photo && !f.ad) setTimeout(() => favAutoImg(f), 50);
   return {
-    title: f.name || 'Улюблений', html: `
+    title: 'Улюблений продукт', html: `
     ${(f.img || !f.photo) && !f.ad ? `<div class="fav-hero">${favThumb(f, 'lg')}</div>` : `<div class="ad-preview"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>`}
     <div class="card">
-      <div class="row between"><div style="min-width:0"><div style="font-size:21px;font-weight:700">${esc(f.name || 'Без назви')}</div>
-        ${f.brand ? `<div class="muted">${esc(f.brand)}</div>` : ''}</div>${starsHtml(f.rating).replace('class="stars"', `class="stars" data-id="${f.id}"`)}</div>
+      <div style="min-width:0"><div class="fav-name">${esc(f.name || 'Без назви')}</div>
+        ${f.brand ? `<div class="muted">${esc(f.brand)}</div>` : ''}</div>
+      <div class="fav-rate">${starsHtml(f.rating).replace('class="stars"', `class="stars" data-id="${f.id}"`)}</div>
       ${f.tagline ? `<div style="margin-top:8px;font-style:italic">«${esc(f.tagline)}»</div>` : ''}
       <div class="sep"></div>
       ${f.store ? `<div class="kv"><span>${G('Де купував', 'Де купувала')}</span><b>${esc(f.store)}</b></div>` : ''}

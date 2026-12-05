@@ -193,7 +193,7 @@ function go(tab) {
 /* підзаголовки над назвами (як у дизайні Figma) — лише текст оформлення */
 const TAB_SUBS = { calendar: 'Календар', finance: 'Твій простір', shop: 'Список і ціни', more: 'Усе важливе' };
 const PAGE_SUBS = { birthdays: 'Памʼятні дати', person: 'День народження', goals: 'Фокус і регулярність', goal: 'Ціль', wishes: 'Бажання й накопичення', wish: 'Хотілка',
-  favs: 'Швидкий доступ', fav: 'Улюблений продукт', favNew: 'Новий продукт', weather: 'Прогноз', prices: 'Порівняння цін', recipe: 'Рецепт', priceResults: 'Де купити',
+  favs: 'Швидкий доступ', fav: 'Швидкий доступ', favNew: 'Новий продукт', weather: 'Прогноз', prices: 'Порівняння цін', recipe: 'Рецепт', priceResults: 'Де купити',
   books: 'Моя бібліотека', book: 'Книга', movies: 'Моя кінотека', movie: 'Фільм чи серіал', week: 'Твій тиждень', cycle: 'Приватне відстеження', debt: 'Борги', bills: 'Фінанси', shopDish: 'Покупки' };
 function renderHeader(title, actions, page, sub0) {
   const head = $('#top');

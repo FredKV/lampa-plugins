@@ -1557,3 +1557,7 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 .sh-move { display: inline-flex; align-items: center; gap: 6px; margin: 2px 4px 12px; }
 .sh-note { display: flex; align-items: center; gap: 6px; margin: -2px 4px 10px; }
 .kind-chips { margin: 0 0 12px; } .kind-chips .chip { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+
+/* картка улюбленого: назва меншим шрифтом, зірки окремим рядком */
+.fav-name { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.fav-rate { margin-top: 10px; }
