@@ -15,7 +15,7 @@ VIEWS.more = () => {
     ['weather', 'cloud-sun|t-wea', 'Погода', w ? `${Math.round(w.data.current.temperature_2m)}° · ${Weather.place().name}` : 'Прогноз на 7 днів'],
     ['prices', 'package-search|t-price', 'Вигідні продукти', S.recipes.length ? `${S.recipes.length} ${plural(S.recipes.length, 'рецепт', 'рецепти', 'рецептів')} · ${cityName(priceCity())}` : 'Страва → де купити дешевше'],
     ['books', 'book-open|t-book', 'Книги', (() => { const r = Books.list('reading'), w = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : w.length ? `${w.length} хочу прочитати` : 'Що почитати'; })()],
-    ['movies', 'clapperboard|t-movie', 'Фільми й серіали', (() => { const w = Movies.list('watching'), h = Movies.list('want'); return w.length ? `Дивлюсь: ${w[0].title}` : h.length ? `${h.length} хочу подивитися` : 'Що подивитися'; })()],
+    ['movies', 'clapperboard|t-movie', 'Фільми й серіали', (() => { const h = Movies.list('want'); return h.length ? `${h.length} хочу подивитися` : 'Що подивитися'; })()],
     ['week', 'calendar-check-2|t-week', 'Підсумок тижня', 'Витрати, цілі, що далі'],
     ['cycle', 'flower-2|t-cyc', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
   ].filter(t => t[0] !== 'cycle' || userGender() === 'f');

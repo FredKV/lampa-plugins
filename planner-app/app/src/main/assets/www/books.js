@@ -36,21 +36,21 @@ async function ogImage(url) {
 }
 /** перша сторінка зі справжньою картинкою */
 /** чи справді відкривається картинка (і це не крихітна іконка) */
-function imgOk(url, ms = 7000) {
+function imgOk(url, ms = 7000, portrait = false) {
   return new Promise(res => {
     if (!/^https:\/\//.test(url || '')) return res(false);
     const i = new Image(), t = setTimeout(() => { i.src = ''; res(false); }, ms);
-    i.onload = () => { clearTimeout(t); res(i.naturalWidth >= 80 && i.naturalHeight >= 80); };
+    i.onload = () => { clearTimeout(t); res(i.naturalWidth >= 80 && i.naturalHeight >= 80 && (!portrait || i.naturalHeight >= i.naturalWidth * 1.2)); };
     i.onerror = () => { clearTimeout(t); res(false); };
     i.src = url;
   });
 }
 /** усі сторінки відкриваються одночасно; перемагає перша (за порядком) картинка, що завантажилась */
-async function coverFromPages(urls, direct = '') {
+async function coverFromPages(urls, direct = '', portrait = false) {
   const pages = [...new Set(urls.filter(Boolean))].slice(0, 6);
   const imgs = await Promise.all(pages.map(u => ogImage(u).catch(() => '')));
-  const cands = [...new Set([...imgs, direct].filter(Boolean))];
-  const ok = await Promise.all(cands.map(u => imgOk(u)));
+  const cands = [...new Set([direct && portrait ? direct : '', ...imgs, portrait ? '' : direct].filter(Boolean))];
+  const ok = await Promise.all(cands.map(u => imgOk(u, 7000, portrait)));
   return cands.find((u, k) => ok[k]) || '';
 }
 

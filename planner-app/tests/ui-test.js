@@ -1135,9 +1135,13 @@ async function pickDate(p, id, v) {
     const mr = await q.evaluate(() => ({ n: $$('#mvRes [data-a=moviePick]').length, t: $('#mvRes').textContent }));
     ok(mr.n === 2 && /Дюна/.test(mr.t) && /Фільм/.test(mr.t) && /Серіал/.test(mr.t), 'пошук: фільм (iTunes) і серіал (TVMaze) ' + JSON.stringify(mr).slice(0, 160));
     await q.evaluate(() => { const i = U.movieRes.list.findIndex(x => x.kind === 'series'); A.moviePick({ i }); }); await q.waitForTimeout(300);
-    const mv = await q.evaluate(() => { const m = S.movies[0]; A.movieStatus({ id: m.id, v: 'watching' }); navigate('movie', { id: m.id }); A.movieEp({ id: m.id, d: 1 }); A.movieEp({ id: m.id, d: 1 }); A.movieSeason({ id: m.id });
-      return { kind: m.kind, poster: m.poster, st: m.status, s: m.season, e: m.episode, page: (U.stack.at(-1) || {}).page, desc: m.desc, where: (m.where || []).join(), card: /Де дивитися/.test($('#view').textContent) }; });
-    ok(mv.kind === 'series' && mv.poster === 'https://static.tvmaze.com/x.jpg' && mv.st === 'watching' && mv.s === 2 && mv.e === 0 && mv.desc === 'Сестри Бене Ґессерит.' && mv.where === 'Netflix' && mv.card, 'серіал додано з постером і «Де дивитися: Netflix»; «Дивлюсь»: серії й наступний сезон ' + JSON.stringify(mv));
+    const mv = await q.evaluate(() => { const m = S.movies[0]; navigate('movie', { id: m.id });
+      return { kind: m.kind, poster: m.poster, st: m.status, page: (U.stack.at(-1) || {}).page, desc: m.desc, where: (m.where || []).join(), card: /Де дивитися/.test($('#view').textContent),
+        tabs: $$('#view .seg button').map(b => b.textContent.trim()), own: !!$('[data-a=movieOwnPoster]') }; });
+    ok(mv.kind === 'series' && mv.poster === 'https://static.tvmaze.com/x.jpg' && mv.desc === 'Сестри Бене Ґессерит.' && mv.where === 'Netflix' && mv.card && mv.tabs.join() === 'Хочу,Переглянуто' && mv.own,
+      'серіал додано з постером і «Де дивитися: Netflix»; лише «Хочу / Переглянуто»; кнопка «Своя обкладинка» ' + JSON.stringify(mv));
+    const ls = await q.evaluate(() => { U.stack = []; navigate('movies'); return { btn: !!$('.bk-row [data-a=movieStatus][data-v=done]'), start: /Почати дивитися/.test($('#view').textContent) }; });
+    ok(ls.btn && !ls.start, 'на картці — кнопка «Переглянуто» замість «Почати дивитися» ' + JSON.stringify(ls));
     const rt = await q.evaluate(() => { const m = S.movies[0]; A.movieStatus({ id: m.id, v: 'done' }); A.movieRate({ id: m.id, n: 4 }); U.stack = []; navigate('movies'); return { r: m.rating, stars: $$('.bk-rate i.on').length }; });
     ok(rt.r === 4 && rt.stars === 4, 'переглянуто: оцінка видна на картці ' + JSON.stringify(rt));
     ok(em.length === 0, 'без JS-помилок (цикл/фільми) ' + em.join('; '));

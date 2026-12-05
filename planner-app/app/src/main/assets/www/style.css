@@ -1529,3 +1529,6 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 .fav-q { gap: 8px; } .fav-q .fav-ic { width: 48px; height: 48px; border-radius: 16px; background: var(--chip); flex: none; }
 .list.flat.fav-list { padding: 0; margin-top: 12px; }
 .fav-th.fav-noimg { background: var(--chip); color: var(--muted); box-shadow: none; }
+
+.mv-cover-acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.mv-own img { object-fit: cover; }

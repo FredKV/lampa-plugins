@@ -6,7 +6,7 @@
    movie: {id, title, orig, kind:'movie'|'series', year, poster, desc, short, genre, status, rating,
            season, episode, seasons, added, started, finished}
    ===================================================================== */
-const MOVIE_ST = [['want', 'Хочу'], ['watching', 'Дивлюсь'], ['done', 'Переглянуто']];
+const MOVIE_ST = [['want', 'Хочу'], ['done', 'Переглянуто']];
 U.movieTab = U.movieTab || 'want';
 U.movieRes = null;
 /** чистий список сервісів: без порожніх, дублів і довгих фраз */
@@ -14,7 +14,7 @@ const whereList = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x
 const kindTxt = k => k === 'series' ? 'Серіал' : 'Фільм';
 
 const Movies = {
-  list: st => (S.movies || []).filter(m => m.status === st).sort((a, b) => (b.added || 0) - (a.added || 0)),
+  list: st => (S.movies || []).filter(m => (m.status === 'done' ? 'done' : 'want') === st).sort((a, b) => (b.added || 0) - (a.added || 0)),
   /** iTunes (фільми) + TVMaze (серіали) → [{title, orig, kind, year, poster, desc, genre, seasons}] */
   async search(q) {
     const out = []; let offline = true;
@@ -64,17 +64,17 @@ const Movies = {
       desc: String(x.desc || '').slice(0, 2000), web: true, where: whereList(x.where),
       url: /^https:\/\/\S+$/.test(String(x.url || '')) ? String(x.url) : '',
       poster: /^https:\/\/\S+$/.test(String(x.poster || '')) ? String(x.poster) : '' }));
-    await Promise.all(list.map(async (m, i) => { m.poster = await coverFromPages([m.url, ...(i === 0 ? src : [])], m.poster); }));
+    await Promise.all(list.map(async (m, i) => { m.poster = await coverFromPages([m.url, ...(i === 0 ? src : [])], m.poster, true); }));
     return list;
   },
   /** постер для вже доданого фільму без картинки */
   async findPoster(m) {
     const okUrl = t => { try { return /^https:/.test(extractJson(t).url || ''); } catch (e) { return false; } };
-    const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку ${m.kind === 'series' ? 'серіалу' : 'фільму'} «${m.title}»${m.orig ? ' (' + m.orig + ')' : ''}${m.year ? ', ' + m.year : ''} — Українська Вікіпедія, Takflix, MEGOGO, SWEET.TV, Київстар ТБ, kino-teatr.ua, Multiplex, Планета Кіно, Netflix, IMDb або Вікіпедія, де є постер. ` +
+    const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку ${m.kind === 'series' ? 'серіалу' : 'фільму'} «${m.title}»${m.orig ? ' (' + m.orig + ')' : ''}${m.year ? ', ' + m.year : ''} — Українська Вікіпедія, Takflix, MEGOGO, SWEET.TV, Київстар ТБ, kino-teatr.ua, Multiplex, Планета Кіно, Netflix, IMDb або Вікіпедія, де є вертикальний постер (афіша), а не кадр із фільму. ` +
       'Поверни ЛИШЕ JSON {"url":"адреса сторінки"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 25000, maxModels: 2, accept: okUrl });
     let u = ''; try { u = extractJson(res.text).url || ''; } catch (e) { }
     const inText = (String(res.text).match(/https:\/\/[^\s"'<>)\]]+/g) || []).filter(x => !/\.(jpe?g|png|webp|gif)(\?|$)/i.test(x));
-    return coverFromPages([u, ...inText, ...aiSourceUrls(res)]);
+    return coverFromPages([u, ...inText, ...aiSourceUrls(res)], '', true);
   },
   /** короткий опис українською і жанр */
   async ai(m) {
@@ -95,6 +95,7 @@ const Movies = {
 
 /** постер: справжній або намальований (назва + рік на кольорі з назви) */
 function moviePoster(m, size) {
+  if (m.posterPhoto) return `<span class="bk-cwrap ${size} ph-box mv-own"><img class="bk-cover ${size}" data-photo="${esc(m.posterPhoto)}" alt=""></span>`;
   const hue = Math.abs(seedOfStr(m.title + (m.orig || ''))) % 360;
   const g = `<div class="bk-cover gen mv-gen ${size}" style="--h:${hue}"><b>${esc(m.title)}</b><span>${esc([kindTxt(m.kind), m.year].filter(Boolean).join(' · '))}</span></div>`;
   return m.poster && !m.posterBad ? `<span class="bk-cwrap ${size}" data-gen="${esc(g)}" data-id="${esc(m.id || '')}"><img class="bk-cover ${size}" src="${esc(m.poster)}" alt="" loading="lazy" onerror="window.__posterBad(this.parentNode)"></span>` : g;
@@ -104,7 +105,6 @@ window.__posterBad = w => {
   const m = (S.movies || []).find(x => x.id === id);
   if (m && !m.posterBad) { m.posterBad = true; save(); if ((U.stack[U.stack.length - 1] || {}).page === 'movie') render(); }
 };
-const epTxt = m => m.kind === 'series' ? `Сезон ${m.season || 1} · серія ${m.episode || 0}` : '';
 
 PAGES.movies = () => {
   const cnt = Object.fromEntries(MOVIE_ST.map(([k]) => [k, Movies.list(k).length]));
@@ -121,10 +121,9 @@ PAGES.movies = () => {
         <div class="grow" style="min-width:0"><b class="ellipsis2">${esc(m.title)}</b><div class="small muted ellipsis">${esc(m.orig && m.orig !== m.title ? m.orig : m.genre || '')}</div>
         <div class="bk-tags">${[kindTxt(m.kind), m.year, (m.where || [])[0]].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
         ${m.status === 'done' && m.rating ? `<div class="bk-rate" aria-label="Оцінка ${m.rating} з 5">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= m.rating ? 'on' : ''}">${lic('star', 18)}</i>`).join('')}</div>` : ''}
-        ${m.status === 'watching' && m.kind === 'series' ? `<div class="small muted" style="margin-top:12px">${esc(epTxt(m))}</div>`
-          : m.status === 'want' ? `<button class="bk-start" data-a="movieStatus" data-id="${m.id}" data-v="watching">${lic('play', 16)}Почати дивитися</button>` : ''}</div></div>`).join('')
+        ${m.status !== 'done' ? `<button class="bk-start" data-a="movieStatus" data-id="${m.id}" data-v="done">${lic('eye', 16)}Переглянуто</button>` : ''}</div></div>`).join('')
       : q ? emptyCard('search', 'Спробуй змінити запит.', null, 'Нічого не знайдено')
-      : emptyCard(U.movieTab === 'done' ? 'star' : 'clapperboard', U.movieTab === 'want' ? 'Напишіть назву фільму чи серіалу — знайду постер і опис.' : 'Додай фільм чи серіал — він зʼявиться тут.', { label: 'Додати фільм чи серіал', attrs: 'data-a="movieNew"' }, U.movieTab === 'want' ? 'Список порожній' : U.movieTab === 'watching' ? 'Зараз нічого не дивишся' : 'Переглянутого ще немає')}`
+      : emptyCard(U.movieTab === 'done' ? 'star' : 'clapperboard', U.movieTab === 'want' ? 'Напишіть назву фільму чи серіалу — знайду постер і опис.' : 'Додай фільм чи серіал — він зʼявиться тут.', { label: 'Додати фільм чи серіал', attrs: 'data-a="movieNew"' }, U.movieTab === 'want' ? 'Список порожній' : 'Переглянутого ще немає')}`
   };
 };
 FABS.movies = () => movieAddSheet();
@@ -137,10 +136,9 @@ PAGES.movie = p => {
     <div class="bk-hero">${moviePoster(m, 'l')}
       <h1 class="bk-title">${esc(m.title)}</h1>${m.orig && m.orig !== m.title ? `<div class="muted">${esc(m.orig)}</div>` : ''}
       <div class="bk-facts">${[kindTxt(m.kind), m.year, ser && m.seasons ? `${m.seasons} ${plural(m.seasons, 'сезон', 'сезони', 'сезонів')}` : '', m.genre].filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>
-      ${(!m.poster || m.posterBad) && AI.has() ? `<button class="chip card-bg bk-findcover" data-a="moviePoster" data-id="${m.id}">${lic('image', 16)}Знайти постер</button>` : ''}</div>
-    <div class="seg">${MOVIE_ST.map(([k, l]) => `<button data-a="movieStatus" data-id="${m.id}" data-v="${k}" class="${m.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${m.status === 'watching' && ser ? `<div class="card"><div class="row between"><b>Де зупинився</b><span class="small muted">${esc(epTxt(m))}</span></div>
-      <div class="row" style="gap:8px;margin-top:12px"><button class="chip grow" data-a="movieEp" data-id="${m.id}" data-d="-1">− серія</button><button class="chip grow" data-a="movieEp" data-id="${m.id}" data-d="1">+ серія</button><button class="chip grow" data-a="movieSeason" data-id="${m.id}">Наступний сезон</button></div></div>` : ''}
+      <div class="mv-cover-acts"><button class="chip card-bg bk-findcover" data-a="movieOwnPoster" data-id="${m.id}">${lic('image', 15)}Своя обкладинка</button>
+        ${AI.has() ? `<button class="chip card-bg bk-findcover" data-a="moviePoster" data-id="${m.id}">${lic('refresh-cw', 15)}Знайти іншу</button>` : ''}</div></div>
+    <div class="seg">${MOVIE_ST.map(([k, l]) => `<button data-a="movieStatus" data-id="${m.id}" data-v="${k}" class="${(m.status === 'done' ? 'done' : 'want') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${m.status === 'done' ? `<div class="card"><div class="row between"><b>Моя оцінка</b><span class="small muted">${m.finished ? 'переглянуто ' + esc(shortDate(m.finished)) : ''}</span></div>
       <div class="bk-stars">${[1, 2, 3, 4, 5].map(n => `<button data-a="movieRate" data-id="${m.id}" data-n="${n}" class="${(m.rating || 0) >= n ? 'on' : ''}" aria-label="${n}">★</button>`).join('')}</div></div>` : ''}
     ${(m.where || []).length ? `<div class="card mv-where"><b>Де дивитися</b><div class="mv-chips">${m.where.map(x => `<span class="pill">${lic('tv', 14)}${esc(x)}</span>`).join('')}</div></div>` : ''}
@@ -201,16 +199,9 @@ Object.assign(A, {
   movieManual: d => { const q = U.movieRes && U.movieRes.q; if (q) movieAdd({ title: q, kind: d.k }); },
   movieStatus: d => {
     const m = S.movies.find(x => x.id === d.id); if (!m || m.status === d.v) return;
-    m.status = d.v;
-    if (d.v === 'watching' && !m.started) m.started = today();
-    if (d.v === 'done') { m.finished = today(); if (typeof haptic === 'function') haptic('success'); toast('Переглянуто ✓ Поставте оцінку'); }
+    m.status = d.v === 'done' ? 'done' : 'want';
+    if (m.status === 'done') { m.finished = today(); if (typeof haptic === 'function') haptic('success'); toast('Переглянуто ✓ Поставте оцінку'); }
     U.movieTab = d.v; save(); render();
-  },
-  movieEp: d => { const m = S.movies.find(x => x.id === d.id); if (!m) return; m.episode = Math.max(0, (m.episode || 0) + +d.d); save(); render(); },
-  movieSeason: d => {
-    const m = S.movies.find(x => x.id === d.id); if (!m) return;
-    if (m.seasons && (m.season || 1) >= m.seasons) { toast('Це був останній сезон — позначте «Переглянуто»'); return; }
-    m.season = (m.season || 1) + 1; m.episode = 0; save(); render();
   },
   movieRate: d => { const m = S.movies.find(x => x.id === d.id); if (!m) return; m.rating = +d.n === m.rating ? 0 : +d.n; save(); render(); },
   movieAi: async d => {
@@ -218,23 +209,31 @@ Object.assign(A, {
     toast('ЛАД читає про ' + (m.kind === 'series' ? 'серіал…' : 'фільм…'));
     try { m.aiDone = false; await Movies.ai(m); save(); render(); if (!m.short) toast('ЛАД не знає цього ' + (m.kind === 'series' ? 'серіалу' : 'фільму')); } catch (e) { toast(e.message); }
   },
+  movieOwnPoster: async d => {
+    const m = S.movies.find(x => x.id === d.id); if (!m) return;
+    const id = await pickPhoto(1200); if (!id) return;
+    if (m.posterPhoto) Photos.del(m.posterPhoto);
+    m.posterPhoto = id; save(); render(); toast('Обкладинку змінено');
+  },
   moviePoster: async d => {
     const m = S.movies.find(x => x.id === d.id); if (!m) return;
     toast('ЛАД шукає постер…');
-    try { const img = await Movies.findPoster(m); if (img) { m.poster = img; m.posterBad = false; save(); render(); toast('Постер знайдено'); } else toast('ЛАД не знайшов постер'); }
+    try { const img = await Movies.findPoster(m); if (img && img !== m.poster) { m.poster = img; m.posterBad = false; if (m.posterPhoto) { Photos.del(m.posterPhoto); m.posterPhoto = ''; } save(); render(); toast('Постер знайдено'); } else toast('ЛАД не знайшов іншого постера'); }
     catch (e) { toast(e.message); }
   },
   movieShare: d => {
     const m = S.movies.find(x => x.id === d.id); if (!m) return;
-    const st = { want: 'Хочу подивитися', watching: 'Дивлюсь', done: G('Подивився', 'Подивилась') }[m.status];
+    const st = m.status === 'done' ? G('Подивився', 'Подивилась') : 'Хочу подивитися';
     const text = `${st}: «${m.title}»${m.year ? ' (' + m.year + ')' : ''}${m.rating ? '\n' + '★'.repeat(m.rating) : ''}${m.short ? '\n' + m.short : ''}`;
     if (!(Bridge && Bridge.shareImage)) { shareText(text); return; }
     toast('Готую постер…');
+    if (m.posterPhoto) { Photos.get(m.posterPhoto).then(u => Bridge.shareImage(u || bookCoverImage({ title: m.title, authors: kindTxt(m.kind) }), text)).catch(() => shareText(text)); return; }
     try { Bridge.shareImage(/^https:\/\//.test(m.poster || '') && !m.posterBad ? m.poster : bookCoverImage({ title: m.title, authors: [kindTxt(m.kind), m.year].filter(Boolean).join(' · ') }), text); } catch (e) { shareText(text); }
   },
   movieDel: async d => {
     const m = S.movies.find(x => x.id === d.id); if (!m) return;
     if (!await ask({ title: `Видалити «${m.title}»?`, ok: 'Видалити', danger: true })) return;
+    if (m.posterPhoto) Photos.del(m.posterPhoto);
     S.movies = S.movies.filter(x => x.id !== d.id); save(); back(); toast('Видалено');
   }
 });
