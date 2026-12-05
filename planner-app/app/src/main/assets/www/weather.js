@@ -24,13 +24,18 @@ function wArt(c, day = true, cls = '') {
   const n = ++wArtN, cl = `url(#wc${n})`, sn = `url(#ws${n})`;
   const sun = (x, y, r) => `<g stroke="#e7bd70" stroke-width="2.5" stroke-linecap="round"><path d="M${x} ${y - r - 14}v-5m0 ${2 * r + 33}v-5m${r + 14}-${r + 14}h6M${x - r - 14} ${y}h-6m${2 * r + 34}-${r + 2} 4-4M${x - r - 10} ${y + r + 10}l-4 4m${2 * r + 20}-1 4 4M${x - r - 10} ${y - r - 10}l-4-4"/></g><circle cx="${x}" cy="${y}" r="${r}" fill="${sn}"/>`;
   const moon = (x, y) => `<path d="M${x + 14} ${y - 22}a24 24 0 1 0 18 34a20 20 0 0 1-18-34z" fill="#f1dca6"/>`;
-  const cloud = (dx = 0, dy = 0) => `<path transform="translate(${dx} ${dy})" d="M29 76C9 76 8 48 27 45c0-25 37-31 45-7 23-5 35 29 14 37Z" fill="${cl}" stroke="#fff" stroke-width=".8"/>`;
-  const drops = col => `<g stroke="${col}" stroke-width="3" stroke-linecap="round"><path d="M38 80l-3 7M55 80l-3 7M72 80l-3 7"/></g>`;
-  const body = { sun: sun(60, 45, 24), moon: moon(60, 45), part: sun(78, 33, 22) + cloud(), 'moon-c': moon(78, 33) + cloud(),
-    cloud: cloud(8, -6) , fog: cloud(8, -10) + '<g stroke="#c5d2d9" stroke-width="3" stroke-linecap="round"><path d="M22 76h76M32 85h56"/></g>',
-    rain: cloud(8, -12) + drops('#7fa8cf'), snow: cloud(8, -12) + '<g fill="#b9cddd"><circle cx="38" cy="83" r="3"/><circle cx="56" cy="86" r="3"/><circle cx="74" cy="83" r="3"/></g>',
-    storm: cloud(8, -12) + '<path d="M60 70l-9 13h8l-5 10 13-15h-8l5-8z" fill="#efbc63"/>' }[k];
-  return `<svg class="w-art ${cls}" viewBox="0 0 120 90" role="img" aria-label="${esc(wmo(c, day)[1] || '')}"><defs><linearGradient id="wc${n}" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce8ee"/></linearGradient><linearGradient id="ws${n}" x2="0" y2="1"><stop stop-color="#ffe4a1"/><stop offset="1" stop-color="#efbc63"/></linearGradient></defs>${body}</svg>`;
+  // симетрична пухка хмара: три «кульки» і рівний низ
+  const cloud = (dx = 0, dy = 0, sc = 1) => `<g transform="translate(${dx - 4} ${dy}) scale(${sc})" fill="${cl}" filter="url(#wf${n})"><circle cx="44" cy="52" r="15"/><circle cx="64" cy="41" r="21"/><circle cx="85" cy="53" r="14"/><rect x="29" y="50" width="70" height="19" rx="9.5"/></g>`;
+  // сніжинка: три рисочки через центр
+  const flake = (x, y, r = 5) => `<g transform="translate(${x} ${y})"><path d="M0 -${r}V${r}M-${r * .87} -${r / 2}L${r * .87} ${r / 2}M-${r * .87} ${r / 2}L${r * .87} -${r / 2}"/></g>`;
+  const drop = (x, y) => `<path d="M${x} ${y}l-3.5 9"/>`;
+  const body = { sun: sun(60, 45, 24), moon: moon(60, 45), part: sun(82, 36, 16) + cloud(-8, 8), 'moon-c': moon(78, 32) + cloud(-8, 8),
+    cloud: cloud(0, 0),
+    fog: cloud(0, -8) + '<g stroke="#c5d2d9" stroke-width="3.2" stroke-linecap="round"><path d="M30 72h60M40 81h40"/></g>',
+    rain: cloud(0, -10) + `<g stroke="#7fa8cf" stroke-width="3.2" stroke-linecap="round">${drop(45, 68) + drop(61, 72) + drop(77, 68)}</g>`,
+    snow: cloud(0, -10) + `<g stroke="#a9c8e0" stroke-width="2.2" stroke-linecap="round">${flake(42, 73) + flake(60, 80) + flake(78, 73)}</g>`,
+    storm: cloud(0, -10) + '<path d="M64 62l-12 15h9l-6 12 16-17h-9l6-10z" fill="#efbc63"/>' }[k];
+  return `<svg class="w-art ${cls}" viewBox="0 0 120 90" role="img" aria-label="${esc(wmo(c, day)[1] || '')}"><defs><linearGradient id="wc${n}" gradientUnits="userSpaceOnUse" x1="40" y1="20" x2="70" y2="70"><stop stop-color="#fff"/><stop offset="1" stop-color="#cfdde6"/></linearGradient><filter id="wf${n}" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="1.5" stdDeviation="1" flood-color="#283740" flood-opacity=".14"/></filter><linearGradient id="ws${n}" x2="0" y2="1"><stop stop-color="#ffe4a1"/><stop offset="1" stop-color="#efbc63"/></linearGradient></defs>${body}</svg>`;
 }
 const pad2 = n => String(n).padStart(2, '0');
 const localStamp = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
