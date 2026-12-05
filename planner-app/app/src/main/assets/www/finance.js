@@ -16,13 +16,14 @@ const vizColor = i => (document.documentElement.dataset.theme === 'dark' ? VIZ_D
 
 const Fin = {
   cats(type) {
-    const def = CATS_DEFAULT[type];
+    const ed = S.catEdits || {}, own = c => { const e = ed[type + ':' + c[0]]; return e ? [c[0], e.emoji || c[1], e.name || c[2]] : c; };
+    const def = CATS_DEFAULT[type].map(own);
     const custom = S.customCats.filter(c => c.type === type).map(c => [c.id, c.emoji, c.name, true]);
     return [...def.slice(0, -1), ...custom, def[def.length - 1]];
   },
   cat(type, id) {
     if (type === 'save') return ['save', '🐷', 'Відкладено на хотілку'];
-    return Fin.cats(type).find(c => c[0] === id) || CATS_DEFAULT[type][CATS_DEFAULT[type].length - 1];
+    const all = Fin.cats(type); return all.find(c => c[0] === id) || all[all.length - 1];
   },
   /** Validated insert; returns the transaction. */
   add(t) {
@@ -267,13 +268,13 @@ FABS.finance = () => segOf('fin', 'overview') === 'debts' ? debtSheet() : txShee
 function txSheet(id, type) {
   const t = S.tx.find(x => x.id === id) || { type: type || 'exp', amount: '', cat: type === 'inc' ? 'salary' : 'food', note: '', date: today(), pay: 'card', photo: '' };
   if (t.type === 'save') return saveTxSheet(t);
-  const chips = (tp, sel) => Fin.cats(tp).map(c => `<button class="chip ${c[0] === sel ? 'on' : ''}" data-a="pickCat" data-cat="${c[0]}">${c[1]} ${esc(c[2])}</button>`).join('')
+  const chips = (tp, sel) => Fin.cats(tp).map(c => `<button class="chip ${c[0] === sel ? 'on' : ''}" data-a="pickCat" data-cat="${c[0]}" data-ctype="${tp}">${c[1]} ${esc(c[2])}</button>`).join('')
     + `<button class="chip" data-a="catNew" data-type="${tp}">+ Своя</button>`;
   openSheet(`
     <h2>${id ? 'Операція' : t.type === 'inc' ? 'Новий дохід' : 'Нова витрата'}</h2>
     ${seg('txType', [['exp', 'Витрата'], ['inc', 'Дохід']], t.type)}
     <div class="field"><input class="input big" id="xAmount" inputmode="decimal" placeholder="0 ₴" value="${t.amount || ''}"></div>
-    <div class="field"><label>Категорія</label><div class="chips" id="xCats">${chips(t.type, t.cat)}</div></div>
+    <div class="field"><label>Категорія <span class="cat-hint">· утримуйте, щоб змінити</span></label><div class="chips" id="xCats">${chips(t.type, t.cat)}</div></div>
     <div class="field" id="xPayBox" ${t.type === 'inc' ? 'style="display:none"' : ''}><label>Спосіб оплати</label>${seg('pay', [['card', 'Картка'], ['cash', 'Готівка']], t.pay || 'card')}</div>
     <div class="field"><input class="input" id="xNote" maxlength="200" placeholder="Опис або коментар" value="${esc(t.note)}"></div>
     <div class="tx-dp"><div class="field grow"><label>Дата</label><input type="date" class="input" id="xDate" value="${t.date}"></div>
@@ -373,7 +374,7 @@ Object.assign(A, {
     S.tx.forEach(t => { if (t.type === c.type && t.cat === c.id) t.cat = 'other'; });
     delete S.budget.cats[c.id];
     S.customCats = S.customCats.filter(x => x.id !== d.id);
-    save(); render();
+    closeCatEdit(); save(); render();
   }
 });
 // keep the category list in sync when switching expense/income inside the sheet
@@ -382,3 +383,60 @@ SEG_HOOKS.txType = val => {
   $('#xCats', r).innerHTML = r.__chips(val, val === 'inc' ? 'salary' : 'food');
   $('#xPayBox', r).style.display = val === 'inc' ? 'none' : '';
 };
+
+/* ---------- редагування категорії довгим натисканням ---------- */
+const CAT_EMO = ['🛒', '🍽', '🚕', '👗', '💅', '💊', '🎬', '🛍', '🎁', '💡', '🔁', '🏦', '📦', '🐶', '🚗', '🏋', '📚', '✈', '🏠', '📱', '🧸', '🍷', '☕', '🎨', '🛠', '🌿', '💻', '🎮', '⛽', '💼', '💸', '📈', '🪙'];
+function catEditOpen(id, type) {
+  const c = Fin.cats(type).find(x => x[0] === id); if (!c) return;
+  const custom = S.customCats.find(x => x.id === id && x.type === type), edited = (S.catEdits || {})[type + ':' + id];
+  closeCatEdit();
+  const ov = document.createElement('div'); ov.className = 'cat-edit-ov'; ov.id = 'catEdit';
+  ov.innerHTML = `<div class="cat-edit card" role="dialog" aria-label="Змінити категорію">
+    <h3>Змінити категорію</h3>
+    <input class="input" id="ceName" maxlength="30" value="${esc(c[2])}" placeholder="Назва">
+    <div class="chips ce-emo">${[...new Set([c[1], ...CAT_EMO])].map(e => `<button class="chip ${e === c[1] ? 'on' : ''}" data-a="ceEmo" data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:12px">
+      ${custom ? `<button class="btn ghost grow" data-a="catDel" data-id="${id}">Видалити</button>` : edited ? `<button class="btn ghost grow" data-a="ceReset" data-id="${id}" data-type="${type}">Як було</button>` : `<button class="btn ghost grow" data-a="ceClose">Скасувати</button>`}
+      <button class="btn grow" data-a="ceSave" data-id="${id}" data-type="${type}">Зберегти</button></div></div>`;
+  ov.addEventListener('click', e => { if (e.target === ov) closeCatEdit(); });
+  document.body.appendChild(ov); setTimeout(() => { const i = $('#ceName'); if (i) { i.focus(); i.select(); } }, 60);
+}
+function closeCatEdit() { const o = $('#catEdit'); if (o) o.remove(); }
+/** оновити підписи категорії на вже відкритих чипах (форма лишається з усіма введеними даними) */
+function catRepaint(id, type) {
+  const c = Fin.cat(type, id);
+  $$(`[data-cat="${id}"]`).forEach(el => { if (el.classList.contains('chip')) el.innerHTML = `${c[1]} ${esc(c[2])}`; });
+  $$(`.rc-sel option[value="${id}"]`).forEach(o => { o.textContent = c[2]; });
+}
+Object.assign(A, {
+  ceEmo: (d, el) => { $$('#catEdit .ce-emo .chip').forEach(x => x.classList.toggle('on', x === el)); },
+  ceClose: () => closeCatEdit(),
+  ceSave: d => {
+    const name = ($('#ceName') || {}).value.trim(); if (name.length < 2) { toast('Введіть назву'); return; }
+    if (Fin.cats(d.type).some(c => c[0] !== d.id && c[2].toLowerCase() === name.toLowerCase())) { toast('Така категорія вже є'); return; }
+    const emo = ($('#catEdit .ce-emo .chip.on') || { dataset: {} }).dataset.e;
+    const custom = S.customCats.find(x => x.id === d.id && x.type === d.type);
+    if (custom) { custom.name = name.slice(0, 30); if (emo) custom.emoji = emo; }
+    else { S.catEdits = S.catEdits || {}; S.catEdits[d.type + ':' + d.id] = { name: name.slice(0, 30), emoji: emo || '' }; }
+    save(); closeCatEdit(); catRepaint(d.id, d.type);
+    if (!$('#sheetWrap').classList.contains('open')) render();
+    toast('Категорію змінено');
+  },
+  ceReset: d => { if (S.catEdits) delete S.catEdits[d.type + ':' + d.id]; save(); closeCatEdit(); catRepaint(d.id, d.type); if (!$('#sheetWrap').classList.contains('open')) render(); toast('Повернуто як було'); }
+});
+// довге натискання на будь-яку категорію (форма операції, платіж, чек, бюджет)
+(() => {
+  let t = 0, fired = false, x0 = 0, y0 = 0;
+  const typeOf = el => el.dataset.ctype || 'exp';
+  document.addEventListener('pointerdown', e => {
+    fired = false; // будь-яке нове натискання скидає попереднє довге
+    const el = e.target.closest('[data-cat]'); if (!el || el.closest('#catEdit')) return;
+    x0 = e.clientX; y0 = e.clientY; clearTimeout(t);
+    t = setTimeout(() => { fired = true; if (typeof haptic === 'function') haptic('tick'); catEditOpen(el.dataset.cat, typeOf(el)); }, 550);
+  }, true);
+  const stop = () => clearTimeout(t);
+  document.addEventListener('pointerup', stop, true); document.addEventListener('pointercancel', stop, true);
+  document.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10) clearTimeout(t); }, true);
+  document.addEventListener('click', e => { if (fired) { fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest('[data-cat]')) e.preventDefault(); }, true);
+})();

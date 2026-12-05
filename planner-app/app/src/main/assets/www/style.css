@@ -1534,3 +1534,11 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 .mv-own img { object-fit: cover; }
 
 .cl-usage { padding: 16px; } .cl-usage .kv { font-size: 14px; } .cl-usage .sum-big .small { font-size: 13px; font-weight: 400; }
+
+/* редагування категорії — поверх форми */
+.cat-edit-ov { position: fixed; inset: 0; z-index: 1200; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.cat-edit { width: 100%; max-width: 380px; padding: 18px; margin: 0; box-shadow: 0 20px 60px -20px rgba(0,0,0,.5); }
+.cat-edit h3 { margin: 0 0 12px; font-size: 17px; font-weight: 500; }
+.ce-emo { margin-top: 12px; max-height: 140px; overflow-y: auto; }
+.ce-emo .chip { min-width: 44px; justify-content: center; }
+.cat-hint { font-size: 12px; color: var(--muted); font-weight: 400; }

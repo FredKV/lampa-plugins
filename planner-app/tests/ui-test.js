@@ -1208,6 +1208,26 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8ce. Перейменування категорії довгим натисканням');
+  {
+    const q = await ctx.newPage(); const ec = []; q.on('pageerror', e => ec.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { U.seg.fin = 'overview'; go('finance'); txSheet(null, 'exp'); }); await q.waitForTimeout(350);
+    await q.fill('#xAmount', '123');
+    const chip = q.locator('#xCats [data-cat=food]'); const bb = await chip.boundingBox();
+    await q.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await q.mouse.down(); await q.waitForTimeout(700); await q.mouse.up(); await q.waitForTimeout(150);
+    ok(await q.locator('#catEdit #ceName').count() === 1 && await q.evaluate(() => $('#ceName').value === 'Продукти'), 'довге натискання на категорію відкриває віконце редагування');
+    await q.fill('#ceName', 'Їжа додому'); await q.click('#catEdit [data-a=ceSave]'); await q.waitForTimeout(150);
+    const r = await q.evaluate(() => ({ chip: $('#xCats [data-cat=food]').textContent.trim(), amount: $('#xAmount').value, sheet: $('#sheetWrap').classList.contains('open'), name: Fin.cat('exp', 'food')[2], on: $('#xCats [data-cat=food]').classList.contains('on') }));
+    ok(/Їжа додому/.test(r.chip) && r.amount === '123' && r.sheet && r.name === 'Їжа додому' && r.on, 'категорію перейменовано — форма відкрита, сума збережена ' + JSON.stringify(r));
+    await q.click('[data-a=txSave]'); await q.waitForTimeout(200);
+    ok(await q.evaluate(() => S.tx.some(t => t.cat === 'food' && t.amount === 123) && /Їжа додому/.test($('#view').textContent)), 'витрата записана, нова назва категорії видна у фінансах');
+    await q.evaluate(() => catEditOpen('food', 'exp')); await q.click('#catEdit [data-a=ceReset]'); await q.waitForTimeout(100);
+    ok(await q.evaluate(() => Fin.cat('exp', 'food')[2] === 'Продукти'), '«Як було» повертає стандартну назву');
+    ok(ec.length === 0, 'без JS-помилок (категорії) ' + ec.join('; '));
+    await q.close();
+  }
+
   console.log('8b. Улюблені продукти');
   {
     const fx = n => path.join(__dirname, 'fixtures', n);
