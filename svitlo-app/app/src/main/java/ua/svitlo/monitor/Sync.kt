@@ -15,6 +15,7 @@ object Sync {
         val sig = Schedule.signature(days)
         val previous = if (store.cachedQueue == queue) store.signature else null
         store.saveFetch(queue, json, sig)
+        History.record(ctx, queue, days)
         if (previous != null && previous != sig && store.notifyChanges) {
             Notifier.scheduleChanged(ctx, queue, days)
         }

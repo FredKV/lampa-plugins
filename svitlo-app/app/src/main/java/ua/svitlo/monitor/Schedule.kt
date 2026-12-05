@@ -156,6 +156,8 @@ object Schedule {
     }
 
     /** Compact "вт, 08:00" for a moment on another day; just "08:00" for today. */
+    fun weekday(d: LocalDate): String = WEEKDAYS[d.dayOfWeek.value - 1]
+
     fun shortWhen(t: ZonedDateTime, today: LocalDate = LocalDate.now(KYIV)): String {
         val z = t.withZoneSameInstant(KYIV)
         val d = z.toLocalDate()

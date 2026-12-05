@@ -51,6 +51,19 @@ class QueuePage(val root: View) {
     private val dayTomorrow: TextView = root.findViewById(R.id.day_tomorrow)
     private val dayContent: View = root.findViewById(R.id.day_content)
     private val dayDate: TextView = root.findViewById(R.id.day_date)
+    private val daySwitch: View = root.findViewById(R.id.day_switch)
+    private val histBtn: TextView = root.findViewById(R.id.hist_btn)
+    private val histStripScroll: View = root.findViewById(R.id.hist_strip_scroll)
+    private val histStrip: LinearLayout = root.findViewById(R.id.hist_strip)
+    private val histBox: View = root.findViewById(R.id.hist_box)
+    private val histCount: TextView = root.findViewById(R.id.hist_count)
+    private val histVersions: VersionBar = root.findViewById(R.id.hist_versions)
+    private val histDiff: LinearLayout = root.findViewById(R.id.hist_diff)
+
+    // history mode: a strip of saved days, the versions of the picked day and what changed
+    private var historyMode = false
+    private var histDate: LocalDate? = null
+    private var histVersion = -1          // -1 = the latest saved version
 
     /** 0 = today, 1 = tomorrow */
     private var selectedDay = 0
@@ -77,6 +90,10 @@ class QueuePage(val root: View) {
         timeline.clipToPadding = false
         dayToday.setOnClickListener { selectDay(0) }
         dayTomorrow.setOnClickListener { selectDay(1) }
+        histBtn.setOnClickListener { setHistory(!historyMode) }
+        histVersions.onSelect = { i -> histVersion = i; swapContent(0f) { } }
+        histDiff.background = ctx.rounded(ctx.col(R.color.surface), 18f)
+        paintHistoryBtn()
         // keep the indicator on the selected half whenever the pill gets (re)laid out
         dayIndicator.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ ->
             if (r - l != or_ - ol) placeIndicator(animate = false)
@@ -101,6 +118,12 @@ class QueuePage(val root: View) {
     }
 
     private fun selectDay(d: Int) {
+        if (historyMode) {
+            selectedDay = d
+            paintSwitch(); placeIndicator(animate = true)
+            setHistory(false)
+            return
+        }
         if (d == selectedDay) return
         val dir = if (d > selectedDay) 1f else -1f
         selectedDay = d
@@ -122,9 +145,155 @@ class QueuePage(val root: View) {
             }.start()
     }
 
+    // ---- history ----
+
+    private fun paintHistoryBtn() {
+        histBtn.background = ctx.rounded(ctx.col(if (historyMode) R.color.seg_on else R.color.surface), 17f)
+        val c = ctx.col(if (historyMode) R.color.seg_on_text else R.color.text)
+        histBtn.setTextColor(c)
+        androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(histBtn, android.content.res.ColorStateList.valueOf(c))
+        // the pill steps back while history is open; tapping it returns to today / tomorrow
+        daySwitch.animate().alpha(if (historyMode) 0.45f else 1f).setDuration(200).start()
+    }
+
+    private fun setHistory(on: Boolean) {
+        if (on == historyMode) return
+        historyMode = on
+        if (on) {
+            histDate = ZonedDateTime.now(KYIV).toLocalDate().plusDays(selectedDay.toLong())
+            histVersion = -1
+        }
+        paintHistoryBtn()
+        swapContent(0f) {
+            histStripScroll.visibility = if (on) View.VISIBLE else View.GONE
+            histBox.visibility = if (on) View.VISIBLE else View.GONE
+        }
+    }
+
+    /** Fade the day content out, apply [change], re-render and fade back in (slide by [dir] if non-zero). */
+    private fun swapContent(dir: Float, change: () -> Unit) {
+        val shift = ctx.dp(24) * dir
+        dayContent.animate().cancel()
+        dayContent.animate().alpha(0f).translationX(-shift).setDuration(130)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction {
+                change()
+                renderedKey = null
+                render(ZonedDateTime.now(KYIV))
+                dayContent.translationX = shift
+                dayContent.animate().alpha(1f).translationX(0f).setDuration(220)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }.start()
+    }
+
+    private fun renderHistory(s: QueueState, now: ZonedDateTime) {
+        val today = now.toLocalDate()
+        s.days?.let { History.record(ctx, s.queue, it, if (s.lastFetch > 0) s.lastFetch else System.currentTimeMillis()) }
+        val log = History.log(ctx, s.queue)
+        val dates = (log.keys + today).toSortedSet().toList()
+        val date = histDate?.takeIf { it in dates } ?: today
+        histDate = date
+        dayDate.visibility = View.INVISIBLE
+
+        // strip of days
+        histStrip.removeAllViews()
+        var selView: View? = null
+        dates.forEachIndexed { i, d ->
+            val on = d == date
+            val had = log[d]?.lastOrNull()?.outages?.isNotEmpty() == true
+            val tile = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = ctx.rounded(ctx.col(if (on) R.color.seg_on else R.color.surface), 12f)
+                isClickable = true
+                contentDescription = Schedule.dayLabel(d, today)
+                setOnClickListener {
+                    if (d != histDate) {
+                        val dir = if (d.isAfter(histDate)) 1f else -1f
+                        swapContent(dir) { histDate = d; histVersion = -1 }
+                    }
+                }
+            }
+            val fg = ctx.col(if (on) R.color.seg_on_text else R.color.text)
+            tile.addView(TextView(ctx).apply {
+                text = Schedule.weekday(d); textSize = 11f
+                setTextColor(if (on) fg else ctx.col(R.color.text_muted))
+            })
+            tile.addView(TextView(ctx).apply {
+                text = "%02d".format(d.dayOfMonth); textSize = 15f
+                typeface = ResourcesCompat.getFont(ctx, R.font.eukrainehead_medium)
+                setTextColor(fg)
+            })
+            tile.addView(View(ctx).apply {
+                background = ctx.oval(ctx.col(R.color.red_dot))
+                visibility = if (had) View.VISIBLE else View.INVISIBLE
+            }, LinearLayout.LayoutParams(ctx.dp(4), ctx.dp(4)).apply { topMargin = ctx.dp(2) })
+            histStrip.addView(tile, LinearLayout.LayoutParams(ctx.dp(44), ctx.dp(58)).apply {
+                if (i > 0) marginStart = ctx.dp(6)
+            })
+            if (on) selView = tile
+        }
+        selView?.let { v -> histStripScroll.post { (histStripScroll as android.widget.HorizontalScrollView)
+            .smoothScrollTo((v.left - histStripScroll.width / 2 + v.width / 2).coerceAtLeast(0), 0) } }
+
+        val versions = log[date].orEmpty()
+        if (versions.isEmpty()) {
+            todayBar.bind(date, null)
+            histBox.visibility = View.GONE
+            release(); currentSeg = null; countdown = null; progress = null
+            timeline.removeAllViews()
+            timeline.addView(text("За цей день немає збереженого графіка", R.color.text_muted, 15f).apply {
+                setPadding(0, ctx.dp(6), 0, ctx.dp(6))
+            })
+            return
+        }
+        histBox.visibility = View.VISIBLE
+        val vi = if (histVersion in versions.indices) histVersion else versions.lastIndex
+        val v = versions[vi]
+        val outs = HistoryLog.toOutages(date, v.outages)
+        todayBar.bind(date, outs)
+        histCount.text = plural(versions.size, "версія", "версії", "версій")
+        histVersions.set(versions.mapIndexed { i, x -> History.whenLabel(x, versions.getOrNull(i - 1)) }, vi)
+
+        // what changed compared with the previous version
+        histDiff.removeAllViews()
+        val whenText = History.whenLabel(v, versions.getOrNull(vi - 1))
+        if (vi == 0) {
+            histDiff.addView(text("Перша збережена версія · $whenText", R.color.text_muted, 12f).apply { setPadding(0, 0, 0, 0) })
+        } else {
+            histDiff.addView(text("Версія від $whenText", R.color.text_muted, 12f).apply { setPadding(0, 0, 0, 0) })
+            val (added, removed) = HistoryLog.diff(versions[vi - 1].outages, v.outages)
+            added.forEach { (a, b) ->
+                histDiff.addView(text("+ ${HistoryLog.label(a)}–${HistoryLog.label(b)} додано", R.color.red, 13f))
+            }
+            removed.forEach { (a, b) ->
+                histDiff.addView(text("− ${HistoryLog.label(a)}–${HistoryLog.label(b)} скасовано", R.color.text_muted, 13f))
+            }
+        }
+
+        // the list of that version; live countdown only for today's latest version
+        val live = date == today && vi == versions.lastIndex
+        val day = Day(date, outs, null, null)
+        renderTimeline(day, date, listOf(day), if (live) now else date.minusDays(2).atStartOfDay(KYIV))
+    }
+
+    private fun plural(n: Int, one: String, few: String, many: String): String {
+        val w = when {
+            n % 10 == 1 && n % 100 != 11 -> one
+            n % 10 in 2..4 && n % 100 !in 12..14 -> few
+            else -> many
+        }
+        return "$n $w"
+    }
+
     fun bind(s: QueueState) {
         val dataChanged = state?.let { it.queue != s.queue || it.days !== s.days || it.lastFetch != s.lastFetch } ?: true
         // a page reused for another queue starts again on "Сьогодні"
+        if (state != null && state?.queue != s.queue && historyMode) {
+            historyMode = false
+            histStripScroll.visibility = View.GONE; histBox.visibility = View.GONE
+            paintHistoryBtn()
+        }
         if (state != null && state?.queue != s.queue && selectedDay != 0) {
             selectedDay = 0
             dayContent.animate().cancel(); dayContent.alpha = 1f; dayContent.translationX = 0f
@@ -173,7 +342,7 @@ class QueuePage(val root: View) {
                 !now.isBefore(seg.start) && now.isBefore(seg.end)
             }
         } ?: -2
-        return "${s.queue}|${s.lastFetch}|${System.identityHashCode(s.days)}|$today|$idx|$selectedDay|$showLight"
+        return "${s.queue}|${s.lastFetch}|${System.identityHashCode(s.days)}|$today|$idx|$selectedDay|$showLight|$historyMode|$histDate|$histVersion|${History.revision}"
     }
 
     private fun render(now: ZonedDateTime) {
@@ -184,13 +353,15 @@ class QueuePage(val root: View) {
         queueBtn.contentDescription = "Черга ${s.queue}, змінити"
         renderStatus(now)
         renderedMinute = now.toEpochSecond() / 60
-        val date = today.plusDays(selectedDay.toLong())
-        val day = s.days?.firstOrNull { it.date == date }
-        dayDate.text = Schedule.dayLabel(date, today).substringAfter(", ")
-        // today's date is already in the header: show it here only for tomorrow
-        dayDate.visibility = if (selectedDay == 0) View.INVISIBLE else View.VISIBLE
-        todayBar.bind(date, day?.outages)
-        renderTimeline(day, date, s.days, now)
+        if (historyMode) renderHistory(s, now) else {
+            val date = today.plusDays(selectedDay.toLong())
+            val day = s.days?.firstOrNull { it.date == date }
+            dayDate.text = Schedule.dayLabel(date, today).substringAfter(", ")
+            // today's date is already in the header: show it here only for tomorrow
+            dayDate.visibility = if (selectedDay == 0) View.INVISIBLE else View.VISIBLE
+            todayBar.bind(date, day?.outages)
+            renderTimeline(day, date, s.days, now)
+        }
         val fetched = if (s.lastFetch > 0) Schedule.hm(Instant.ofEpochMilli(s.lastFetch).atZone(KYIV)) else "—"
         val approved = s.days?.lastOrNull()?.approvedSince?.let { a ->
             val p = a.split(" ")

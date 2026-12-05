@@ -140,6 +140,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching {
                     if (isMain) Sync.run(applicationContext)          // unchanged main-queue logic
                     else Api.fetchScheduleJson(q).also { store.saveExtra(q, it) }.let { Schedule.parse(it, q) }
+                        .also { History.record(applicationContext, q, it) }
                 }
             }
             result.onSuccess { days ->
