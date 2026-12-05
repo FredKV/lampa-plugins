@@ -397,5 +397,5 @@ window.addEventListener('error', e => console.error(e.message));
 })();
 
 TAB_HEADERS.finance = () => ({ title: 'Фінанси' });
-TAB_HEADERS.shop = () => ({ title: 'Покупки', actions: `<button class="icon-btn" data-a="shopPaste" aria-label="Вставити список">${ICONS.inbox}</button><button class="icon-btn" data-a="shopShare" aria-label="Надіслати список">${ICONS.share}</button>` });
+TAB_HEADERS.shop = () => ({ title: 'Покупки', actions: `<button class="icon-btn ${typeof ShopSync !== 'undefined' && ShopSync.on() ? 'sh-on' : ''}" data-a="shareOpen" aria-label="Спільний список">${lic('users', 22)}</button><button class="icon-btn" data-a="shopPaste" aria-label="Вставити список">${ICONS.inbox}</button><button class="icon-btn" data-a="shopShare" aria-label="Надіслати список">${ICONS.share}</button>` });
 TAB_HEADERS.more = () => ({ title: 'Ще', actions: `<button class="icon-btn" data-a="settings" aria-label="Налаштування">${ICONS.gear}</button>` });

@@ -1230,6 +1230,55 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8sl. Спільний список покупок (Firebase)');
+  {
+    const db = {}; let auths = 0;
+    const mk = async () => {
+      const q = await ctx.newPage(); q.errs = []; q.on('pageerror', e => q.errs.push(e.message));
+      await q.addInitScript(() => { delete window.EventSource; });
+      await q.route('**/identitytoolkit.googleapis.com/**', r => { auths++; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ idToken: 'tok' + auths, expiresIn: '3600', localId: 'u' + auths }) }); });
+      await q.route('**/*.firebasedatabase.app/**', r => {
+        const u = new globalThis.URL(r.request().url()); const m = u.pathname.match(/^\/lists\/([a-z0-9]+)\/items\.json$/);
+        if (!m || !u.searchParams.get('auth') || m[1].length < 20) return r.fulfill({ status: 401, body: '{"error":"Permission denied"}' });
+        const L = db[m[1]] = db[m[1]] || {};
+        if (r.request().method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.keys(L).length ? L : null) });
+        if (u.searchParams.get('x-http-method-override') === 'PATCH') { const ch = JSON.parse(r.request().postData()); Object.assign(L, ch); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ch) }); }
+        r.fulfill({ status: 400, body: '{}' });
+      });
+      await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload(); await q.evaluate(() => go('shop')); await q.waitForTimeout(200);
+      return q;
+    };
+    const p1 = await mk();
+    await p1.evaluate(() => { S.shop.push({ id: 'a1', name: 'Молоко', qty: '2', buy: '', price: 0, bought: false }, { id: 'a2', name: 'Хліб', qty: '', buy: '', price: 0, bought: false }); save(); render(); });
+    await p1.click('[data-a=shareOpen]'); await p1.waitForTimeout(250);
+    await p1.click('[data-a=shareCreate]'); await p1.waitForTimeout(800);
+    const code = await p1.evaluate(() => $('.sh-code b') && $('.sh-code b').textContent);
+    const id = (code || '').replace(/-/g, '');
+    ok(id.length === 20 && db[id] && db[id].a1 && db[id].a1.name === 'Молоко' && db[id].a2, 'створено спільний список — код показано, товари в базі ' + code);
+    await p1.evaluate(() => closeSheet());
+    const p2 = await mk();
+    await p2.evaluate(() => { S.shop.push({ id: 'b1', name: 'Яйця', qty: '10', buy: '', price: 0, bought: false }); save(); });
+    await p2.click('[data-a=shareOpen]'); await p2.waitForTimeout(250);
+    await p2.fill('#shJoin', code.toUpperCase()); await p2.click('[data-a=shareJoin]'); await p2.waitForTimeout(900);
+    const n2 = await p2.evaluate(() => S.shop.map(i => i.name).sort().join());
+    await p2.waitForTimeout(400); const v2 = (await p2.evaluate(() => document.querySelector('#view').innerText)).replace(/\s+/g, ' '); ok(n2 === 'Молоко,Хліб,Яйця' && db[id].b1 && /3 товари/.test(v2), 'друга людина приєдналась за кодом — бачить спільні товари, її товар додано ' + n2 + ' b1=' + !!db[id].b1 + ' ' + v2.slice(0, 120));
+    ok(await p2.locator('.icon-btn.sh-on[data-a=shareOpen]').count() === 1, 'значок спільного списку підсвічений');
+    // друга відмічає «куплено» і видаляє — перша отримує
+    await p2.evaluate(() => { S.shop.find(i => i.id === 'a1').bought = true; S.shop = S.shop.filter(i => i.id !== 'a2'); save(); }); await p2.waitForTimeout(900);
+    await p1.evaluate(() => ShopSync.pull()); await p1.waitForTimeout(400);
+    const r1 = await p1.evaluate(() => ({ b: (S.shop.find(i => i.id === 'a1') || {}).bought, del: !S.shop.some(i => i.id === 'a2'), eg: S.shop.some(i => i.name === 'Яйця') }));
+    ok(r1.b === true && r1.del && r1.eg, 'зміни другої людини (куплено, видалено, додано) зʼявились у першої ' + JSON.stringify(r1));
+    // офлайн: зміни чекають і доходять пізніше
+    await p1.route('**/*.firebasedatabase.app/**', r => r.abort());
+    await p1.evaluate(() => { S.shop.push({ id: 'c1', name: 'Сир', qty: '', buy: '', price: 0, bought: false }); save(); }); await p1.waitForTimeout(800);
+    ok(!db[id].c1 && await p1.evaluate(() => ShopSync.state === 'offline'), 'без звʼязку — товар лишився в телефоні');
+    // вихід
+    await p2.evaluate(() => ShopSync.leave());
+    ok(await p2.evaluate(() => !S.shopShare && S.shop.length === 2), 'вихід зі спільного списку — копія лишається');
+    ok(p1.errs.length === 0 && p2.errs.length === 0, 'без JS-помилок (спільний список) ' + p1.errs.concat(p2.errs).join('; '));
+    await p1.close(); await p2.close();
+  }
+
   console.log('8b. Улюблені продукти');
   {
     const fx = n => path.join(__dirname, 'fixtures', n);

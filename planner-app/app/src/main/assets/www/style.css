@@ -1542,3 +1542,9 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 .ce-emo { margin-top: 12px; max-height: 140px; overflow-y: auto; }
 .ce-emo .chip { min-width: 44px; justify-content: center; }
 .cat-hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+/* спільний список */
+.icon-btn.sh-on { background: var(--accent); color: var(--on-accent); }
+.sh-code { padding: 16px; text-align: center; } .sh-code b { display: block; font-size: 22px; font-weight: 600; letter-spacing: 1px; margin-top: 6px; font-family: ui-monospace, monospace; word-break: break-all; }
+.sh-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
+.sh-dot.ok { background: #5c9572; } .sh-dot.off { background: var(--red); }
