@@ -106,6 +106,18 @@ const Books = {
   /** Google Books first, Open Library when it finds little; returns [{title, authors, year, pages, desc, cover}] */
   async search(q) {
     const out = []; let offline = false, busy = false;
+    const norm = s => String(s || '').toLowerCase().replace(/[^a-zа-яіїєґ0-9]/gi, '');
+    // слова запиту (без службових) і їхні «корені» — щоб «кохання» збігалося з «кохання», а не з «кохаєш»
+    const STOP = /^(від|та|і|й|у|в|на|з|із|зі|до|про|для|по|за|не|що|як|the|and|of|a|an)$/i;
+    const words = [...new Set(q.toLowerCase().replace(/[«»"'’ʼ`.,!?:;()–—-]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !STOP.test(w)))];
+    const qw = words.map(w => w.slice(0, Math.max(3, Math.min(5, w.length - 1))));
+    // «скелет» слова латиницею: «Бакман» і «Backman» → bkmn — автор збігається, хоч би якою мовою записаний
+    const TR = { а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'e', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ю: 'u', я: 'a', ы: 'y', э: 'e', ё: 'e', ъ: '' };
+    const skel = s => String(s).toLowerCase().replace(/[а-яіїєґыэёъ]/g, c => TR[c] ?? '').replace(/ck/g, 'k').replace(/[cq]/g, 'k').replace(/x/g, 'ks').replace(/[^a-z ]/g, '').replace(/[aeiouyhjw]/g, '').replace(/(.)\1+/g, '$1');
+    const qs = words.map(skel).map((k, i) => k.length >= 3 ? k.slice(0, Math.max(3, Math.min(5, k.length - 1))) : '');
+    const rel = b => { const t = (b.title + ' ' + b.authors).toLowerCase(), ts = skel(t); return qw.filter((w, i) => t.includes(w) || qs[i] && ts.includes(qs[i])).length; };
+    const need = Math.max(1, Math.ceil(qw.length * 0.6));
+    const good = () => out.filter(b => rel(b) >= need).length;
     const google = async qq => {
       const g = await gBooks(qq);
       if (g.status === 0) offline = true;
@@ -118,43 +130,54 @@ const Books = {
         });
       } catch (e) { }
     };
-    await google(q);
-    // назва з помилкою («Що не так з елайзою» замість «Щось не так з Елайзою») — каталог шукає точні слова.
-    // Тоді пробуємо найхарактерніші слова окремо: довгі слова краще за короткі.
-    if (out.length < 3 && !offline) {
-      const words = [...new Set(q.toLowerCase().replace(/[«»"'’ʼ.,!?:;()]/g, ' ').split(/\s+/).filter(w => w.length >= 4))].sort((a, b) => b.length - a.length);
-      const variants = [words.slice(0, 2).join(' '), words[0]].filter((v, i, a) => v && v !== q.toLowerCase() && a.indexOf(v) === i);
-      for (const v of variants) { if (out.length >= 3) break; await google(v); }
-    }
-    // українські видавництва й Вікіпедія — безкоштовно й без ліміту; нові книги, яких ще немає в Google
-    if (out.length < 3 && !offline) {
-      const longest = q.toLowerCase().replace(/[«»"'’ʼ.,!?:;()]/g, ' ').split(/\s+/).filter(w => w.length >= 4).sort((a, b) => b.length - a.length)[0];
-      const [sl, wk] = await Promise.all([
-        starylevBooks(q).then(l => l.length || !longest ? l : starylevBooks(longest)).catch(() => []),
-        wikiBooks(q).catch(() => [])]);
-      out.push(...sl, ...wk);
-    }
-    if (out.length < 4 || busy) {
-      const o = await http('GET', 'https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median,first_publish_year&q=' + encodeURIComponent(q));
+    // Open Library: і окремі книги, і обкладинки (за ISBN чи назвою) для того, що знайшов Google без картинки
+    let olDocs = [];
+    const openLib = async () => {
+      const o = await http('GET', 'https://openlibrary.org/search.json?limit=15&fields=title,author_name,cover_i,number_of_pages_median,first_publish_year,isbn&q=' + encodeURIComponent(q));
       if (o.status !== 0) offline = false;
-      try {
-        (JSON.parse(o.text).docs || []).forEach(d => d.title && !isRuBook('', d.title) && out.push({ title: d.title, authors: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '',
-          pages: +d.number_of_pages_median || 0, desc: '', cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : '', genre: '' }));
-      } catch (e) { }
+      try { olDocs = (JSON.parse(o.text).docs || []).filter(d => d.title); } catch (e) { }
+    };
+    const longest = [...words].sort((a, b) => b.length - a.length)[0];
+    // усі джерела одночасно: Google Книги, Open Library, Старий Лев, українська Вікіпедія
+    const [, , sl, wk] = await Promise.all([
+      google(q), openLib(),
+      starylevBooks(q).then(l => l.length || !longest ? l : starylevBooks(longest)).catch(() => []),
+      wikiBooks(q).catch(() => [])]);
+    out.push(...sl, ...wk);
+    // точний пошук Google за назвою (intitle:) — коли звичайний дав мало справді схожих
+    if (good() < 2 && !offline && words.length) await google(words.map(w => 'intitle:' + w).join(' '));
+    // назва з помилкою («Що не так з елайзою» замість «Щось не так з Елайзою») — пробуємо найхарактерніші слова окремо
+    if (good() < 1 && !offline) {
+      const byLen = [...words].sort((a, b) => b.length - a.length);
+      const variants = [byLen.slice(0, 2).join(' '), byLen[0]].filter((v, i, a) => v && v !== q.toLowerCase() && a.indexOf(v) === i);
+      for (const v of variants) { if (good() >= 1) break; await google(v); }
     }
+    olDocs.forEach(d => !isRuBook('', d.title) && out.push({ title: d.title, authors: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '',
+      pages: +d.number_of_pages_median || 0, desc: '', cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : '', genre: '', isbns: d.isbn || [] }));
     // the same book often comes several times: keep the fullest copy
     const seen = new Map();
     out.forEach(b => {
-      const k = (b.title.toLowerCase().replace(/[^a-zа-яіїєґ0-9]/gi, '').slice(0, 40)) + '|' + b.authors.toLowerCase().slice(0, 20);
+      const k = norm(b.title).slice(0, 40) + '|' + b.authors.toLowerCase().slice(0, 20);
       const prev = seen.get(k), score = x => (x.cover ? 4 : 0) + (x.desc ? 2 : 0) + (x.pages ? 1 : 0);
       if (!prev || score(b) > score(prev)) seen.set(k, b);
     });
-    // українські видання першими, далі — з обкладинкою
-    const qw = q.toLowerCase().split(/[^a-zа-яіїєґ0-9]+/i).filter(w => w.length >= 3).map(w => w.slice(0, Math.max(3, Math.min(5, w.length - 1))));
-    const rel = b => { const t = (b.title + ' ' + b.authors).toLowerCase(); return qw.filter(w => t.includes(w)).length; };
-    const res = [...seen.values()].sort((a, b) => rel(b) - rel(a) || isUkBook(b) - isUkBook(a) || (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
-    // Google знає книгу, але без картинки — шукаємо обкладинку за ISBN в Open Library
+    let all = [...seen.values()];
+    // показуємо лише справді схожі на запит (якщо такі є) — без «Залишся, якщо кохаєш» на запит «Ліки від кохання»
+    if (all.some(b => rel(b) >= need)) all = all.filter(b => rel(b) >= need);
+    // далі — українські видання, з обкладинкою
+    const res = all.sort((a, b) => rel(b) - rel(a) || isUkBook(b) - isUkBook(a) || (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
+    // обкладинка з усіх джерел: те саме видання в Open Library (той самий ISBN або назва), інше видання цієї ж книги, ISBN-обкладинка
+    const surname = a => (String(a || '').split(/[,;]/)[0].trim().split(/\s+/).pop() || '').toLowerCase();
+    const latin = s => s.replace(/[^a-z]/gi, '').toLowerCase();
+    res.forEach(b => {
+      if (b.cover) return;
+      const d = olDocs.find(d => d.cover_i && (b.isbn && (d.isbn || []).includes(b.isbn) || norm(b.title).includes(norm(d.title)) && norm(d.title).length >= 6));
+      if (d) { b.cover = `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`; return; }
+      const sib = all.find(x => x !== b && x.cover && norm(x.title).slice(0, 20) === norm(b.title).slice(0, 20) && (surname(x.authors) === surname(b.authors) || latin(surname(x.authors)) === latin(surname(b.authors))));
+      if (sib) b.cover = sib.cover;
+    });
     await Promise.all(res.filter(b => !b.cover && b.isbn).slice(0, 8).map(async b => { const u = olIsbnCover(b.isbn); if (await imgOk(u, 6000)) b.cover = u; }));
+    res.forEach(b => delete b.isbns);
     res.offline = offline && !res.length; res.busy = busy;
     return res;
   },
@@ -179,12 +202,12 @@ const Books = {
     return list;
   },
   /** обкладинка для вже доданої книги без картинки */
-  async findCover(b) {
+  async findCover(b, free = false) {
     if (b.isbn && await imgOk(olIsbnCover(b.isbn), 6000)) return olIsbnCover(b.isbn);
     if (!AI.has()) return '';
     const okUrl = t => { try { return /^https:/.test(extractJson(t).url || ''); } catch (e) { return false; } };
     const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку книги «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.year ? ' (' + b.year + ')' : ''} на сайті видавництва або книгарні (Yakaboo, Книгарня Є, сайт видавництва), де є фото обкладинки. ` +
-      'Поверни ЛИШЕ JSON {"url":"адреса сторінки книги"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 25000, maxModels: 2, accept: okUrl });
+      'Поверни ЛИШЕ JSON {"url":"адреса сторінки книги"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 25000, maxModels: 2, accept: okUrl, free });
     let u = ''; try { u = extractJson(res.text).url || ''; } catch (e) { }
     // будь-які адреси сторінок із відповіді теж підходять (крім прямих картинок)
     const inText = (String(res.text).match(/https:\/\/[^\s"'<>)\]]+/g) || []).filter(x => !/\.(jpe?g|png|webp|gif)(\?|$)/i.test(x));
@@ -329,6 +352,11 @@ Object.assign(A, {
     if (U.bookRes !== res) return;
     res.loading = false; res.cat = list; res.list = bookMerge(res.webList || [], list); bookAddSheet(q);
     if (web) await web;
+    // перша книга так і лишилась без обкладинки — ЛАД шукає її сторінку в інтернеті
+    const top = U.bookRes === res && (res.list || [])[0];
+    if (top && !top.cover && AI.has()) {
+      try { const img = await Books.findCover(top, true); if (img && U.bookRes === res) { top.cover = img; bookAddSheet(q); } } catch (e) { }
+    }
   },
   bookCover: async d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;

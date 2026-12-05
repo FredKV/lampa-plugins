@@ -1334,11 +1334,29 @@ async function pickDate(p, id, v) {
     await q.route('**/openlibrary.org/search**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
     const r = await q.evaluate(async () => (await Books.search('Ліки від кохання')).map(b => ({ t: b.title.slice(0, 12), c: b.cover, i: b.isbn })));
-    ok(r[0].c === 'https://covers.openlibrary.org/b/isbn/9786171222700-L.jpg?default=false' && r.filter(x => x.c).length === 1 && asked.length === 2,
-      'Google без картинки — обкладинку взято з Open Library за ISBN, без ISBN не питаємо ' + JSON.stringify(r) + ' ' + asked.length);
+    ok(r[0].c === 'https://covers.openlibrary.org/b/isbn/9786171222700-L.jpg?default=false' && r.length === 1 && asked.length === 1,
+      'Google без картинки — обкладинку взято з Open Library за ISBN; несхожі на запит книги не показано ' + JSON.stringify(r) + ' ' + asked.length);
     const fc = await q.evaluate(async () => { const b = { title: 'X', isbn: '9786171222700' }; return Books.findCover(b); });
     ok(/9786171222700/.test(fc), '«Знайти обкладинку» спершу пробує ISBN ' + fc);
     ok(ei.length === 0, 'без JS-помилок (ISBN) ' + ei.join('; '));
+    await q.close();
+  }
+
+  console.log('8rl. Книги: лише схожі на запит + обкладинка з Open Library');
+  {
+    const q = await ctx.newPage(); const er = []; q.on('pageerror', e => er.push(e.message));
+    await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
+      { volumeInfo: { title: 'Ліки від кохання та інші оповіді психотерапевта', subtitle: 'Love`s Executioner', authors: ['Irvin Yalom'], language: 'uk', industryIdentifiers: [{ type: 'ISBN_13', identifier: '9786171222700' }] } },
+      { volumeInfo: { title: 'Mindfuck. Як позбутися бар’єрів у своїй голові', authors: ['Бок Петра'], language: 'uk', imageLinks: { thumbnail: 'http://x/1.jpg' } } },
+      { volumeInfo: { title: 'Залишся, якщо кохаєш', authors: ['Коллін Гувер'], language: 'uk', imageLinks: { thumbnail: 'http://x/2.jpg' } } },
+      { volumeInfo: { title: 'Журнал Експеримент 22', authors: ['Соломія Чир'], language: 'uk', imageLinks: { thumbnail: 'http://x/3.jpg' } } }] }) }));
+    await q.route('**/openlibrary.org/search**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ docs: [{ title: 'Love`s Executioner', author_name: ['Irvin Yalom'], cover_i: 10282560, isbn: ['9786171222700', '6171222704'] }] }) }));
+    for (const h of ['**/covers.openlibrary.org/**', '**/starylev.com.ua/**', '**/uk.wikipedia.org/**']) await q.route(h, r => r.fulfill({ status: 404, body: '' }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r = await q.evaluate(async () => (await Books.search('Ліки від кохання')).map(b => ({ t: b.title.slice(0, 16), c: b.cover })));
+    ok(r.length === 1 && r[0].t === 'Ліки від кохання' && r[0].c === 'https://covers.openlibrary.org/b/id/10282560-L.jpg',
+      'на «Ліки від кохання» — лише ця книга (без «Залишся, якщо кохаєш»), обкладинка з Open Library за ISBN ' + JSON.stringify(r));
+    ok(er.length === 0, 'без JS-помилок (схожість) ' + er.join('; '));
     await q.close();
   }
 
@@ -1356,6 +1374,7 @@ async function pickDate(p, id, v) {
     ok(!c.a && c.b && gCalls === 1, 'однаковий запит удруге береться з памʼяті, без звернення до ШІ ' + JSON.stringify(c) + ' calls=' + gCalls);
     // каталог знайшов достатньо — в інтернеті не шукаємо
     await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [1, 2, 3, 4].map(i => ({ volumeInfo: { title: 'Кобзар ' + i, authors: ['Т. Шевченко'] } })) }) }));
+    for (const h of ['**/openlibrary.org/**', '**/starylev.com.ua/**', '**/uk.wikipedia.org/**']) await q.route(h, r => r.fulfill({ status: 404, body: '' }));
     const before = gCalls;
     await q.evaluate(() => { go('more'); navigate('books'); A.fab(); }); await q.waitForTimeout(350);
     await q.fill('#bkQ', 'Кобзар'); await q.click('[data-a=bookFind]'); await q.waitForTimeout(1500);
