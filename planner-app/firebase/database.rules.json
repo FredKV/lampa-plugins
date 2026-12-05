@@ -1,0 +1,23 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lists": {
+      "$list": {
+        ".read": "auth != null && $list.length >= 20 && $list.length <= 40",
+        ".write": "auth != null && $list.length >= 20 && $list.length <= 40",
+        "items": {
+          "$item": {
+            ".validate": "$item.length <= 40 && newData.hasChild('ts') && newData.child('ts').isNumber()",
+            "$field": {
+              ".validate": "$field.matches(/^(name|qty|price|bought|dish|store|avg|buy|kind|from|ts|del)$/) && (newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 300))"
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

@@ -15,7 +15,6 @@ const shopSh = () => shopSharedOn() && U.shopList === 'shared';
 const curShop = () => { const sh = shopSh(); return S.shop.filter(i => !!i.sh === sh); };
 const dishTitle = n => n === 'Інше' ? 'Без страви' : n;
 /** останні «від кого» — для швидкого вибору */
-const shopFroms = () => { const l = (S.shopFrom || []).slice(0, 6); return l.length ? l : ['Мама', 'Тато']; };
 function shopRememberFrom(n) { const k = n.trim(); if (!k) return; S.shopFrom = [k, ...(S.shopFrom || []).filter(x => x.toLowerCase() !== k.toLowerCase())].slice(0, 8); }
 U.shopMerge = true;
 

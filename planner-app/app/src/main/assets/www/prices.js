@@ -318,7 +318,7 @@ async function pool(tasks, n, onDone) {
   let i = 0; const run = async () => { while (i < tasks.length) { const t = tasks[i++]; await t().catch(() => { }); onDone(); } };
   await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, run));
 }
-const DP = { loading: false, err: '', progress: 0, view: 'combined' };
+const DP = { loading: false, err: '', progress: 0 };
 /** ШІ дивиться на знайдені назви товарів і прибирає те, що не підходить до рецепта
  *  (рибний фарш замість мʼясного, соус замість томатів тощо). Без ключа — лише звичайний підбір. */
 async function vetOffers(ings, res) {
@@ -373,36 +373,6 @@ async function runSearch(recipe) {
   if (res.stores.every(s => s.failed)) DP.err = 'Не вдалося отримати ціни з жодного магазину. Перевірте підключення до інтернету.';
   if (recipe.id) { const i = S.recipes.findIndex(r => r.id === recipe.id); if (i >= 0) S.recipes[i] = recipe; save(); }
   render();
-}
-/** Builds per-store totals, the cheapest combined plan and the user's chosen plan. */
-function analyze(recipe) {
-  const res = recipe.results; if (!res) return null;
-  const stores = res.stores.filter(s => !s.failed);
-  const ings = recipe.ingredients.filter(i => !i.have && (i.grams || i.count));
-  const offer = (ing, sk, idx = 0) => { const c = res.cells[ing.id + '|' + sk]; const o = c && c.find((x, k) => k >= idx && x.inStock !== false); return o || null; };
-  const globalBest = {};
-  ings.forEach(ing => { stores.forEach(s => { const o = offer(ing, s.key); if (o && (!globalBest[ing.id] || o.cost < globalBest[ing.id].o.cost)) globalBest[ing.id] = { o, store: s }; }); });
-  const nowhere = ings.filter(i => !globalBest[i.id]);
-  const perStore = stores.map(s => {
-    const found = [], missing = [];
-    ings.forEach(i => { const o = offer(i, s.key); if (o) found.push({ ing: i, o }); else missing.push(i); });
-    const total = round2(found.reduce((a, x) => a + x.o.cost, 0));
-    const alt = round2(missing.reduce((a, i) => a + (globalBest[i.id] ? globalBest[i.id].o.cost : 0), 0));
-    return { s, found, missing, total, alt, full: round2(total + alt), complete: missing.filter(i => globalBest[i.id]).length === 0 };
-  }).filter(x => x.found.length).sort((a, b) => a.full - b.full || b.found.length - a.found.length);
-  // the user's plan
-  const plan = recipe.plan || { mode: 'combined', picks: {} };
-  const chosen = ings.map(ing => {
-    const pick = plan.picks && plan.picks[ing.id];
-    if (pick) { const c = res.cells[ing.id + '|' + pick.store]; const o = c && c[pick.idx]; const st = stores.find(s => s.key === pick.store); if (o && st) return { ing, o, store: st, manual: true }; }
-    if (plan.mode === 'store' && plan.store) { const st = stores.find(s => s.key === plan.store); const o = st && offer(ing, st.key); if (o) return { ing, o, store: st }; }
-    return globalBest[ing.id] ? { ing, o: globalBest[ing.id].o, store: globalBest[ing.id].store } : { ing, o: null };
-  });
-  const combinedTotal = round2(ings.reduce((a, i) => a + (globalBest[i.id] ? globalBest[i.id].o.cost : 0), 0));
-  const planTotal = round2(chosen.reduce((a, c) => a + (c.o ? c.o.cost : 0), 0));
-  const bestSingle = perStore[0] || null;
-  const combinedStores = new Set(Object.values(globalBest).map(g => g.store.key)).size;
-  return { ings, stores, perStore, globalBest, nowhere, chosen, combinedTotal, planTotal, bestSingle, combinedStores, saving: bestSingle ? round2(bestSingle.full - combinedTotal) : 0 };
 }
 
 /* ---------------- pages ---------------- */
@@ -496,17 +466,6 @@ function avgPrices(recipe) {
   });
   return { rows, stores, total: round2(rows.reduce((a, r) => a + r.avg, 0)), missing: rows.filter(r => !r.avg) };
 }
-function pickSheet(ingId) {
-  const r = U.dp.recipe, a = analyze(r), ing = r.ingredients.find(i => i.id === ingId);
-  const rows = [];
-  a.stores.forEach(s => (r.results.cells[ingId + '|' + s.key] || []).forEach((o, idx) => rows.push({ s, o, idx })));
-  rows.sort((x, y) => (x.o.inStock === false) - (y.o.inStock === false) || x.o.cost - y.o.cost);
-  openSheet(`<h2>${esc(ing.name)}</h2><div class="small muted" style="margin:-8px 0 12px">Потрібно: ${esc(amountLabel(ing))}</div>
-    <div class="list flat">${rows.map(({ s, o, idx }) => `<div class="item" data-a="dpChoose" data-id="${ingId}" data-s="${s.key}" data-i="${idx}">
-      <div class="grow" style="min-width:0"><div class="title">${esc(s.name)}</div><div class="meta ellipsis">${esc(o.title)}</div>
-      <div class="meta">${esc(o.buy)}${o.perKg ? ` · ${money(o.perKg)}${o.unitLbl}` : ''}${o.inStock === false ? ' · <span class="red">немає в наявності</span>' : ''}</div></div>
-      <div class="right"><div class="amount">${money(o.cost)}</div>${goLink(o.url)}</div></div>`).join('') || '<div class="item muted">Немає пропозицій</div>'}</div>`);
-}
 function ingSheet(n) {
   const r = U.dp.recipe, i = n === undefined ? { name: '', qty: '', unit: 'г', query: '' } : r.ingredients[n];
   const UNITS = ['г', 'кг', 'мл', 'л', 'шт', 'ст. л.', 'ч. л.', 'зубч.', 'пучок', 'за смаком'];
@@ -571,7 +530,7 @@ Object.assign(A, {
     if (!await ask({ title: `Видалити рецепт «${r.dish}»?`, text: 'Список покупок не зміниться.', ok: 'Видалити', danger: true })) return;
     S.recipes = S.recipes.filter(x => x.id !== d.id); save(); render(); toast('Рецепт видалено');
   },
-  dpOpen: d => { const r = S.recipes.find(x => x.id === d.id); if (!r) return; U.dp.recipe = clone(r); DP.view = 'combined'; navigate('recipe'); },
+  dpOpen: d => { const r = S.recipes.find(x => x.id === d.id); if (!r) return; U.dp.recipe = clone(r); navigate('recipe'); },
   rcSrv: d => {
     const r = U.dp.recipe, n = clamp(r.servings + +d.d, 1, 20); if (n === r.servings) return;
     scaleRecipe(r, n); if (r.id) persistRecipe(r); render();
@@ -607,20 +566,9 @@ Object.assign(A, {
   },
   rcSearch: async () => {
     const r = U.dp.recipe;
-    DP.view = 'combined';
     if (U.stack[U.stack.length - 1].page !== 'priceResults') navigate('priceResults');
     await runSearch(r);
   },
-  dpView: d => { DP.view = d.v; render(); },
-  dpPick: d => pickSheet(d.id),
-  dpChoose: (d, el, e) => {
-    if (e && e.target.closest('[data-a="openLink"]')) return;
-    const r = U.dp.recipe; r.plan = r.plan || { mode: 'combined', picks: {} }; r.plan.picks = r.plan.picks || {};
-    r.plan.picks[d.id] = { store: d.s, idx: +d.i }; if (r.id) persistRecipe(r);
-    closeSheet(); render(); toast('Обрано');
-  },
-  dpUseStore: d => { const r = U.dp.recipe; r.plan = { mode: 'store', store: d.k, picks: {} }; if (r.id) persistRecipe(r); DP.view = 'combined'; render(); toast('План оновлено'); },
-  dpReset: () => { const r = U.dp.recipe; r.plan = { mode: 'combined', store: '', picks: {} }; if (r.id) persistRecipe(r); render(); },
   dpAddAll: () => addToShop(null),
   dpSelect: () => {
     const v = avgPrices(U.dp.recipe);

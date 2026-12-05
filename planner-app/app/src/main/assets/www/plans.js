@@ -26,18 +26,6 @@ function taskRow(t) {
       <div class="meta"><span class="dot" style="background:${pr[1]}"></span>${pr[0]}${due ? ' ' + due : ''}${t.repeat ? ` <span class="pill">🔁 ${REPEAT_SHORT[t.repeat]}</span>` : ''}${t.note ? `<span class="ellipsis" style="max-width:100%">${esc(t.note)}</span>` : ''}</div>
     </div></div>`;
 }
-function plansBlock(inPager) {
-  const active = S.tasks.filter(t => !t.done), done = S.tasks.filter(t => t.done);
-  const list = (U.planFilter === 'active' ? active : U.planFilter === 'done' ? done : S.tasks.slice()).sort(taskSort);
-  const pct = S.tasks.length ? Math.round(done.length / S.tasks.length * 100) : 0;
-  return `
-    ${inPager ? '' : `<div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Мої плани</h2>
-      ${S.tasks.length ? `<span class="small muted">${done.length}/${S.tasks.length} · ${pct}%</span>` : ''}</div>`}
-    <div class="seg">${[['active', 'Активні'], ['done', 'Виконані'], ['all', 'Усі']].map(([v, l]) => `<button data-a="planFilter" data-v="${v}" class="${U.planFilter === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${list.length ? `<div class="list">${list.map(taskRow).join('')}</div>`
-      : emptyCard(U.planFilter === 'done' ? 'check' : 'list-todo', U.planFilter === 'done' ? 'Ще нічого не виконано' : 'Планів поки немає', U.planFilter === 'done' ? null : { label: 'Додати план', attrs: 'data-a="taskNew"' })}
-    ${done.length && U.planFilter !== 'active' ? `<button class="btn ghost card-btn" data-a="clearDone">Видалити виконані</button>` : ''}`;
-}
 const CAL_IC = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>`;
 /** Updates the calendar button (icon <-> date) and the quick chips from the hidden #tDue value. */
 function syncDue() {

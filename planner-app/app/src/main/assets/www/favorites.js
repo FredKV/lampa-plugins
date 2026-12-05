@@ -225,7 +225,6 @@ function favEditSheet(f) {
 
 Object.assign(A, {
   favAdd: () => { closeSheet(); startFavorite(); },
-  favFromShop: d => { const i = S.shop.find(x => x.id === d.id); closeSheet(); startFavorite(i ? { name: i.name, store: i.store || '', price: i.price || '' } : {}); },
   favStar: (d, el) => {
     const s = el.closest('.stars'); const v = +d.v;
     if (s.dataset.id) { const f = S.favs.find(x => x.id === s.dataset.id); if (f) { f.rating = v; save(); } }

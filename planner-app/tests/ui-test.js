@@ -118,7 +118,7 @@ async function pickDate(p, id, v) {
   ok(await p.locator('#top [data-a=calNav]').count() === 2, 'у шапці стрілки ‹ › (дизайн Figma)');
   await swipe(p, -150); await p.waitForTimeout(100);
   ok(await p.evaluate(() => U.calWeek === addDays(mondayOf(today()), 7) && !!$('.wlist.swap-r')), 'свайп ← — тиждень вперед з анімацією');
-  await p.evaluate(() => A.calToday()); await p.click('[data-a=calView][data-v=month]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { U.calSel = today(); U.cal = { y: new Date().getFullYear(), m: new Date().getMonth() }; U.calWeek = mondayOf(today()); render(); }); await p.click('[data-a=calView][data-v=month]'); await p.waitForTimeout(400);
   await p.click('.mcell.today'); await p.waitForTimeout(350);
   const pop = await p.evaluate(() => { const el = $('#dayPop'); if (!el) return null; const r = el.getBoundingClientRect(), c = $('.mcell.today').getBoundingClientRect(); return { txt: el.textContent, above: r.bottom <= c.top + 1 || r.top >= c.bottom - 1, inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; });
   ok(pop && /10:30 Стоматолог/.test(pop.txt) && pop.above && pop.inView, 'натискання на дату → спливаюча картка з повним текстом над/під днем');
@@ -140,7 +140,7 @@ async function pickDate(p, id, v) {
   ok(await p.evaluate(m => U.cal.m === (m + 1) % 12, m0), 'свайп — наступний місяць');
   await swipe(p, 150); await p.waitForTimeout(100);
   ok(await p.evaluate(m => U.cal.m === m, m0), 'свайп → — попередній місяць');
-  await p.evaluate(() => A.calToday()); await p.waitForTimeout(100);
+  await p.evaluate(() => { U.calSel = today(); U.cal = { y: new Date().getFullYear(), m: new Date().getMonth() }; U.calWeek = mondayOf(today()); render(); }); await p.waitForTimeout(100);
   ok(await p.evaluate(() => U.cal.m === new Date().getMonth() && U.calSel === today()), 'повернення до сьогодні');
   ok(await p.evaluate(() => Cycle.validate(today(), addDays(today(), -3), null) !== ''), 'валідація: кінець раніше початку');
   await p.screenshot({ path: shots + '04-calendar.png', fullPage: true });
@@ -233,18 +233,18 @@ async function pickDate(p, id, v) {
   await p.screenshot({ path: shots + '09-recipe.png', fullPage: true });
   await p.click('[data-a=rcSearch]');
   await p.waitForFunction(() => !DP.loading && U.dp.recipe.results, null, { timeout: 30000 });
-  const an = await p.evaluate(() => { const a = analyze(U.dp.recipe); return { stores: a.perStore.map(x => [x.s.name, x.full, x.complete]), comb: a.combinedTotal, best: a.bestSingle.s.name, bestFull: a.bestSingle.full, saving: a.saving, chosen: a.chosen.map(c => c.o && [c.ing.name, c.store.name, c.o.title, c.o.cost]) }; });
-  ok(an.stores.length === 5, 'ціни з 5 магазинів: ' + an.stores.map(x => x[0] + ' ' + x[1]).join(', '));
-  ok(an.comb <= an.bestFull && Math.abs(an.saving - (an.bestFull - an.comb)) < 0.01, `комбіновано ${an.comb} ≤ один магазин ${an.best} ${an.bestFull}, економія ${an.saving}`);
-  ok(an.stores.every((x, i, arr) => i === 0 || arr[i - 1][1] <= x[1]), 'магазини відсортовано за повною вартістю (з докупівлею відсутнього)');
-  const garlic = an.chosen.find(c => c && c[0] === 'Часник'); ok(garlic && /^Часник/.test(garlic[2]) && !/гранул/i.test(garlic[2]), 'зіставлення товару: ' + (garlic && garlic[2]));
-  const pork = an.chosen.find(c => c && /Свинина/.test(c[0])); ok(pork && /свин/i.test(pork[2]), 'свинина: ' + (pork && pork[2]));
+  const an = await p.evaluate(() => {
+    const r = U.dp.recipe, res = r.results, ok = res.stores.filter(s => !s.failed);
+    // найкраща (перша) пропозиція кожного магазину для інгредієнта
+    const tops = name => { const ing = r.ingredients.find(i => i.name === name || new RegExp(name).test(i.name)); return ing ? ok.map(s => ((res.cells[ing.id + '|' + s.key] || [])[0] || {}).title).filter(Boolean) : []; };
+    return { stores: ok.length, garlic: tops('Часник'), pork: tops('Свинина') };
+  });
+  ok(an.stores === 5, 'ціни з 5 магазинів: ' + an.stores);
+  ok(an.garlic.length && an.garlic.every(t => /часник/i.test(t) && !/гранул/i.test(t)), 'зіставлення товару: ' + an.garlic.join(' | '));
+  ok(an.pork.length && an.pork.every(t => /свин/i.test(t)), 'свинина: ' + an.pork.join(' | '));
   const av = await p.evaluate(() => { const v = avgPrices(U.dp.recipe); return { n: v.rows.length, total: v.total, txt: $('#view').textContent, avgOk: v.rows.every(x => !x.avg || x.n >= 1) }; });
   ok(av.n > 0 && av.total > 0 && av.avgOk && /Орієнтовна вартість/.test(av.txt) && !/Один магазин|Комбіновано/.test(av.txt), 'результат — середня ціна кожного продукту, без магазинів ' + av.total);
   await p.screenshot({ path: shots + '10-results.png', fullPage: true });
-  await p.evaluate(() => { const a = analyze(U.dp.recipe); A.dpUseStore({ k: a.perStore[1].s.key }); }); await p.waitForTimeout(150);
-  ok(await p.evaluate(() => { const a = analyze(U.dp.recipe); return Math.abs(a.planTotal - a.perStore[1].full) < 0.02; }), 'план «купувати в одному магазині» + докупити відсутнє');
-  await p.evaluate(() => { A.dpReset(); DP.view = 'combined'; render(); });
   await p.click('[data-a=dpSelect]'); await p.waitForTimeout(350);
   await p.click('#dpSel .item >> nth=0'); await p.click('[data-a=dpSelAdd]'); await p.waitForTimeout(250);
   const sh = await p.evaluate(() => S.shop.filter(i => i.dish === 'Борщ український'));

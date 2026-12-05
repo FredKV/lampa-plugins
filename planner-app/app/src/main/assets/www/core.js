@@ -33,7 +33,6 @@ const plural = (n, one, few, many) => {
   return many;
 };
 const fmtDateTime = ts => { const d = new Date(ts); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const fmtTime = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const domainOf = url => { try { return new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } };
 
 const MONTHS = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
@@ -57,7 +56,6 @@ function dateLabel(s, withWeekday = true) {
 const shortDate = s => { const d = parseYmd(s); return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}`; };
 
 /* ---------------- icons ---------------- */
-const P = 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"';
 const ICONS = {
   /* лінійні іконки Lucide (icons.js) — той самий набір, що в дизайні Figma */
   home: lic('house', 22), calendar: lic('calendar-days', 22), wallet: lic('wallet', 22), cart: lic('shopping-cart', 22), bag: lic('shopping-bag', 22),
@@ -184,7 +182,6 @@ try { const t = localStorage.getItem('planer.tab'); if (t) U.tab = TAB_ALIASES[t
 
 function navigate(page, p = {}) { U.stack.push({ page, p }); window.scrollTo(0, 0); render(); }
 function back() { if (!U.stack.length) return false; U.stack.pop(); render(); return true; }
-function replacePage(page, p = {}) { U.stack[U.stack.length - 1] = { page, p }; render(); }
 function go(tab) {
   U.stack = [];
   if (U.tab !== tab) { U.tab = tab; try { localStorage.setItem('planer.tab', tab); } catch (e) { } window.scrollTo(0, 0); }
@@ -684,7 +681,6 @@ const emptyCard = (icon, text, btn, title) => `<div class="card empty-state"><sp
 function invalid(id, msg) { toast(msg); const el = document.getElementById(id); if (el) { el.classList.add('err'); el.focus(); setTimeout(() => el.classList.remove('err'), 1500); } return true; }
 
 /* ---------------- repeating plans/events ---------------- */
-const REPEATS = [['', 'Ні'], ['day', 'Щодня'], ['week', 'Щотижня'], ['month', 'Щомісяця'], ['half', 'Раз на пів року'], ['year', 'Щороку']];
 const REPEAT_SHORT = { day: 'щодня', week: 'щотижня', month: 'щомісяця', half: 'раз на пів року', year: 'щороку' };
 function addMonthsYmd(s, n) {
   const d = parseYmd(s), day = d.getDate();

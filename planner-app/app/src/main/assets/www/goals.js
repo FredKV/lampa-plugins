@@ -154,14 +154,6 @@ function goalRowPeriodic(g, done, D = today()) {
     <div class="goal-num" data-a="goalOpen" data-id="${g.id}">${got}<small>/${g.times}</small></div></div>`;
 }
 
-/** block for the home screen */
-function goalsHome() {
-  if (!S.goals.length) return '';
-  const pend = Goals.pending().length;
-  return `<div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Цілі на сьогодні</h2>
-    <span class="small ${pend ? 'red' : 'green'}">${pend ? `${pend} чекає на сьогодні` : 'на сьогодні все ✓'}</span></div>
-    <div class="list">${S.goals.map(goalRow).join('')}</div>`;
-}
 
 PAGES.goals = () => {
   const act = S.goals.filter(g => Goals.started(g)), dn = act.filter(g => !Goals.pending().includes(g)).length, pct = act.length ? Math.round(dn / act.length * 100) : 0;

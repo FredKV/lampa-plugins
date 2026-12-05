@@ -231,7 +231,6 @@ Object.assign(A, {
     <div class="field"><textarea class="input" id="plText" style="min-height:150px" placeholder="Молоко — 1 л&#10;Хліб&#10;Яйця — 10 шт"></textarea></div>
     <div class="field"><label>Від кого</label><input class="input" id="plFrom" maxlength="30" placeholder="Хто надіслав список"></div>
     <div class="btns"><button class="btn" data-a="shopPasteDo">Додати в покупки</button></div>`, r => setTimeout(() => $('#plText', r)?.focus(), 300)),
-  plFromPick: (d, el) => { const i = $('#plFrom'); const on = !el.classList.contains('on'); $$('.from-chips .chip').forEach(c => c.classList.remove('on')); if (on) el.classList.add('on'); i.value = on ? d.n : ''; },
   shopPasteDo: () => {
     const items = parseListText($('#plText').value); if (!items.length) return invalid('plText', 'Не знайшла жодного товару');
     const from = (($('#plFrom') || {}).value || '').trim().slice(0, 30); if (from) shopRememberFrom(from);

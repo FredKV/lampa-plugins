@@ -118,12 +118,6 @@ REMINDER_PROVIDERS.push(() => {
 const now0 = new Date();
 U.cal = { y: now0.getFullYear(), m: now0.getMonth() }; U.calSel = today();
 
-function eventRow(e) {
-  return `<div class="item" data-a="eventEdit" data-id="${e.id}">
-    <div class="emoji sm" style="font-size:13px;font-weight:600">${e.time ? esc(e.time) : (e.important ? '⭐' : '📌')}</div>
-    <div class="grow"><div class="title">${e.important ? '⭐ ' : ''}${esc(e.title)}</div>
-    <div class="meta">${e.remind ? '🔔 ' : ''}${e.repeat ? `🔁 ${REPEAT_SHORT[e.repeat]} ` : ''}${e.note ? `<span class="ellipsis">${esc(e.note)}</span>` : ''}</div></div></div>`;
-}
 /** Everything recorded for one date (used by the grid and the day sheet). */
 function dayData(date, cmap) {
   const evs = S.events.filter(e => repeatsOn(e.date, e.repeat, date)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
@@ -221,10 +215,6 @@ VIEWS.calendar = () => {
 A.calFocus = () => { U.calFocus = !U.calFocus; render(); };
 FABS.calendar = () => eventSheet(null, U.calSel);
 FABS.calendar.visible = () => false; // у календарі «+» не потрібен: день → «Додати»
-function calAtToday() {
-  const tdy = today();
-  return U.calView === 'week' ? (U.calWeek || mondayOf(tdy)) === mondayOf(tdy) : (U.cal.y === new Date().getFullYear() && U.cal.m === new Date().getMonth());
-}
 TAB_HEADERS.calendar = () => {
   let title;
   if (U.calView === 'week') {
@@ -397,7 +387,6 @@ Object.assign(A, {
     render(); calSlide(+d.d > 0 ? 'swap-r' : 'swap-l');
   },
   calView: d => { U.calView = d.v; if (d.v === 'week') U.calWeek = mondayOf(U.calSel || today()); else { const dt = parseYmd(U.calSel || today()); U.cal = { y: dt.getFullYear(), m: dt.getMonth() }; } render(); },
-  calWeekPick: d => { U.calSel = d.d; render(); const el = document.getElementById('wd-' + d.d); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
   calAddOn: (d, el) => { U.calSel = d.d; dayPopover(d.d, el); },
   calPick: (d, el) => {
     U.calSel = d.d; const dt = parseYmd(d.d);
@@ -410,7 +399,6 @@ Object.assign(A, {
     render(); daySheet(d.d);
   },
   popClose: () => closeDayPop(),
-  popOpen: d => { closeDayPop(); daySheet(d.d); },
   popGo: d => { closeDayPop(); navigate(d.page, { id: d.id }); },
   popEdit: d => { closeDayPop(); if (d.k === 'event') eventSheet(d.id); else taskSheet(d.id); },
   popAdd: d => { closeDayPop(); if (d.k === 'event') eventSheet(null, d.d); else taskSheet(null, d.d); },
@@ -418,7 +406,6 @@ Object.assign(A, {
   dayAddEvent: d => eventSheet(null, d.d),
   dayAddTask: d => taskSheet(null, d.d),
   dayFin: d => { closeSheet(); U.finFilter.q = ''; U.finFilter.type = 'all'; U.seg.fin = 'ops'; go('finance'); },
-  calToday: () => { U.calSel = today(); U.cal = { y: new Date().getFullYear(), m: new Date().getMonth() }; U.calWeek = mondayOf(today()); render(); },
   eventNew: () => eventSheet(null, U.tab === 'calendar' ? U.calSel : today()),
   eventEdit: d => eventSheet(d.id),
   eventSave: d => {

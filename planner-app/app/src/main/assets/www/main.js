@@ -1,4 +1,7 @@
 'use strict';
+/* =====================================================================
+   Розділ «Ще», налаштування, глобальні дії, запуск
+   ===================================================================== */
 /** плитки розділу «Ще»: id сторінки, іконка|тон, назва (у налаштуваннях їх можна сховати) */
 const MORE_TILES = [
   ['birthdays', 'cake-slice|t-bd', 'Дні народження'], ['goals', 'trophy|t-goal', 'Цілі та звички'], ['favs', 'heart|t-fav', 'Улюблені продукти'],
@@ -8,26 +11,25 @@ const MORE_TILES = [
 ];
 const moreTiles = () => MORE_TILES.filter(t => t[0] !== 'cycle' || userGender() === 'f');
 const moreHidden = id => (S.settings.moreHide || []).includes(id);
-/* =====================================================================
-   Розділ «Ще», налаштування, глобальні дії, запуск
-   ===================================================================== */
 VIEWS.more = () => {
   const bd = Birthdays.upcoming(30)[0];
   const act = Wishes.active();
   const cyc = Cycle.status();
   const w = Weather.data();
-  const tiles = [
-    ['birthdays', 'cake-slice|t-bd', 'Дні народження', bd ? `${bd.p.name} — ${Birthdays.countdown(bd.days)}` : `${S.people.length} ${plural(S.people.length, 'людина', 'людини', 'людей')}`],
-    ['goals', 'trophy|t-goal', 'Цілі та звички', S.goals.length ? (Goals.pending().length ? `${Goals.pending().length} чекає сьогодні` : 'Сьогодні все відмічено ✓') : 'Звички, кинути курити…'],
-    ['favs', 'heart|t-fav', 'Улюблені продукти', S.favs.length ? `${S.favs.length} ${plural(S.favs.length, 'товар', 'товари', 'товарів')}` : 'Сфотографуй — і в улюблені'],
-    ['wishes', 'teddy-bear|t-wish', 'Мої хотілки', act.length ? `${act.length} ${plural(act.length, 'ціль', 'цілі', 'цілей')} · ${money(act.reduce((a, x) => a + Wishes.saved(x), 0))}` : 'Цілі накопичення'],
-    ['weather', 'cloud-sun|t-wea', 'Погода', w ? `${Math.round(w.data.current.temperature_2m)}° · ${Weather.place().name}` : 'Прогноз на 7 днів'],
-    ['prices', 'package-search|t-price', 'Вигідні продукти', S.recipes.length ? `${S.recipes.length} ${plural(S.recipes.length, 'рецепт', 'рецепти', 'рецептів')} · ${cityName(priceCity())}` : 'Страва → де купити дешевше'],
-    ['books', 'book-open|t-book', 'Книги', (() => { const r = Books.list('reading'), w = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : w.length ? `${w.length} хочу прочитати` : 'Що почитати'; })()],
-    ['movies', 'clapperboard|t-movie', 'Фільми й серіали', (() => { const h = Movies.list('want'); return h.length ? `${h.length} хочу подивитися` : 'Що подивитися'; })()],
-    ['week', 'calendar-check-2|t-week', 'Підсумок тижня', 'Витрати, цілі, що далі'],
-    ['cycle', 'flower-2|t-cyc', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
-  ].filter(t => (t[0] !== 'cycle' || userGender() === 'f') && !moreHidden(t[0]));
+  // підписи під назвами плиток; сам перелік і порядок — у MORE_TILES (спільний з налаштуваннями)
+  const line = {
+    birthdays: () => bd ? `${bd.p.name} — ${Birthdays.countdown(bd.days)}` : `${S.people.length} ${plural(S.people.length, 'людина', 'людини', 'людей')}`,
+    goals: () => S.goals.length ? (Goals.pending().length ? `${Goals.pending().length} чекає сьогодні` : 'Сьогодні все відмічено ✓') : 'Звички, кинути курити…',
+    favs: () => S.favs.length ? `${S.favs.length} ${plural(S.favs.length, 'товар', 'товари', 'товарів')}` : 'Сфотографуй — і в улюблені',
+    wishes: () => act.length ? `${act.length} ${plural(act.length, 'ціль', 'цілі', 'цілей')} · ${money(act.reduce((a, x) => a + Wishes.saved(x), 0))}` : 'Цілі накопичення',
+    weather: () => w ? `${Math.round(w.data.current.temperature_2m)}° · ${Weather.place().name}` : 'Прогноз на 7 днів',
+    prices: () => S.recipes.length ? `${S.recipes.length} ${plural(S.recipes.length, 'рецепт', 'рецепти', 'рецептів')} · ${cityName(priceCity())}` : 'Страва → де купити дешевше',
+    books: () => { const r = Books.list('reading'), l = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : l.length ? `${l.length} хочу прочитати` : 'Що почитати'; },
+    movies: () => { const h = Movies.list('want'); return h.length ? `${h.length} хочу подивитися` : 'Що подивитися'; },
+    week: () => 'Витрати, цілі, що далі',
+    cycle: () => cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу'
+  };
+  const tiles = moreTiles().filter(t => !moreHidden(t[0])).map(t => [...t, line[t[0]] ? line[t[0]]() : '']);
   // the red dot on «Ще» comes from goals waiting for today — the same mark sits on their tile
   const nag = { goals: S.goals.length ? Goals.late().length : 0 };
   return `<div class="tiles">${tiles.map(t => { const [ic, tone] = t[1].split('|'); return `<button class="tile ${nag[t[0]] ? 'has-nag' : ''}" data-a="go" data-page="${t[0]}">
@@ -57,11 +59,9 @@ const ST_IC = {
 const stSvg = (k, s = 18, c = 'currentColor') => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ST_IC[k]}</svg>`;
 /* Figma: кольорові квадрати з лінійними іконками */
 const stTone = (k, ic) => `<span class="st-ic st-t-${k}">${lic(ic)}</span>`;
-const stBox = (bg, inner) => `<span class="st-ic" style="background:${bg}">${inner}</span>`;
 const stChev = val => `<span class="st-val">${val || ''}${lic('chevron-right', 16)}</span>`;
 const stRow = (icon, label, right, attrs = '') => `<div class="st-row" ${attrs}>${icon}<span class="st-lbl">${label}</span>${right}</div>`;
 const THEMES = [['light', 'Світла'], ['dark', 'Темна'], ['auto', 'Як у системі']];
-const miniIcon = id => { const ic = APP_ICONS.find(x => x[0] === id) || APP_ICONS[0]; return `<span class="st-mini" style="background:${ic[2]}">${LAD_SIGN.replace('stroke="#000"', `stroke="${ic[3]}"`)}</span>`; };
 const stHead = (title, parent = '') => `<button class="st-back" data-a="stOpen" data-v="${parent}">${stSvg('chev', 16).replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')} ${parent ? ST_SUB[parent].title : 'Налаштування'}</button><h2>${title}</h2>`;
 /* витрати на Claude: токени, пошуки, гроші, залишок і ліміти */
 const usd = v => '$' + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2)).replace('.', ',');
