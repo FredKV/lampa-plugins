@@ -309,12 +309,15 @@ async function favSearch(q) {
   try { await Dir.load(); } catch (e) { }
   // пошук магазинів «за будь-яким словом» і за популярністю: на «Соус Вогняр Борзий чилієць» першими йдуть популярні соуси.
   // Тому питаємо кількома варіантами (повна назва, без першого загального слова, назви в лапках) і самі ранжуємо за збігом слів.
-  const qt = tokens(q).filter(t => t.length >= 3), stem = t => t.slice(0, Math.max(4, t.length - 2));
+  const qt = tokens(q).filter(t => t.length >= 3), stem = t => stemOf(t);
   const score = title => { const tt = tokens(title); return qt.filter(w => tt.some(t => t.startsWith(stem(w)))).length; };
   const need = Math.max(1, Math.ceil(qt.length * 0.6));
   const variants = code ? [code] : [...new Set([q, qt.slice(1).join(' '), ...(q.match(/«([^«»]+)»|"([^"]+)"/g) || []).map(x => x.replace(/[«»"]/g, '').trim())]
     .filter(v => v && v.length >= 3))].slice(0, 4);
-  enabledStores().filter(st => !code || st.kind === 'zakaz').forEach(st => variants.forEach(v => jobs.push(fetchOffers(st, v).then(list => {
+  // Сільпо: магазин міста показує лише те, що є там зараз, — додаємо загальний онлайн-каталог (як на silpo.ua)
+  const ZERO = '00000000-0000-0000-0000-000000000000';
+  const stores = enabledStores().flatMap(st => st.kind === 'silpo' && st.branch !== ZERO ? [st, { ...st, branch: ZERO, dt: 'DeliveryHome' }] : [st]);
+  stores.filter(st => !code || st.kind === 'zakaz').forEach(st => variants.forEach(v => jobs.push(fetchOffers(st, v).then(list => {
     list.filter(o => o.price > 0).forEach(o => { const sc = code ? 99 : score(o.title); if (sc >= 1) out.push({ title: o.title, brand: '', img: o.img || '', store: st.name, price: round2(o.price), code, sc }); });
   }).catch(() => { }))));
   await Promise.all(jobs);
