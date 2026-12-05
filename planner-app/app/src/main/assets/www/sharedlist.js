@@ -10,7 +10,7 @@
    S.shopShare = { id: '<код>' } — увімкнено; null — ні.
    ===================================================================== */
 const FB = { key: 'AIzaSyD7cqtuqVwBAUVVQbOVDm5f9ddbE4jMDGI', db: 'https://lad-app-19977-default-rtdb.europe-west1.firebasedatabase.app' };
-const SHARE_FIELDS = ['name', 'qty', 'price', 'bought', 'dish', 'store', 'avg', 'buy', 'kind'];
+const SHARE_FIELDS = ['name', 'qty', 'price', 'bought', 'dish', 'store', 'avg', 'buy', 'kind', 'from'];
 
 const ShopSync = {
   es: null, poll: 0, pushT: 0, state: 'off', // off | sync | ok | offline
