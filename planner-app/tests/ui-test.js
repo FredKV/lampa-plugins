@@ -1183,6 +1183,27 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8fs. Улюблені: точний пошук у магазині');
+  {
+    const q = await ctx.newPage(); const ef = []; q.on('pageerror', e => ef.push(e.message));
+    await q.route('**/world.openfoodfacts.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"products":[]}' }));
+    await q.route('**/sf-ecom-api.silpo.ua/**', r => {
+      const u = new globalThis.URL(r.request().url());
+      if (/branches$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[]}' });
+      const s = (u.searchParams.get('search') || '').toLowerCase();
+      // як справжній Сільпо: «будь-яке слово» + популярність — на повну назву потрібного товару немає серед перших
+      const popular = ['Арахіс Потойбіччя Сільпо «Дупа у вогні» зі смаком соусу Тапатіо', 'Соус «Торчин» «Мехікано» д/п', 'Соус Солодкий чилі'];
+      const items = (s.includes('соус') ? popular : s.includes('вогняр') || s.includes('борзий') ? ['Соус «Вогняр» «Борзий чилієць» гострий', 'Соус «Вогняр» «Хабанеро» жовтий гострий'] : popular)
+        .map((t, i) => ({ title: t, slug: 's' + i, price: 20 + i, displayPrice: 20 + i, displayRatio: '1 шт', ratio: '1 шт' }));
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: items.length, items }) });
+    });
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const res = await q.evaluate(async () => { S.prices.stores = ['silpo']; save(); return (await favSearch('Соус «Вогняр» «Борзий чилієць»')).map(x => x.title); });
+    ok(res[0] === 'Соус «Вогняр» «Борзий чилієць» гострий' && !res.some(t => /Дупа|Мехікано/.test(t)), 'знаходить «Вогняр Борзий чилієць», без випадкових популярних соусів ' + JSON.stringify(res));
+    ok(ef.length === 0, 'без JS-помилок (точний пошук) ' + ef.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));

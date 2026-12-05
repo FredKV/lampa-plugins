@@ -307,15 +307,23 @@ async function favSearch(q) {
     .then(r => { try { (JSON.parse(r.text).products || []).map(offItem).filter(x => x && x.img).forEach(x => out.push(x)); } catch (e) { } }));
   // каталоги магазинів: за назвою, а Zakaz (Novus, METRO, Auchan…) — і за штрих-кодом
   try { await Dir.load(); } catch (e) { }
-  const word = tokens(q)[0] || '';
-  enabledStores().filter(st => !code || st.kind === 'zakaz').forEach(st => jobs.push(fetchOffers(st, code || q).then(list => {
-    list.filter(o => o.price > 0 && (code || !word || tokens(o.title).some(t => t.startsWith(word.slice(0, 4))))).slice(0, code ? 1 : 3)
-      .forEach(o => out.push({ title: o.title, brand: '', img: o.img || '', store: st.name, price: round2(o.price), code }));
-  }).catch(() => { })));
+  // пошук магазинів «за будь-яким словом» і за популярністю: на «Соус Вогняр Борзий чилієць» першими йдуть популярні соуси.
+  // Тому питаємо кількома варіантами (повна назва, без першого загального слова, назви в лапках) і самі ранжуємо за збігом слів.
+  const qt = tokens(q).filter(t => t.length >= 3), stem = t => t.slice(0, Math.max(4, t.length - 2));
+  const score = title => { const tt = tokens(title); return qt.filter(w => tt.some(t => t.startsWith(stem(w)))).length; };
+  const need = Math.max(1, Math.ceil(qt.length * 0.6));
+  const variants = code ? [code] : [...new Set([q, qt.slice(1).join(' '), ...(q.match(/«([^«»]+)»|"([^"]+)"/g) || []).map(x => x.replace(/[«»"]/g, '').trim())]
+    .filter(v => v && v.length >= 3))].slice(0, 4);
+  enabledStores().filter(st => !code || st.kind === 'zakaz').forEach(st => variants.forEach(v => jobs.push(fetchOffers(st, v).then(list => {
+    list.filter(o => o.price > 0).forEach(o => { const sc = code ? 99 : score(o.title); if (sc >= 1) out.push({ title: o.title, brand: '', img: o.img || '', store: st.name, price: round2(o.price), code, sc }); });
+  }).catch(() => { }))));
   await Promise.all(jobs);
-  const seen = new Set();
-  return out.filter(x => { const k = x.title.toLowerCase() + '|' + x.store; if (seen.has(k)) return false; seen.add(k); return true; })
-    .sort((a, b) => (b.img ? 1 : 0) - (a.img ? 1 : 0)).slice(0, 14);
+  const seen = new Set(), per = {};
+  // є точні збіги — лише вони; немає — найближчі
+  const good = out.some(x => x.sc >= need);
+  return out.filter(x => !good || x.sc === undefined || x.sc >= need).filter(x => { const k = x.title.toLowerCase() + '|' + x.store; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => (b.sc || 0) - (a.sc || 0) || (b.img ? 1 : 0) - (a.img ? 1 : 0))
+    .filter(x => x.sc === undefined || (per[x.store] = (per[x.store] || 0) + 1) <= (code ? 1 : 4)).slice(0, 14);
 }
 U.favRes = null;
 function favAddSheet(q = '') {
