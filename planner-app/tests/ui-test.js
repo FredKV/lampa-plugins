@@ -1360,6 +1360,24 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8gq2. Ціль «кинути»: дні від останнього зриву, довга назва');
+  {
+    const q = await ctx.newPage(); const eg = []; q.on('pageerror', e => eg.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r = await q.evaluate(() => {
+      const g = { id: 'gq1', title: 'Алкоголь (не купувати і не пити)', type: 'quit', start: addDays(today(), -12), slips: { [addDays(today(), -6)]: 1, [today()]: 1 }, log: {}, created: Date.now() };
+      S.goals.push(g); save(); go('more'); navigate('goal', { id: 'gq1' });
+      const a = { run: Goals.run(g), best: Goals.qBest(g), total: Goals.clean(g), big: $('.goal-big').textContent.trim(), two: !!$('.page-title.two') };
+      delete g.slips[today()]; render();
+      return { ...a, run2: Goals.run(g), big2: $('.goal-big').textContent.trim(), best2: Goals.qBest(g) };
+    });
+    ok(r.run === 0 && r.big === '0' && r.best === 6 && r.total === 11 && r.run2 === 5 && r.big2 === '5' && r.best2 === 6 && r.two,
+      'зрив сьогодні — 0 днів без зривів; без нього — 5 (від останнього зриву); найдовша серія 6; довга назва в два рядки ' + JSON.stringify(r));
+    await q.screenshot({ path: shots + '60-goal-quit.png' });
+    ok(eg.length === 0, 'без JS-помилок (ціль кинути) ' + eg.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));

@@ -1569,3 +1569,6 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 .sh-send-all:active { opacity: .7; }
 .from-tag { display: inline-flex; align-items: center; gap: 3px; margin-right: 8px; vertical-align: -1px; }
 .from-chips { margin-top: 8px; } .from-chips .chip { display: inline-flex; align-items: center; gap: 5px; }
+
+/* довга назва сторінки — у два рядки, трохи менше, а не обрізана «Алкоголь (не ку…» */
+.page-title.two { font-size: 21px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

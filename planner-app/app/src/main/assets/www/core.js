@@ -200,7 +200,7 @@ function renderHeader(title, actions, page, sub0) {
   if (title !== undefined) {
     const sub = sub0 || PAGE_SUBS[page] || '';
     head.innerHTML = `<button class="icon-btn back-btn" data-a="back" aria-label="Назад">${ICONS.back}</button>
-      <div class="grow page-head">${sub ? `<div class="ttl-sub ellipsis">${esc(sub)}</div>` : ''}<div class="page-title ellipsis">${esc(title)}</div></div>${actions ? `<div class="head-actions">${actions}</div>` : ''}`;
+      <div class="grow page-head">${sub ? `<div class="ttl-sub ellipsis">${esc(sub)}</div>` : ''}<div class="page-title ${String(title || '').length > 16 ? 'two' : 'ellipsis'}">${esc(title)}</div></div>${actions ? `<div class="head-actions">${actions}</div>` : ''}`;
     return;
   }
   if (U.tab !== 'home' && TAB_HEADERS[U.tab]) {

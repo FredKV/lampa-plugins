@@ -60,6 +60,17 @@ const Goals = {
     const s = g.start || today(), n = Math.max(0, diffDays(s, today()));
     return Math.max(0, n - Object.keys(g.slips || {}).filter(d => d >= s && d < today()).length);
   },
+  /** «кинути»: днів поспіль від останнього зриву (сьогодні зрив — 0) */
+  run: g => {
+    const s = g.start || today(), last = Object.keys(g.slips || {}).filter(d => d >= s && d <= today()).sort().pop();
+    return last ? (last === today() ? 0 : Math.max(0, diffDays(addDays(last, 1), today()))) : Math.max(0, diffDays(s, today()));
+  },
+  /** «кинути»: найдовша серія між зривами */
+  qBest: g => {
+    const s = g.start || today(); let from = s, best = 0;
+    Object.keys(g.slips || {}).filter(d => d >= s && d <= today()).sort().forEach(d => { best = Math.max(best, diffDays(from, d)); from = addDays(d, 1); });
+    return Math.max(best, from <= today() ? diffDays(from, today()) : 0);
+  },
   /** consecutive checked days ending today (or yesterday, if today isn't checked yet) */
   streak(g) {
     let d = Goals.doneToday(g) ? today() : addDays(today(), -1), n = 0;
@@ -120,7 +131,7 @@ function goalRow(g, day) {
       <div class="meta">старт ${esc(dateLabel(g.start).toLowerCase())}</div></div>
     <div class="goal-num muted" data-a="goalOpen" data-id="${g.id}">—</div></div>`;
   if (Goals.periodic(g)) return goalRowPeriodic(g, done, D);
-  const big = g.type === 'quit' ? Goals.clean(g) : Goals.streak(g);
+  const big = g.type === 'quit' ? Goals.run(g) : Goals.streak(g);
   const sub = slip ? 'зрив — завтра новий день 💚' : g.type === 'quit' ? `${big} ${plural(big, 'день', 'дні', 'днів')} без` : big ? `серія ${big} ${plural(big, 'день', 'дні', 'днів')} 🔥` : 'почни серію сьогодні';
   return `<div class="item goal-row row-ic ${done ? 'checked' : ''}" data-id="${g.id}" ${done ? '' : 'data-swr="goalCheck"'}>
     <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
@@ -188,7 +199,7 @@ PAGES.goal = p => {
       <div class="goal-big">${n}</div><div class="muted">${plural(n, 'день', 'дні', 'днів')} до старту · ${esc(dateLabel(g.start).toLowerCase())}</div></div>
     <div class="btns two"><button class="btn danger" data-a="goalDel" data-id="${g.id}">Видалити</button><button class="btn ghost card-btn" data-a="goalEdit" data-id="${g.id}">Редагувати</button></div>` };
   }
-  const big = quit ? Goals.clean(g) : per ? Goals.doneIn(g, today()) : Goals.streak(g);
+  const big = quit ? Goals.run(g) : per ? Goals.doneIn(g, today()) : Goals.streak(g);
   const days = Array.from({ length: 28 }, (_, i) => addDays(today(), i - 27));
   return {
     title: g.title, actions: shareBtn('goalShare', g.id), html: `
@@ -208,9 +219,10 @@ PAGES.goal = p => {
       <div class="medals" style="margin-top:10px">${md.map(m => `<div class="medal ${m.got ? 'got' : ''}"><span>${m.ic}</span><b>${m.l}</b></div>`).join('')}</div></details>`; })()}
     <div class="card" style="margin-top:12px">
       <div class="kv"><span>${quit ? 'Без зривів з' : 'Почато'}</span><b>${shortDate(g.start || (g.created ? ymd(new Date(g.created)) : today()))}</b></div>
+      ${quit && Object.keys(g.slips || {}).filter(d => d >= g.start).length ? `<div class="kv"><span>Усього днів без зривів</span><b>${Goals.clean(g)}</b></div>` : ''}
       ${quit && Object.keys(g.slips || {}).filter(d => d >= g.start).length ? `<div class="kv"><span>Зривів у цій спробі</span><b class="red">${Object.keys(g.slips).filter(d => d >= g.start).length}</b></div>` : ''}
       ${per ? `<div class="kv"><span>Виконано ${g.per === 'week' ? 'тижнів' : 'місяців'} поспіль</span><b>${Goals.pStreak(g)}</b></div><div class="kv"><span>Усього разів</span><b>${Goals.total(g)}</b></div>`
-        : `<div class="kv"><span>Найдовша серія</span><b>${Math.max(Goals.best(g), quit ? Goals.clean(g) : 0)} ${plural(Math.max(Goals.best(g), quit ? Goals.clean(g) : 0), 'день', 'дні', 'днів')}</b></div>`}
+        : `<div class="kv"><span>Найдовша серія</span><b>${quit ? Goals.qBest(g) : Goals.best(g)} ${plural(quit ? Goals.qBest(g) : Goals.best(g), 'день', 'дні', 'днів')}</b></div>`}
       ${g.time ? `<div class="kv"><span>Нагадування</span><b>о ${g.time}</b></div>` : ''}
       ${quit && (g.attempts || []).length ? `<div class="kv"><span>Попередні спроби</span><b>${g.attempts.map(a => a.days).join(', ')} дн.</b></div>` : ''}</div>
     <div class="btns two">${quit ? `<button class="btn ghost card-btn" data-a="goalRelapse" data-id="${g.id}">${slip ? 'Прибрати зрив' : G('Зірвався', 'Зірвалась')}</button>` : `<button class="btn danger" data-a="goalDel" data-id="${g.id}">Видалити</button>`}
@@ -262,7 +274,7 @@ SEG_HOOKS.gPer = v => {
 
 function goalText(g) {
   if (Goals.periodic(g)) { const n = Goals.doneIn(g, today()); return `🎯 ${g.title}: ${n} з ${g.times} ${Goals.perThis(g)}${n >= g.times ? ' — ціль виконано! 🎉' : ''}`; }
-  if (g.type === 'quit') { const n = Goals.clean(g); return `${goalIconTxt(g)} ${g.title}: уже ${n} ${plural(n, 'день', 'дні', 'днів')} без зривів! 💪`; }
+  if (g.type === 'quit') { const n = Goals.run(g); return `${goalIconTxt(g)} ${g.title}: уже ${n} ${plural(n, 'день', 'дні', 'днів')} без зривів! 💪`; }
   const n = Goals.streak(g); return `🎯 ${g.title}${g.min ? ` (мінімум ${g.min})` : ''}: серія ${n} ${plural(n, 'день', 'дні', 'днів')} поспіль 🔥`;
 }
 
@@ -283,7 +295,7 @@ REMINDER_PROVIDERS.push(() => {
         const t = parseYmd(d); t.setHours(hh, i ? 0 : m, 0, 0);
         const seed = seedOf(g.id + d + i);
         const text = g.type === 'quit'
-          ? `Уже ${Goals.clean(g) + k} ${plural(Goals.clean(g) + k, 'день', 'дні', 'днів')} без зривів! Відміть сьогоднішній день 💚`
+          ? `Уже ${Goals.run(g) + k} ${plural(Goals.run(g) + k, 'день', 'дні', 'днів')} без зривів! Відміть сьогоднішній день 💚`
           : Goals.periodic(g) && !urgent ? `${Goals.perThis(g)[0].toUpperCase() + Goals.perThis(g).slice(1)} ще ${timesTxt(Goals.left(g, d))} — може, сьогодні? 💪`
           : pick(NAG[tone], seed)(g.title);
         out.push({ id: `goal-${g.id}-${d}-${i}`, at: t.getTime(), title: `${goalIconTxt(g)} ${g.title}`, text, goal: g.id, date: d,
@@ -314,7 +326,7 @@ Object.assign(A, {
       toast(m ? `${m[1]} Досягнення «${m[2]}»!` : got === g.times ? `🎉 Ціль ${Goals.perThis(g)} виконано: ${got} з ${g.times}!` : `Зараховано ✓ ${got} з ${g.times} ${Goals.perThis(g)}`);
       return;
     }
-    const n = g.type === 'quit' ? Goals.clean(g) : Goals.streak(g);
+    const n = g.type === 'quit' ? Goals.run(g) : Goals.streak(g);
     const m = MILESTONES.find(x => x[0] === n);
     toast(m ? `${m[1]} Досягнення «${m[2]}»! ${pick(PRAISE, seedOf(g.id + t))(n)}` : g.type === 'quit' ? pick(PRAISE, seedOf(g.id + t))(n) : `Виконано ✓ Серія: ${n} 🔥`);
   },
@@ -331,7 +343,7 @@ Object.assign(A, {
     save(); render(); if (typeof haptic === 'function') haptic('heavy');
     const n = Goals.clean(g);
     openSheet(`<h2>Зрив відмічено</h2>
-      <div class="muted" style="margin:-4px 0 14px">Сьогоднішній день позначено червоним. Буває 💚 ${n ? `${n} ${plural(n, 'день', 'дні', 'днів')} без зривів — уже твоя перемога.` : ''}</div>
+      <div class="muted" style="margin:-4px 0 14px">Сьогоднішній день позначено червоним. Буває 💚 ${n ? `Усього ${n} ${plural(n, 'день', 'дні', 'днів')} без зривів — уже твоя перемога.` : ''}</div>
       <div class="btns two"><button class="btn ghost card-btn" data-a="goalSlipReset" data-id="${g.id}">Почати спочатку</button><button class="btn" data-a="goalSlipKeep">Продовжити</button></div>`);
   },
   goalSlipKeep: () => { closeSheet(); toast('Рахунок продовжується — завтра новий день 💪'); },
