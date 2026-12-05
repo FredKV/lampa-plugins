@@ -149,6 +149,14 @@ PAGES.movie = p => {
   };
 };
 
+/** інтернет першим, далі каталоги; той самий фільм двічі — лишаємо один (з постером, якщо є) */
+function movieMerge(web, cat) {
+  const key = m => m.kind + '|' + String(m.title || '').toLowerCase().replace(/[^a-zа-яіїєґ0-9]/gi, '').slice(0, 40);
+  const out = [];
+  [...web, ...cat].forEach(m => { const k = key(m), p = out.find(x => key(x) === k); if (!p) out.push(m); else if (!p.poster && m.poster) p.poster = m.poster; });
+  out.offline = cat.offline && !out.length;
+  return out;
+}
 function movieAddSheet(q = '') {
   const r = U.movieRes;
   openSheet(`<h2>Фільм чи серіал</h2>
@@ -179,11 +187,12 @@ Object.assign(A, {
   movieFind: async () => {
     const q = ($('#mvQ') || {}).value?.trim(); if (!q) return invalid('mvQ', 'Напишіть назву');
     const res = U.movieRes = { q, loading: true }; movieAddSheet(q);
+    // спершу інтернет (найкращі результати), паралельно — каталоги; знайдене в інтернеті стоїть першим
+    const web = AI.has() && navigator.onLine !== false ? A.movieWeb(res) : null;
     const list = await Movies.search(q);
     if (U.movieRes !== res) return;
-    res.loading = false; res.list = list; movieAddSheet(q);
-    // ШІ шукає в інтернеті лише коли в каталогах мало (менше 3) — так безкоштовний ліміт Gemini не витрачається дарма
-    if (list.length < 3 && !list.offline && AI.has()) await A.movieWeb(res);
+    res.loading = false; res.cat = list; res.list = movieMerge(res.webList || [], list); movieAddSheet(q);
+    if (web) await web;
   },
   movieWeb: async r0 => {
     const res = r0 && r0.q ? r0 : U.movieRes; if (!res || !res.q || res.webLoading) return;
@@ -192,7 +201,7 @@ Object.assign(A, {
     try { found = await Movies.webFind(res.q, !!(r0 && r0.q)); } catch (e) { res.webErr = e.message; }
     if (U.movieRes !== res) return;
     res.webLoading = false; res.webDone = true; res.webList = found;
-    if (!res.loading) { const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline; }
+    if (!res.loading) res.list = movieMerge(found, res.cat || res.list || []);
     movieAddSheet(res.q);
   },
   moviePick: d => { const m = U.movieRes && U.movieRes.list && U.movieRes.list[+d.i]; if (m) movieAdd(m); },

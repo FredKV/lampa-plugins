@@ -1308,6 +1308,21 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8wm. Фільми: спершу інтернет');
+  {
+    const q = await ctx.newPage(); const ew = []; q.on('pageerror', e => ew.push(e.message));
+    await q.route('**/generativelanguage.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"items":[{"title":"Дюна: Частина друга","orig":"Dune: Part Two","kind":"movie","year":"2024","genre":"Фантастика","desc":"Продовження.","url":"","poster":"","where":["MEGOGO"]},{"title":"Дюна","orig":"Dune","kind":"movie","year":"2021","genre":"Фантастика","desc":"","url":"","poster":"","where":[]}]}' }] } }] }) }));
+    await q.route('**/itunes.apple.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ trackName: 'Дюна', releaseDate: '2021-10-21T07:00:00Z', artworkUrl100: 'https://is1.example.com/a/100x100bb.jpg', primaryGenreName: 'Фантастика' }, { trackName: 'Дюна (1984)', releaseDate: '1984-12-14T07:00:00Z', primaryGenreName: 'Фантастика' }] }) }));
+    await q.route('**/api.tvmaze.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { Keys.set('AQ.testkey1234567890abcdef'); S.settings.gender = 'f'; save(); go('more'); navigate('movies'); A.fab(); }); await q.waitForTimeout(350);
+    await q.fill('#mvQ', 'Дюна'); await q.click('[data-a=movieFind]'); await q.waitForTimeout(2000);
+    const t = await q.evaluate(() => U.movieRes.list.map(m => m.title + (m.poster ? '+' : '')));
+    ok(t[0] === 'Дюна: Частина друга' && t[1] === 'Дюна+' && t.length === 3, 'фільми: знайдене в інтернеті — першим, дубль злито (постер з каталогу) ' + JSON.stringify(t));
+    ok(ew.length === 0, 'без JS-помилок (фільми, спершу інтернет) ' + ew.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
