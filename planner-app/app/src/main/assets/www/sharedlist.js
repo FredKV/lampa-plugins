@@ -3,13 +3,14 @@
    Спільний список покупок (Firebase Realtime Database, безкоштовний тариф Spark).
    • Вхід анонімний (без реєстрації); ключ Firebase не секретний — доступ обмежують правила бази:
      читати/писати можна лише lists/<код ≥ 20 символів>, переглянути всі списки неможливо.
-   • Синхронізується ЛИШЕ список покупок: lists/<код>/items/<id> = {name, qty, price, bought, dish, store, avg, ts} або {del: true, ts}.
+   • Синхронізується ЛИШЕ вкладка «Спільний» (товари з i.sh = true): lists/<код>/items/<id> = {name, qty, price, bought, dish, store, avg, kind, ts} або {del: true, ts}.
+     «Мої» лишаються тільки в телефоні; товар можна перенести туди-сюди (перенесений назад у «Мої» — для інших видаляється).
    • Зміни приходять одразу («живе» з'єднання EventSource), а при обриві — повторний запит раз на 20 с, поки відкрито застосунок.
    • Без інтернету все працює локально; зміни дійдуть, коли зʼявиться зв'язок.
    S.shopShare = { id: '<код>' } — увімкнено; null — ні.
    ===================================================================== */
 const FB = { key: 'AIzaSyD7cqtuqVwBAUVVQbOVDm5f9ddbE4jMDGI', db: 'https://lad-app-19977-default-rtdb.europe-west1.firebasedatabase.app' };
-const SHARE_FIELDS = ['name', 'qty', 'price', 'bought', 'dish', 'store', 'avg', 'buy'];
+const SHARE_FIELDS = ['name', 'qty', 'price', 'bought', 'dish', 'store', 'avg', 'buy', 'kind'];
 
 const ShopSync = {
   es: null, poll: 0, pushT: 0, state: 'off', // off | sync | ok | offline
@@ -35,7 +36,7 @@ const ShopSync = {
   async push() {
     if (!this.on()) return;
     const ch = {}, now = Date.now(), ids = new Set();
-    S.shop.forEach(i => { ids.add(i.id); const sg = this.sig(i); if (this.synced[i.id] !== sg) { i.ts = now; ch[i.id] = this.pack(i); } });
+    S.shop.filter(i => i.sh).forEach(i => { ids.add(i.id); const sg = this.sig(i); if (this.synced[i.id] !== sg) { i.ts = now; ch[i.id] = this.pack(i); } });
     Object.keys(this.synced).forEach(id => { if (!ids.has(id) && this.synced[id] !== 'del') ch[id] = { del: true, ts: now }; });
     if (!Object.keys(ch).length) return;
     try {
@@ -53,11 +54,12 @@ const ShopSync = {
       if (!v) return;
       const loc = S.shop.find(x => x.id === id);
       if (v.del) {
-        if (loc && (loc.ts || 0) <= v.ts) { S.shop = S.shop.filter(x => x.id !== id); changed = true; }
+        if (loc && loc.sh && (loc.ts || 0) <= v.ts) { S.shop = S.shop.filter(x => x.id !== id); changed = true; }
         this.synced[id] = 'del'; return;
       }
-      if (!loc) { const it = { id, buy: '', url: '', bought: false }; SHARE_FIELDS.forEach(k => { if (v[k] !== undefined) it[k] = v[k]; }); it.ts = v.ts; S.shop.push(it); changed = true; }
-      else if ((loc.ts || 0) < v.ts) { SHARE_FIELDS.forEach(k => { loc[k] = v[k] !== undefined ? v[k] : (k === 'bought' || k === 'avg' ? false : k === 'price' ? 0 : ''); }); loc.ts = v.ts; changed = true; }
+      if (loc && !loc.sh) loc.sh = true; // товар із попередньої версії (там спільним був увесь список)
+      if (!loc) { const it = { id, buy: '', url: '', bought: false, sh: true }; SHARE_FIELDS.forEach(k => { if (v[k] !== undefined) it[k] = v[k]; }); it.ts = v.ts; S.shop.push(it); changed = true; }
+      else if ((loc.ts || 0) < v.ts) { SHARE_FIELDS.forEach(k => { loc[k] = v[k] !== undefined ? v[k] : (k === 'bought' || k === 'avg' ? false : k === 'price' ? 0 : k === 'kind' ? undefined : ''); }); loc.ts = v.ts; changed = true; }
       this.synced[id] = this.sig(S.shop.find(x => x.id === id) || v);
     });
     if (changed) { origSave(); if (!$('#sheetWrap').classList.contains('open')) render(); }
@@ -98,11 +100,10 @@ const ShopSync = {
   async start(id) {
     S.shopShare = { id }; this.synced = {}; origSave();
     this.setState('sync');
-    await this.pull();            // спершу забрати спільне, потім додати своє
-    await this.push();
-    this.listen(); render();
+    await this.pull();            // забрати спільне; «Мої» не передаються
+    this.listen(); U.shopList = 'shared'; render();
   },
-  leave() { this.stopListen(); S.shopShare = null; this.synced = {}; this.state = 'off'; origSave(); render(); }
+  leave() { this.stopListen(); S.shopShare = null; this.synced = {}; S.shop = S.shop.filter(i => !i.sh); U.shopList = 'mine'; this.state = 'off'; origSave(); render(); }
 };
 const fmtCode = id => id.replace(/(.{4})(?=.)/g, '$1-');
 const syncBadge = () => ShopSync.state === 'offline' ? `<span class="sh-dot off"></span>Немає звʼязку — зміни дійдуть пізніше` : ShopSync.state === 'sync' ? `<span class="sh-dot"></span>Синхронізую…` : `<span class="sh-dot ok"></span>Спільний список · синхронізовано`;
@@ -114,13 +115,13 @@ save = function () { origSave(); ShopSync.schedule(); };
 function shareListSheet() {
   const on = ShopSync.on();
   openSheet(on ? `<h2>Спільний список</h2>
-    <div class="small muted" style="margin:-6px 0 14px;line-height:1.5">Список покупок бачать і змінюють усі, хто ввів цей код у своєму ЛАД. Інші ваші дані не передаються.</div>
+    <div class="small muted" style="margin:-6px 0 14px;line-height:1.5">Вкладку «Спільний» бачать і змінюють усі, хто ввів цей код у своєму ЛАД. Ваші «Мої» покупки й інші дані не передаються — товар відправляєте самі кнопкою ${lic('send', 14)}.</div>
     <div class="card sh-code"><div class="small muted">Код списку</div><b>${fmtCode(S.shopShare.id)}</b></div>
     <div class="btns"><button class="btn" data-a="shareSend">${lic('upload', 18)}Надіслати код</button></div>
     <div class="small muted" id="shSyncState" style="margin:12px 4px">${syncBadge()}</div>
     <div class="btns"><button class="btn ghost card-btn" data-a="shareLeave">Вийти зі спільного списку</button></div>`
   : `<h2>Спільний список</h2>
-    <div class="small muted" style="margin:-6px 0 14px;line-height:1.5">Ведіть один список покупок разом: що додає чи відмічає один — за секунду бачить інший. Синхронізується лише список покупок.</div>
+    <div class="small muted" style="margin:-6px 0 14px;line-height:1.5">У «Покупках» зʼявиться друга вкладка — «Спільний». Що додає чи відмічає один — за секунду бачить інший. Ваш список «Мої» лишається особистим: у спільний товари відправляєте самі, один чи всі одразу.</div>
     <div class="btns"><button class="btn" data-a="shareCreate">${lic('users', 18)}Створити спільний список</button></div>
     <div class="field" style="margin-top:18px"><label>Або приєднатися за кодом</label>
       <div class="row" style="gap:8px"><input class="input grow" id="shJoin" maxlength="40" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx" autocapitalize="off">
@@ -128,15 +129,15 @@ function shareListSheet() {
 }
 Object.assign(A, {
   shareOpen: () => shareListSheet(),
-  shareCreate: async () => { toast('Створюю спільний список…'); try { await ShopSync.start(ShopSync.newId()); shareListSheet(); toast('Готово — надішліть код'); } catch (e) { toast('Немає звʼязку'); } },
+  shareCreate: async () => { toast('Створюю спільний список…'); try { await ShopSync.start(ShopSync.newId()); shareListSheet(); toast('Готово — надішліть код другій людині'); } catch (e) { toast('Немає звʼязку'); } },
   shareJoin: async () => {
     const id = ($('#shJoin') || {}).value.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (id.length < 20) return invalid('shJoin', 'Код має 20 символів (без рисок)');
-    toast('Приєднуюсь…'); await ShopSync.start(id); closeSheet(); toast('Ви у спільному списку');
+    toast('Приєднуюсь…'); closeSheet(); await ShopSync.start(id); toast('Ви у спільному списку');
   },
   shareSend: () => shareText(`🛒 Приєднуйся до мого списку покупок у ЛАД:\nПокупки → значок «Спільний список» → код:\n${fmtCode(S.shopShare.id)}`),
   shareLeave: async () => {
-    if (!await ask({ title: 'Вийти зі спільного списку?', text: 'Ваша копія списку лишиться в телефоні, але зміни більше не синхронізуватимуться.', ok: 'Вийти' })) return;
+    if (!await ask({ title: 'Вийти зі спільного списку?', text: 'Вкладка «Спільний» зникне з цього телефону. Ваш список «Мої» лишиться без змін.', ok: 'Вийти' })) return;
     ShopSync.leave(); toast('Ви вийшли зі спільного списку');
   }
 });

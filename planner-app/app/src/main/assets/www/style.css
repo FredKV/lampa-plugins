@@ -1548,3 +1548,12 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 .sh-code { padding: 16px; text-align: center; } .sh-code b { display: block; font-size: 22px; font-weight: 600; letter-spacing: 1px; margin-top: 6px; font-family: ui-monospace, monospace; word-break: break-all; }
 .sh-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
 .sh-dot.ok { background: #5c9572; } .sh-dot.off { background: var(--red); }
+
+/* мої / спільний; продукти / інше */
+.shop-lists button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.sh-send { flex: none; width: 38px; height: 38px; margin: -4px -6px -4px 4px; border-radius: 12px; display: grid; place-items: center; color: var(--accent); }
+.sh-send:active { background: var(--chip); }
+.sh-send-all { display: inline-flex; align-items: center; gap: 6px; }
+.sh-move { display: inline-flex; align-items: center; gap: 6px; margin: 2px 4px 12px; }
+.sh-note { display: flex; align-items: center; gap: 6px; margin: -2px 4px 10px; }
+.kind-chips { margin: 0 0 12px; } .kind-chips .chip { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }

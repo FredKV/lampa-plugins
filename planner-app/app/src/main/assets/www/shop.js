@@ -1,9 +1,19 @@
 'use strict';
 /* =====================================================================
    Покупки: список покупок. Товари з «Вигідних продуктів» мають магазин, упаковку, ціну й посилання.
-   item: {id, name, qty, buy, price, dish, store, url, bought}
+   item: {id, name, qty, buy, price, dish, store, url, bought, kind?: 'food'|'other', sh?: true (у спільному списку)}
    ===================================================================== */
-U.shopMode = 'dishes'; // 'dishes' | 'all'
+U.shopMode = 'dishes'; // 'dishes' | 'all' (продукти) | 'other' (інше)
+U.shopList = 'mine';   // 'mine' | 'shared' — лише коли увімкнено спільний список
+/** неїстівне — побут, гігієна, дім: визначаємо за назвою, якщо не вказано вручну */
+const OTHER_RX = /(папір|паперов|серветк|рушник|мил[оа]|шампун|бальзам для волос|гель для душ|зубн|щітк|паст[аи] зубн|порош|кондиціонер для білизн|засіб|миюч|губк|пакет|фольг|плівк|батарейк|лампоч|свічк|дезодор|крем|бритв|прокладк|тампон|підгуз|памперс|вологі серветк|ватн|пластир|ліки|таблетк|вітамін|корм для|наповнювач|ганчір|відро|швабр|рукавичк|мішк для смітт|пакети для смітт|освіжувач|хлор|відбілювач|антисепт|косметик|лак|шкарпетк|колготк|зарядк|кабель|кабел)/i;
+const guessKind = n => OTHER_RX.test(String(n || '')) ? 'other' : 'food';
+const kindOf = i => i.kind || guessKind(i.name);
+const shopSharedOn = () => typeof ShopSync !== 'undefined' && ShopSync.on();
+const shopSh = () => shopSharedOn() && U.shopList === 'shared';
+/** товари поточного списку: «Мої» або «Спільний» */
+const curShop = () => { const sh = shopSh(); return S.shop.filter(i => !!i.sh === sh); };
+const dishTitle = n => n === 'Інше' ? 'Без страви' : n;
 U.shopMerge = true;
 
 const DISH_EMOJI = [['борщ', '🍲'], ['вареник', '🥟'], ['пельмен', '🥟'], ['олів', '🥗'], ['салат', '🥗'], ['цезар', '🥗'], ['сирник', '🥞'], ['млин', '🥞'],
@@ -20,7 +30,7 @@ const dishOf = i => i.dish || 'Інше';
 /** Shopping items grouped by dish: [{name, items, toBuy, bought, sum, left}] — dishes first, «Інше» last. */
 function shopDishes() {
   const g = {};
-  S.shop.forEach(i => (g[dishOf(i)] = g[dishOf(i)] || []).push(i));
+  curShop().filter(i => kindOf(i) === 'food').forEach(i => (g[dishOf(i)] = g[dishOf(i)] || []).push(i));
   return Object.entries(g).map(([name, items]) => {
     const bought = items.filter(i => i.bought).length;
     return { name, items, bought, total: items.length, left: round2(items.filter(i => !i.bought).reduce((a, i) => a + num(i.price), 0)) };
@@ -40,8 +50,10 @@ function itemRow(i, showDish) {
     <div class="grow" style="min-width:0" data-a="shopEdit" data-id="${i.id}"><div class="title">${esc(i.name)}</div>
       <div class="meta ellipsis">${esc([i.qty, i.store, i.buy, showDish && i.dish !== 'Інше' ? i.dish : ''].filter(Boolean).join(' · '))}</div></div>
     <div class="right"><div class="amount">${num(i.price) ? (i.avg && !i.bought ? '≈ ' : '') + money(num(i.price)) : ''}</div>
-      ${i.url && !i.bought ? goLink(i.url) : ''}</div></div>`;
+      ${i.url && !i.bought ? goLink(i.url) : ''}</div>${sendBtn([i])}</div>`;
 }
+/** у «Моїх», коли є спільний список, — відправити товар туди */
+const sendBtn = items => shopSharedOn() && !items[0].sh && !items.every(i => i.bought) ? `<button class="sh-send" data-a="shopSend" data-ids="${items.map(i => i.id).join(',')}" aria-label="Відправити у спільний список">${lic('send', 18)}</button>` : '';
 function mergedRow(m) {
   if (m.items.length === 1) return itemRow(m.items[0], true);
   const done = m.items.every(i => i.bought), dishes = [...new Set(m.items.map(dishOf))];
@@ -53,7 +65,7 @@ function mergedRow(m) {
       <div class="title">${esc(m.items[0].name.replace(/\s*\(.*?\)/g, ''))} <span class="pill blue">×${dishes.length > 1 ? dishes.length + ' ' + plural(dishes.length, 'страва', 'страви', 'страв') : m.items.length}</span></div>
       <div class="meta ellipsis">${esc(m.items.map(i => i.qty).filter(Boolean).join(' + '))}${stores.length ? ' · ' + esc(stores.join(', ')) : ''}</div>
       <div class="meta ellipsis">${esc(dishes.join(' · '))}</div></div>
-    <div class="right"><div class="amount">${sum ? money(sum) : ''}</div></div></div>`;
+    <div class="right"><div class="amount">${sum ? money(sum) : ''}</div></div>${sendBtn(m.items)}</div>`;
 }
 function shopReceipt(list, extra = '') {
   const toBuy = list.filter(i => !i.bought), bought = list.filter(i => i.bought);
@@ -62,43 +74,55 @@ function shopReceipt(list, extra = '') {
       <div class="card st-pay"><span>До сплати</span><b>≈ ${money(sumToBuy)}</b><small>${toBuy.length} ${plural(toBuy.length, 'товар', 'товари', 'товарів')}${extra}</small></div>
       <div class="card st-cart"><span>У кошику</span><b>${money(sumBought)}</b><small>${bought.length} з ${list.length}</small></div></div>`;
 }
-function boughtActions() {
-  return S.shop.some(i => i.bought) ? `<div class="btns two"><button class="btn ghost card-btn" data-a="shopClear">Прибрати куплене</button><button class="btn" data-a="shopToExpense">Записати у витрати</button></div>` : '';
+function boughtActions(list = curShop()) {
+  return list.some(i => i.bought) ? `<div class="btns two"><button class="btn ghost card-btn" data-a="shopClear">Прибрати куплене</button><button class="btn" data-a="shopToExpense">Записати у витрати</button></div>` : '';
 }
 function vShop() {
-  const toBuy = S.shop.filter(i => !i.bought);
+  if (!shopSharedOn()) U.shopList = 'mine';
+  const cur = curShop(), md = U.shopMode;
+  const list = md === 'dishes' ? cur : cur.filter(i => kindOf(i) === (md === 'other' ? 'other' : 'food'));
+  const toBuy = list.filter(i => !i.bought);
   const merged = mergedItems(toBuy);
   const mergedCount = U.shopMerge && merged.length < toBuy.length ? ` → ${merged.length}` : '';
-  const head = `${shopReceipt(S.shop, U.shopMode === 'all' ? mergedCount : '')}
+  const cnt = sh => S.shop.filter(i => !!i.sh === sh && !i.bought).length;
+  const lists = shopSharedOn() ? `<div class="seg shop-lists"><button data-a="shopList" data-v="mine" class="${U.shopList === 'mine' ? 'on' : ''}">${lic('user', 16)}Мої${cnt(false) ? ` · ${cnt(false)}` : ''}</button><button data-a="shopList" data-v="shared" class="${U.shopList === 'shared' ? 'on' : ''}">${lic('users', 16)}Спільний${cnt(true) ? ` · ${cnt(true)}` : ''}</button></div>` : '';
+  const sendAll = shopSharedOn() && !shopSh() && toBuy.length ? `<button class="link small sh-send-all" data-a="shopSendAll">${lic('send', 15)}Відправити ${md === 'dishes' ? 'все' : md === 'other' ? 'усе інше' : 'усі продукти'} у спільний</button>` : '';
+  const head = `${lists}${shopReceipt(list, md !== 'dishes' ? mergedCount : '')}
       <div class="sum-acts"><button class="btn card-btn" data-a="go" data-page="prices">${lic('utensils-crossed')}Для страви</button><button class="btn card-btn" data-a="scanStart">${lic('scan-line')}Сканувати</button></div>
-    <div class="seg"><button data-a="shopMode" data-v="dishes" class="${U.shopMode === 'dishes' ? 'on' : ''}">Страви</button><button data-a="shopMode" data-v="all" class="${U.shopMode === 'all' ? 'on' : ''}">Усі продукти</button></div>`;
-  if (!S.shop.length) return head + `<div class="card empty-state tall"><span class="ic-sq">${lic('shopping-cart', 32)}</span><b>${U.shopMode === 'all' ? 'Продуктів ще немає' : 'Список покупок порожній'}</b>
-    <div>${U.shopMode === 'all' ? 'Додайте перший продукт до свого списку.' : 'Додайте товар або складіть список для страви з реальними цінами магазинів.'}</div>
-    <button class="btn sm" ${U.shopMode === 'all' ? 'data-a="fab"' : 'data-a="go" data-page="prices"'}>${U.shopMode === 'all' ? 'Додати продукт' : 'Підібрати продукти для страви'}</button></div>`;
-  if (U.shopMode === 'dishes') {
-    return head + `<div class="list">${shopDishes().map(d => `<div class="item" data-a="go" data-page="shopDish" data-id="${esc(d.name)}">
+    <div class="seg"><button data-a="shopMode" data-v="dishes" class="${U.shopMode === 'dishes' ? 'on' : ''}">Страви</button><button data-a="shopMode" data-v="all" class="${md === 'all' ? 'on' : ''}">Продукти</button><button data-a="shopMode" data-v="other" class="${md === 'other' ? 'on' : ''}">Інше</button></div>`;
+  const dishes = md === 'dishes' ? shopDishes() : [];
+  if (md === 'dishes' ? !dishes.length : !list.length) {
+    const sh = shopSh(), ic = md === 'other' ? 'spray-can' : sh ? 'users' : 'shopping-cart';
+    const t = sh ? (md === 'other' ? 'У спільному немає іншого' : 'Спільний список порожній') : md === 'other' ? 'Тут побутові речі' : md === 'all' ? 'Продуктів ще немає' : 'Список покупок порожній';
+    const tx = sh ? 'Додайте товар тут або відправте зі списку «Мої» кнопкою ' + lic('send', 14) + ' — його побачить друга людина.'
+      : md === 'other' ? 'Мийні засоби, гігієна, речі для дому — усе, що не їжа.' : md === 'all' ? 'Додайте перший продукт до свого списку.' : 'Додайте товар або складіть список для страви з реальними цінами магазинів.';
+    return head + `<div class="card empty-state tall"><span class="ic-sq">${lic(ic, 32)}</span><b>${t}</b><div>${tx}</div>
+    <button class="btn sm" ${md !== 'dishes' || sh ? 'data-a="fab"' : 'data-a="go" data-page="prices"'}>${md === 'other' ? 'Додати річ' : md === 'all' || sh ? 'Додати товар' : 'Підібрати продукти для страви'}</button></div>${boughtActions(cur)}`;
+  }
+  if (md === 'dishes') {
+    return head + `${sendAll ? `<div class="row between shop-merge"><span></span>${sendAll}</div>` : ''}<div class="list">${dishes.map(d => `<div class="item" data-a="go" data-page="shopDish" data-id="${esc(d.name)}">
       <span class="ic-sq ic-green">${dishEmoji(d.name)}</span>
-      <div class="grow" style="min-width:0"><div class="title ellipsis">${esc(d.name)}</div>
+      <div class="grow" style="min-width:0"><div class="title ellipsis">${esc(dishTitle(d.name))}</div>
         <div class="meta">${d.bought}/${d.total} куплено${d.left ? ' · ' + money(d.left) : d.bought === d.total ? ' · усе є ✓' : ''}</div>
         ${progressBar(d.bought / d.total * 100, 'var(--green)')}</div><button class="del-btn" data-a="shopDishDel" data-id="${esc(d.name)}" aria-label="Прибрати страву">${ICONS.trash}</button></div>`).join('')}</div>
       ${boughtActions()}`;
   }
-  const bought = S.shop.filter(i => i.bought);
-  const mergeBar = toBuy.length > 1 ? `<div class="row between shop-merge"><span class="small muted">До купівлі · ${merged.length}</span>
-      <button class="link small" data-a="shopMerge">${U.shopMerge ? 'Показати окремо' : 'Обʼєднати однакові'}</button></div>` : '';
+  const bought = list.filter(i => i.bought);
+  const mergeBar = toBuy.length > 1 || sendAll ? `<div class="row between shop-merge"><span class="small muted">До купівлі · ${merged.length}</span>
+      ${sendAll || `<button class="link small" data-a="shopMerge">${U.shopMerge ? 'Показати окремо' : 'Обʼєднати однакові'}</button>`}</div>` : '';
   return head + `${mergeBar}${merged.length ? `<div class="list">${merged.map(mergedRow).join('')}</div>` : ''}
     ${bought.length ? `<div class="group-h"><span>У кошику</span><span>${money(bought.reduce((a, i) => a + num(i.price), 0))}</span></div><div class="list">${mergedItems(bought).map(mergedRow).join('')}</div>` : ''}
     ${!merged.length ? `<div class="card empty all-bought">Усе куплено ✓</div>` : ''}
-    ${boughtActions()}`;
+    ${boughtActions(list)}`;
 }
 
 PAGES.shopDish = p => {
-  const name = p.id, items = S.shop.filter(i => dishOf(i) === name);
+  const name = p.id, items = curShop().filter(i => dishOf(i) === name && kindOf(i) === 'food');
   if (!items.length) return null;
   const rec = S.recipes.find(r => r.dish.toLowerCase() === name.toLowerCase());
   const toBuy = items.filter(i => !i.bought), bought = items.filter(i => i.bought);
   return {
-    title: name, html: `${shopReceipt(items)}
+    title: dishTitle(name), html: `${shopReceipt(items)}
     <div class="list">${toBuy.map(i => itemRow(i, false)).join('')}${!toBuy.length ? '<div class="item muted">Усе куплено ✓</div>' : ''}</div>
     ${bought.length ? `<div class="group-h"><span>У кошику</span><span>${money(bought.reduce((a, i) => a + num(i.price), 0))}</span></div><div class="list">${bought.map(i => itemRow(i, false)).join('')}</div>` : ''}
     <div class="btns ${rec ? 'two' : ''}"><button class="btn ghost card-btn" data-a="shopDishDel" data-id="${esc(name)}">Прибрати страву</button>
@@ -111,15 +135,23 @@ FABS.shopDish = () => { const top = U.stack[U.stack.length - 1]; shopSheet(null,
 U.sf = null; // {dish, loading, done, total, offers, err}
 function shopAddSheet(presetDish) {
   U.sf = { dish: presetDish && presetDish !== 'Інше' ? presetDish : '', loading: false, offers: null, err: '' };
+  U.sf.kindSet = false;
   openSheet(`<h2>Додати товар</h2>
     <div class="row" style="gap:10px">
       <div class="field grow"><input class="input" id="sfName" maxlength="80" placeholder="Що купити?"></div>
       <div class="field" style="width:34%"><input class="input" id="sfQty" maxlength="30" placeholder="Скільки?"></div></div>
+    ${kindChips(U.shopMode === 'other' ? 'other' : 'food', 'sfKind')}
+    ${shopSh() ? `<div class="small muted sh-note">${lic('users', 14)}Додається у спільний список</div>` : ''}
     <button class="btn" data-a="shopAddPlain">Додати</button>
     <button class="link small" style="display:block;margin:12px auto 2px" data-a="shopFind">Знайти, де найдешевше</button>
     <div id="sfRes"></div>`,
-    r => setTimeout(() => $('#sfName', r)?.focus(), 300));
+    r => { setTimeout(() => $('#sfName', r)?.focus(), 300);
+      // поки людина не обрала вручну — «Продукти/Інше» підказує назва
+      $('#sfName', r).addEventListener('input', e => { if (!U.sf.kindSet) setKind('sfKind', guessKind(e.target.value)); }); });
 }
+const kindChips = (k, id) => `<div class="chips kind-chips" id="${id}"><button class="chip ${k === 'food' ? 'on' : ''}" data-a="shopKind" data-k="food" data-for="${id}">${lic('apple', 16)}Продукти</button><button class="chip ${k === 'other' ? 'on' : ''}" data-a="shopKind" data-k="other" data-for="${id}">${lic('spray-can', 16)}Інше</button></div>`;
+const setKind = (id, k) => $$(`#${id} .chip`).forEach(c => c.classList.toggle('on', c.dataset.k === k));
+const getKind = id => (($(`#${id} .chip.on`) || {}).dataset || {}).k || 'food';
 function sfResHtml() {
   const f = U.sf; if (!f) return '';
   if (f.loading) return `<div class="sf-load"><div class="spinner"></div><span>Шукаю в магазинах… ${f.total ? `${f.done} з ${f.total}` : ''}</span></div>`;
@@ -149,6 +181,8 @@ function shopSheet(id, presetDish) {
       <div class="field grow"><label>Магазин</label><input class="input" id="sStore" maxlength="40" placeholder="Будь-який" value="${esc(i.store || '')}"></div>
       <div class="field grow"><label>Для чого</label><input class="input" id="sDish" maxlength="60" placeholder="Інше" value="${esc(i.dish)}"></div>
     </div>
+    ${kindChips(id ? kindOf(i) : 'food', 'sKind')}
+    ${id && shopSharedOn() ? `<button class="link small sh-move" data-a="shopMove" data-id="${id}">${lic(i.sh ? 'user' : 'send', 15)}${i.sh ? 'Перенести в «Мої»' : 'Перенести у спільний список'}</button>` : ''}
     ${i.buy ? `<div class="small muted" style="margin:-4px 4px 10px">Товар: ${esc(i.buy)}${i.url ? ` · <b class="link" data-a="openLink" data-url="${esc(i.url)}">відкрити ↗</b>` : ''}</div>` : ''}
     <div class="btns ${id ? 'two' : ''}">
       ${id ? `<button class="btn danger" data-a="shopDel" data-id="${id}">Видалити</button>` : ''}
@@ -189,16 +223,34 @@ Object.assign(A, {
   },
   shopPick: d => {
     const f = U.sf, o = f && f.offers && f.offers[+d.k]; if (!o) return;
-    S.shop.push({ id: uid(), name: f.name, qty: o.buy || f.qty, buy: o.title, price: o.cost, dish: f.dish || 'Інше', store: o.store, url: o.url || '', bought: false });
+    S.shop.push({ id: uid(), name: f.name, qty: o.buy || f.qty, buy: o.title, price: o.cost, dish: f.dish || 'Інше', store: o.store, url: o.url || '', bought: false, kind: getKind('sfKind'), ...(shopSh() ? { sh: true } : {}) });
     save(); closeSheet(); render(); toast(`Додано: ${f.name} · ${o.store} · ${money(o.cost)}`);
   },
   shopAddPlain: () => {
     const name = $('#sfName').value.trim(); if (!name) return invalid('sfName', 'Що купити?');
-    const it = { id: uid(), name, qty: $('#sfQty').value.trim(), buy: '', price: 0, dish: (U.sf && U.sf.dish) || 'Інше', store: '', url: '', bought: false };
-    S.shop.push(it); save(); closeSheet(); render(); toast('Додано до покупок');
+    const it = { id: uid(), name, qty: $('#sfQty').value.trim(), buy: '', price: 0, dish: (U.sf && U.sf.dish) || 'Інше', store: '', url: '', bought: false, kind: getKind('sfKind'), ...(shopSh() ? { sh: true } : {}) };
+    S.shop.push(it); save(); closeSheet(); render(); toast(it.sh ? 'Додано у спільний список' : 'Додано до покупок');
     shopAvgPrice(it); // середня ціна підтягнеться сама
   },
   shopMode: d => { U.shopMode = d.v; render(); },
+  shopList: d => { U.shopList = d.v; render(); },
+  shopKind: (d, el) => { setKind(d.for, d.k); if (U.sf) U.sf.kindSet = true; },
+  shopSend: d => {
+    const ids = d.ids.split(','); S.shop.forEach(i => { if (ids.includes(i.id)) i.sh = true; });
+    save(); render(); if (typeof haptic === 'function') haptic('tick');
+    toast(ids.length > 1 ? `Відправлено у спільний: ${ids.length}` : 'Відправлено у спільний список');
+  },
+  shopSendAll: async () => {
+    const md = U.shopMode, items = curShop().filter(i => !i.bought && (md === 'dishes' || kindOf(i) === (md === 'other' ? 'other' : 'food')));
+    if (!items.length) return;
+    if (!await ask({ title: 'Відправити у спільний список?', text: `${items.length} ${plural(items.length, 'товар', 'товари', 'товарів')} перейде зі списку «Мої» у «Спільний» — їх побачить друга людина.`, ok: 'Відправити' })) return;
+    items.forEach(i => { i.sh = true; }); save(); render(); toast(`Відправлено: ${items.length}`);
+  },
+  shopMove: d => {
+    const i = S.shop.find(x => x.id === d.id); if (!i) return;
+    i.sh = !i.sh; if (!i.sh) delete i.sh; save(); closeSheet(); render();
+    toast(i.sh ? 'Перенесено у спільний список' : 'Перенесено в «Мої»');
+  },
   shopMerge: () => { U.shopMerge = !U.shopMerge; render(); },
   shopToggleMany: d => {
     const ids = d.ids.split(','), list = S.shop.filter(i => ids.includes(i.id)), to = !list.every(i => i.bought);
@@ -212,9 +264,10 @@ Object.assign(A, {
         <div class="amount">${num(i.price) ? money(num(i.price)) : ''}</div></div>`).join('')}</div>`);
   },
   shopDishDel: async d => {
-    const n = S.shop.filter(i => dishOf(i) === d.id).length;
-    if (!await ask({ title: `Прибрати «${d.id}»?`, text: `${n} ${plural(n, 'товар', 'товари', 'товарів')} буде видалено зі списку покупок.`, ok: 'Прибрати', danger: true })) return;
-    S.shop = S.shop.filter(i => dishOf(i) !== d.id); save();
+    const inDish = i => dishOf(i) === d.id && kindOf(i) === 'food' && !!i.sh === shopSh();
+    const n = S.shop.filter(inDish).length;
+    if (!await ask({ title: `Прибрати «${dishTitle(d.id)}»?`, text: `${n} ${plural(n, 'товар', 'товари', 'товарів')} буде видалено зі списку покупок.`, ok: 'Прибрати', danger: true })) return;
+    S.shop = S.shop.filter(i => !inDish(i)); save();
     const top = U.stack[U.stack.length - 1]; if (top && top.page === 'shopDish') back(); else render();
     toast('Страву прибрано зі списку');
   },
@@ -225,21 +278,25 @@ Object.assign(A, {
     if (!name) return invalid('sName', 'Введіть назву');
     const price = num($('#sPrice', r).value);
     if (price < 0 || price > 1e7) return invalid('sPrice', 'Некоректна ціна');
-    const data = { name, qty: $('#sQty', r).value.trim(), price: round2(price), dish: $('#sDish', r).value.trim() || 'Інше', store: $('#sStore', r).value.trim() };
+    const data = { name, qty: $('#sQty', r).value.trim(), price: round2(price), dish: $('#sDish', r).value.trim() || 'Інше', store: $('#sStore', r).value.trim(), kind: getKind('sKind') };
     if (d.id) { const it = S.shop.find(x => x.id === d.id); if (round2(price) !== round2(num(it.price))) data.avg = false; Object.assign(it, data); }
-    else S.shop.push({ id: uid(), buy: '', url: '', bought: false, ...data });
+    else S.shop.push({ id: uid(), buy: '', url: '', bought: false, ...data, ...(shopSh() ? { sh: true } : {}) });
     save(); closeSheet(); render();
   },
   shopDel: d => { S.shop = S.shop.filter(x => x.id !== d.id); save(); closeSheet(); render(); },
-  shopClear: () => { S.shop = S.shop.filter(i => !i.bought); save(); render(); },
+  shopClear: () => { const sh = shopSh(); S.shop = S.shop.filter(i => !(i.bought && !!i.sh === sh)); save(); render(); },
   shopToExpense: () => {
-    const bought = S.shop.filter(i => i.bought);
+    const sh = shopSh(), bought = S.shop.filter(i => i.bought && !!i.sh === sh);
     const sum = bought.reduce((a, i) => a + num(i.price), 0);
     if (!sum) { toast('У куплених товарів немає цін'); return; }
-    const parts = [...new Set(bought.map(i => i.store).filter(Boolean))].concat([...new Set(bought.map(i => i.dish).filter(x => x && x !== 'Інше'))]);
-    const tx = Fin.add({ type: 'exp', amount: sum, cat: 'food', note: ('Покупки' + (parts.length ? ': ' + parts.join(', ') : '')).slice(0, 200) });
-    S.shop = S.shop.filter(i => !i.bought);
-    save(); toast(`Витрату ${money(sum)} записано`); U.seg.fin = 'overview'; U.finOff = 0; go('finance'); Fin.checkBudget(tx);
+    // продукти → «Продукти», інше → «Покупки»
+    const txs = [['food', bought.filter(i => kindOf(i) === 'food')], ['shopping', bought.filter(i => kindOf(i) === 'other')]].map(([cat, list]) => {
+      const s = list.reduce((a, i) => a + num(i.price), 0); if (!s) return null;
+      const parts = [...new Set(list.map(i => i.store).filter(Boolean))].concat(cat === 'food' ? [...new Set(list.map(i => i.dish).filter(x => x && x !== 'Інше'))] : list.map(i => i.name).slice(0, 4));
+      return Fin.add({ type: 'exp', amount: round2(s), cat, note: ((cat === 'food' ? 'Покупки' : 'Для дому') + (parts.length ? ': ' + parts.join(', ') : '')).slice(0, 200) });
+    }).filter(Boolean);
+    S.shop = S.shop.filter(i => !(i.bought && !!i.sh === sh));
+    save(); toast(`Витрату ${money(sum)} записано`); U.seg.fin = 'overview'; U.finOff = 0; go('finance'); txs.forEach(t => Fin.checkBudget(t));
   }
 });
 

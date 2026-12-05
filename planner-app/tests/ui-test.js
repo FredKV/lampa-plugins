@@ -1249,34 +1249,67 @@ async function pickDate(p, id, v) {
       return q;
     };
     const p1 = await mk();
-    await p1.evaluate(() => { S.shop.push({ id: 'a1', name: 'Молоко', qty: '2', buy: '', price: 0, bought: false }, { id: 'a2', name: 'Хліб', qty: '', buy: '', price: 0, bought: false }); save(); render(); });
+    await p1.evaluate(() => { S.shop.push({ id: 'a1', name: 'Молоко', qty: '2', buy: '', price: 0, bought: false }, { id: 'a2', name: 'Хліб', qty: '', buy: '', price: 0, bought: false }, { id: 'a3', name: 'Ліки від тиску', qty: '', buy: '', price: 0, bought: false }); save(); render(); });
     await p1.click('[data-a=shareOpen]'); await p1.waitForTimeout(250);
     await p1.click('[data-a=shareCreate]'); await p1.waitForTimeout(800);
     const code = await p1.evaluate(() => $('.sh-code b') && $('.sh-code b').textContent);
     const id = (code || '').replace(/-/g, '');
-    ok(id.length === 20 && db[id] && db[id].a1 && db[id].a1.name === 'Молоко' && db[id].a2, 'створено спільний список — код показано, товари в базі ' + code);
-    await p1.evaluate(() => closeSheet());
+    ok(id.length === 20 && !Object.keys(db[id] || {}).length, 'створено спільний список — код показано, особисті товари нікуди не пішли ' + code);
+    await p1.evaluate(() => closeSheet()); await p1.waitForTimeout(200);
+    ok(await p1.locator('.shop-lists [data-v=shared].on').count() === 1 && await p1.locator('.shop-lists [data-v=mine]').count() === 1, 'у покупках дві вкладки: «Мої» і «Спільний»');
+    // з «Моїх» — один товар кнопкою
+    await p1.evaluate(() => { U.shopList = 'mine'; U.shopMode = 'all'; render(); }); await p1.waitForTimeout(150);
+    await p1.click('[data-a=shopSend][data-ids=a1]'); await p1.waitForTimeout(800);
+    ok(db[id] && db[id].a1 && db[id].a1.name === 'Молоко' && !db[id].a2 && !db[id].a3, 'один товар відправлено у спільний — інші лишились особистими');
+    ok(await p1.evaluate(() => !curShop().some(i => i.id === 'a1')), 'відправлений товар зник із «Моїх»');
     const p2 = await mk();
-    await p2.evaluate(() => { S.shop.push({ id: 'b1', name: 'Яйця', qty: '10', buy: '', price: 0, bought: false }); save(); });
+    await p2.evaluate(() => { S.shop.push({ id: 'b0', name: 'Яйця', qty: '10', buy: '', price: 0, bought: false }); save(); });
     await p2.click('[data-a=shareOpen]'); await p2.waitForTimeout(250);
     await p2.fill('#shJoin', code.toUpperCase()); await p2.click('[data-a=shareJoin]'); await p2.waitForTimeout(900);
-    const n2 = await p2.evaluate(() => S.shop.map(i => i.name).sort().join());
-    await p2.waitForTimeout(400); const v2 = (await p2.evaluate(() => document.querySelector('#view').innerText)).replace(/\s+/g, ' '); ok(n2 === 'Молоко,Хліб,Яйця' && db[id].b1 && /3 товари/.test(v2), 'друга людина приєдналась за кодом — бачить спільні товари, її товар додано ' + n2 + ' b1=' + !!db[id].b1 + ' ' + v2.slice(0, 120));
-    ok(await p2.locator('.icon-btn.sh-on[data-a=shareOpen]').count() === 1, 'значок спільного списку підсвічений');
-    // друга відмічає «куплено» і видаляє — перша отримує
-    await p2.evaluate(() => { S.shop.find(i => i.id === 'a1').bought = true; S.shop = S.shop.filter(i => i.id !== 'a2'); save(); }); await p2.waitForTimeout(900);
+    const j2 = await p2.evaluate(() => ({ shared: curShop().map(i => i.name).join(), list: U.shopList, mine: S.shop.filter(i => !i.sh).map(i => i.name).join() }));
+    ok(j2.list === 'shared' && j2.shared === 'Молоко' && j2.mine === 'Яйця' && !db[id].b0, 'друга людина приєдналась — бачить спільне, її «Мої» не передались ' + JSON.stringify(j2));
+    // друга додає у спільний і відмічає «куплено»
+    await p2.evaluate(() => { U.shopMode = 'other'; render(); A.fab(); }); await p2.waitForTimeout(350);
+    ok(await p2.locator('#sfKind [data-k=other].on').count() === 1 && await p2.locator('.sh-note').count() === 1, 'на вкладці «Інше» нова річ одразу «Інше», видно що піде у спільний');
+    await p2.fill('#sfName', 'Пральний порошок'); await p2.click('[data-a=shopAddPlain]'); await p2.waitForTimeout(300);
+    await p2.evaluate(() => { S.shop.find(i => i.id === 'a1').bought = true; save(); }); await p2.waitForTimeout(900);
     await p1.evaluate(() => ShopSync.pull()); await p1.waitForTimeout(400);
-    const r1 = await p1.evaluate(() => ({ b: (S.shop.find(i => i.id === 'a1') || {}).bought, del: !S.shop.some(i => i.id === 'a2'), eg: S.shop.some(i => i.name === 'Яйця') }));
-    ok(r1.b === true && r1.del && r1.eg, 'зміни другої людини (куплено, видалено, додано) зʼявились у першої ' + JSON.stringify(r1));
-    // офлайн: зміни чекають і доходять пізніше
+    const r1 = await p1.evaluate(() => ({ b: (S.shop.find(i => i.id === 'a1') || {}).bought, pw: S.shop.find(i => i.name === 'Пральний порошок'), eg: S.shop.some(i => i.name === 'Яйця') }));
+    ok(r1.b === true && r1.pw && r1.pw.sh && r1.pw.kind === 'other' && !r1.eg, 'у першої: молоко куплене, порошок у спільному «Іншому», чужих «Моїх» немає ' + JSON.stringify(r1));
+    // усі одразу
+    await p1.evaluate(() => { U.shopList = 'mine'; U.shopMode = 'dishes'; render(); }); await p1.waitForTimeout(150);
+    await p1.click('[data-a=shopSendAll]'); await p1.waitForTimeout(300); await p1.click('[data-a=askYes]'); await p1.waitForTimeout(900);
+    ok(db[id].a2 && db[id].a3 && await p1.evaluate(() => !S.shop.some(i => !i.sh)), '«Відправити все» переносить усі особисті товари');
+    // назад у «Мої» — для інших зникає
+    await p1.evaluate(() => { A.shopMove({ id: 'a3' }); }); await p1.waitForTimeout(800);
+    ok(db[id].a3 && db[id].a3.del, 'перенесений назад у «Мої» товар у спільному видалено');
+    // офлайн
     await p1.route('**/*.firebasedatabase.app/**', r => r.abort());
-    await p1.evaluate(() => { S.shop.push({ id: 'c1', name: 'Сир', qty: '', buy: '', price: 0, bought: false }); save(); }); await p1.waitForTimeout(800);
+    await p1.evaluate(() => { S.shop.push({ id: 'c1', name: 'Сир', qty: '', buy: '', price: 0, bought: false, sh: true }); save(); }); await p1.waitForTimeout(800);
     ok(!db[id].c1 && await p1.evaluate(() => ShopSync.state === 'offline'), 'без звʼязку — товар лишився в телефоні');
     // вихід
     await p2.evaluate(() => ShopSync.leave());
-    ok(await p2.evaluate(() => !S.shopShare && S.shop.length === 2), 'вихід зі спільного списку — копія лишається');
+    ok(await p2.evaluate(() => !S.shopShare && S.shop.map(i => i.name).join() === 'Яйця'), 'вихід — спільне зникло, «Мої» лишились');
     ok(p1.errs.length === 0 && p2.errs.length === 0, 'без JS-помилок (спільний список) ' + p1.errs.concat(p2.errs).join('; '));
     await p1.close(); await p2.close();
+  }
+
+  console.log('8ok. Покупки: продукти й інше');
+  {
+    const q = await ctx.newPage(); const eo = []; q.on('pageerror', e => eo.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { S.shop.push({ id: 'k1', name: 'Молоко', qty: '', price: 40, dish: 'Інше', bought: false }, { id: 'k2', name: 'Туалетний папір', qty: '', price: 90, dish: 'Інше', bought: false }, { id: 'k3', name: 'Губки для посуду', price: 30, dish: 'Інше', bought: true, kind: 'other' }); save(); U.shopMode = 'all'; go('shop'); }); await q.waitForTimeout(250);
+    const t1 = (await q.evaluate(() => $('#view').innerText));
+    await q.evaluate(() => { U.shopMode = 'other'; render(); }); await q.waitForTimeout(150);
+    const t2 = (await q.evaluate(() => $('#view').innerText));
+    ok(/Молоко/.test(t1) && !/папір/.test(t1) && /папір/.test(t2) && !/Молоко/.test(t2), 'перемикач «Страви · Продукти · Інше» — побутове окремо від їжі');
+    await q.evaluate(() => { U.shopMode = 'dishes'; render(); }); await q.waitForTimeout(150);
+    ok(/Без страви/.test(await q.evaluate(() => $('#view').innerText)), 'у «Стравах» група без страви зветься «Без страви»');
+    await q.evaluate(() => { S.shop.forEach(i => i.bought = true); save(); A.shopToExpense(); }); await q.waitForTimeout(200);
+    const tx = await q.evaluate(() => S.tx.map(t => t.cat + ':' + t.amount).sort().join());
+    ok(tx === 'food:40,shopping:120', 'у витрати: продукти → «Продукти», інше → «Покупки» ' + tx);
+    ok(eo.length === 0, 'без JS-помилок (продукти/інше) ' + eo.join('; '));
+    await q.close();
   }
 
   console.log('8b. Улюблені продукти');

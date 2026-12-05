@@ -170,7 +170,7 @@ function voiceTypeSheet() {
 
 /* ---------------- shared shopping list ---------------- */
 function shopListText() {
-  const toBuy = S.shop.filter(i => !i.bought); if (!toBuy.length) return '';
+  const toBuy = (typeof curShop === 'function' ? curShop() : S.shop).filter(i => !i.bought); if (!toBuy.length) return '';
   return ['🛒 Список покупок', ...toBuy.map(i => `☐ ${i.name}${i.qty ? ' — ' + i.qty : ''}`), '', 'Надіслано з ЛАД'].join('\n');
 }
 function parseListText(t) {
