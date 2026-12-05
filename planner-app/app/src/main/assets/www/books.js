@@ -74,6 +74,18 @@ async function gBooks(q) {
 const RU_WORDS = /(^|[^а-яіїєґ])(что|чтобы|это|этот|эта|как|или|его|её|был|была|были|тебя|меня|себя|когда|только|после|если|будет|очень|просит|велела|кланяться|сказки|рассказ)(?=[^а-яіїєґ]|$)/i;
 const isRuBook = (lang, text) => lang === 'ru' || (!lang || lang === 'und') && !/[іїєґ]/i.test(text || '') && (/[ыэъё]/i.test(text || '') || RU_WORDS.test(text || ''));
 const isUkBook = b => b.lang === 'uk' || /[іїєґ]/i.test(b.title + ' ' + (b.desc || '')) ? 1 : 0;
+/** Видавництво Старого Лева: сторінка пошуку містить __NEXT_DATA__ з книгами (назва, автори, картинка) */
+async function starylevBooks(q) {
+  const r = await http('GET', 'https://starylev.com.ua/search?q=' + encodeURIComponent(q), null, typeof UA_HTML !== 'undefined' ? UA_HTML : null);
+  if (r.status !== 200 || !r.text) return [];
+  const m = r.text.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/); if (!m) return [];
+  const data = (((JSON.parse(m[1]).props || {}).pageProps || {}).data) || [];
+  return data.filter(x => x && x.name && /book/.test(x.type || '') && x.active !== false).slice(0, 6).map(x => ({
+    lang: 'uk', title: x.name, authors: (x.authors || []).map(a => a.name).filter(Boolean).join(', '), year: '', pages: 0, desc: '',
+    publisher: x.edition_name || 'Видавництво Старого Лева', url: x.slug ? 'https://starylev.com.ua/' + x.slug : '',
+    cover: x.image && x.image.url ? 'https://img.imageboss.me/sl/width/400/format:webp/' + x.image.url : '', genre: ((x.sub_categories || [])[0] || {}).name || ''
+  }));
+}
 /** книги з української Вікіпедії: статті, що схожі на книгу (роман, повість, збірка…), з картинкою статті */
 async function wikiBooks(q) {
   const u = 'https://uk.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=6&gsrsearch=' + encodeURIComponent(q) +
@@ -111,8 +123,14 @@ const Books = {
       const variants = [words.slice(0, 2).join(' '), words[0]].filter((v, i, a) => v && v !== q.toLowerCase() && a.indexOf(v) === i);
       for (const v of variants) { if (out.length >= 3) break; await google(v); }
     }
-    // українська Вікіпедія — безкоштовно й без ліміту, добре знає українські видання
-    if (out.length < 3 && !offline) out.push(...await wikiBooks(q).catch(() => []));
+    // українські видавництва й Вікіпедія — безкоштовно й без ліміту; нові книги, яких ще немає в Google
+    if (out.length < 3 && !offline) {
+      const longest = q.toLowerCase().replace(/[«»"'’ʼ.,!?:;()]/g, ' ').split(/\s+/).filter(w => w.length >= 4).sort((a, b) => b.length - a.length)[0];
+      const [sl, wk] = await Promise.all([
+        starylevBooks(q).then(l => l.length || !longest ? l : starylevBooks(longest)).catch(() => []),
+        wikiBooks(q).catch(() => [])]);
+      out.push(...sl, ...wk);
+    }
     if (out.length < 4 || busy) {
       const o = await http('GET', 'https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median,first_publish_year&q=' + encodeURIComponent(q));
       if (o.status !== 0) offline = false;

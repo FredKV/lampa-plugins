@@ -1270,6 +1270,27 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8sl2. Книги: нова книга, якої немає в Google, — з сайту видавництва');
+  {
+    const q = await ctx.newPage(); const es2 = []; q.on('pageerror', e => es2.push(e.message));
+    const slHtml = require('fs').readFileSync(path.join(__dirname, 'fixtures', 'starylev_search.html'), 'utf8'); // справжня відповідь starylev.com.ua
+    const slAsked = [];
+    await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"totalItems":0}' }));
+    await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    await q.route('**/uk.wikipedia.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"batchcomplete":""}' }));
+    await q.route('**/starylev.com.ua/search**', r => {
+      const qq = new globalThis.URL(r.request().url()).searchParams.get('q'); slAsked.push(qq);
+      // пошук сайту не знає «Що … елайзою», а за словом «елайзою» знаходить
+      r.fulfill({ status: 200, contentType: 'text/html', body: /^елайзою$/i.test(qq) ? slHtml : '<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"data":[]}}}</script></html>' });
+    });
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r = await q.evaluate(async () => (await Books.search('Що не так з елайзою')).map(b => ({ t: b.title, a: b.authors, c: b.cover })));
+    ok(r[0] && r[0].t === 'Щось не так з Елайзою' && r[0].a === 'Ілларіон Павлюк' && /^https:\/\/img\.imageboss\.me\/sl\/.*978-966-448-779-2_1\.png$/.test(r[0].c) && r.length === 1,
+      'книгу знайдено на сайті Старого Лева — з автором і обкладинкою, без статті про передпродаж ' + JSON.stringify(r) + ' ' + JSON.stringify(slAsked));
+    ok(es2.length === 0, 'без JS-помилок (Старий Лев) ' + es2.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
