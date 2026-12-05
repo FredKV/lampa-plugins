@@ -190,9 +190,10 @@ FABS.favs = () => favAddSheet();
 
 PAGES.fav = p => {
   const f = S.favs.find(x => x.id === p.id); if (!f) return null;
+  if (!f.img && !f.photo && !f.ad) setTimeout(() => favAutoImg(f), 50);
   return {
     title: f.name || 'Улюблений', html: `
-    ${f.img && !f.ad ? `<div class="fav-hero">${favThumb(f, 'lg')}</div>` : `<div class="ad-preview"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>`}
+    ${(f.img || !f.photo) && !f.ad ? `<div class="fav-hero">${favThumb(f, 'lg')}</div>` : `<div class="ad-preview"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>`}
     <div class="card">
       <div class="row between"><div style="min-width:0"><div style="font-size:21px;font-weight:700">${esc(f.name || 'Без назви')}</div>
         ${f.brand ? `<div class="muted">${esc(f.brand)}</div>` : ''}</div>${starsHtml(f.rating).replace('class="stars"', `class="stars" data-id="${f.id}"`)}</div>
@@ -318,15 +319,34 @@ async function favSearch(q) {
   const ZERO = '00000000-0000-0000-0000-000000000000';
   const stores = enabledStores().flatMap(st => st.kind === 'silpo' && st.branch !== ZERO ? [st, { ...st, branch: ZERO, dt: 'DeliveryHome' }] : [st]);
   stores.filter(st => !code || st.kind === 'zakaz').forEach(st => variants.forEach(v => jobs.push(fetchOffers(st, v).then(list => {
-    list.filter(o => o.price > 0).forEach(o => { const sc = code ? 99 : score(o.title); if (sc >= 1) out.push({ title: o.title, brand: '', img: o.img || '', store: st.name, price: round2(o.price), code, sc }); });
+    list.filter(o => o.price > 0).forEach(o => { const sc = code ? 99 : score(o.title); if (sc >= 1) out.push({ title: o.title, brand: '', img: o.img || '', imgs: o.imgs, url: o.url || '', store: st.name, price: round2(o.price), code, sc }); });
   }).catch(() => { }))));
   await Promise.all(jobs);
   const seen = new Set(), per = {};
   // є точні збіги — лише вони; немає — найближчі
   const good = out.some(x => x.sc >= need);
-  return out.filter(x => !good || x.sc === undefined || x.sc >= need).filter(x => { const k = x.title.toLowerCase() + '|' + x.store; if (seen.has(k)) return false; seen.add(k); return true; })
+  const res = out.filter(x => !good || x.sc === undefined || x.sc >= need).filter(x => { const k = x.title.toLowerCase() + '|' + x.store; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => (b.sc || 0) - (a.sc || 0) || (b.img ? 1 : 0) - (a.img ? 1 : 0))
     .filter(x => x.sc === undefined || (per[x.store] = (per[x.store] || 0) + 1) <= (code ? 1 : 4)).slice(0, 14);
+  // картинки Сільпо: перевірити адреси (паралельно, перші 8)
+  await Promise.all(res.slice(0, 8).filter(x => !x.img && x.imgs && x.imgs.length).map(async x => {
+    x.img = await firstImg(x.imgs);
+    // жодна адреса не відкрилась — картинка зі сторінки товару (og:image)
+    if (!x.img && x.url) { const u = await ogImage(x.url).catch(() => ''); if (u && await imgOk(u, 4000)) x.img = u; }
+  }));
+  // товар без картинки — позичити в іншого магазину чи Open Food Facts з тією ж назвою
+  res.forEach(x => { if (!x.img) { const tw = mergeKey(x.title); const o = out.find(y => y.img && mergeKey(y.title) === tw); if (o) x.img = o.img; } });
+  return res;
+}
+/** улюблений без картинки — спробувати знайти її за назвою (раз) */
+async function favAutoImg(f) {
+  if (f.img || f.photo || f.ad || f.imgTried || !f.name || !navigator.onLine) return;
+  f.imgTried = true; save();
+  try {
+    const want = mergeKey(f.name), list = await favSearch(f.name);
+    const x = list.find(y => y.img && mergeKey(y.title) === want) || list.find(y => y.img && y.sc >= Math.max(2, tokens(f.name).filter(t => t.length >= 3).length));
+    if (x) { f.img = x.img; save(); const top = U.stack[U.stack.length - 1]; if (top && top.page === 'fav' && top.p.id === f.id) render(); }
+  } catch (e) { }
 }
 U.favRes = null;
 function favAddSheet(q = '') {

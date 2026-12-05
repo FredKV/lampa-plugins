@@ -102,7 +102,7 @@ const Fetchers = {
       const kg = !!x.weighted, sz = sizeFromText(x.displayRatio);
       const step = x.addToBasketStep ? (x.addToBasketStep < 20 ? x.addToBasketStep * 1000 : x.addToBasketStep) : 100;
       return {
-        title: x.title, url: `https://silpo.ua/product/${x.slug}`, img: '', price: +x.price,
+        title: x.title, url: `https://silpo.ua/product/${x.slug}`, img: '', imgs: silpoImgs(x.icon), price: +x.price,
         kg, packG: kg ? 0 : (sz.g || sizeFromText(x.title).g || 0), vol: !!sz.vol, packCount: kg ? 0 : (sz.count || 0),
         minG: kg ? step : 0, stepG: kg ? step : 0, inStock: x.stock === undefined ? true : x.stock > 0
       };
@@ -130,6 +130,24 @@ const Fetchers = {
   }
 };
 const fetchCache = new Map(); const FETCH_TTL = 2 * 3600 * 1000;
+/** Сільпо віддає лише імʼя файлу картинки — можливі адреси (перевіряються в телефоні, перша робоча запамʼятовується) */
+const SILPO_IMG = ['https://images.silpo.ua/products/500x500/webp/{i}', 'https://images.silpo.ua/products/300x300/webp/{i}', 'https://images.silpo.ua/products/500x500/{i}',
+  'https://images.silpo.ua/v2/products/500x500/webp/{i}', 'https://content.silpo.ua/sku/ecommerce/{i}'];
+function silpoImgs(icon) {
+  if (!icon) return [];
+  if (/^https?:/.test(icon)) return [icon];
+  let k = -1; try { k = +localStorage.getItem('lad.silpoImg'); } catch (e) { }
+  const all = SILPO_IMG.map(t => t.replace('{i}', icon));
+  return k >= 0 && all[k] ? [all[k], ...all.filter((_, j) => j !== k)] : all;
+}
+/** перша адреса картинки, що справді відкривається */
+async function firstImg(urls, ms = 4000) {
+  for (const u of urls || []) if (await imgOk(u, ms)) {
+    const k = SILPO_IMG.findIndex(t => u.startsWith(t.split('{i}')[0])); if (k >= 0) try { localStorage.setItem('lad.silpoImg', k); } catch (e) { }
+    return u;
+  }
+  return '';
+}
 async function fetchOffers(st, q) {
   const k = st.key + '|' + (st.storeId || st.branch || '') + '|' + q.toLowerCase();
   const c = fetchCache.get(k); if (c && Date.now() - c.ts < FETCH_TTL) return c.list;

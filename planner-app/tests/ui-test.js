@@ -1194,12 +1194,19 @@ async function pickDate(p, id, v) {
       // як справжній Сільпо: «будь-яке слово» + популярність — на повну назву потрібного товару немає серед перших
       const popular = ['Арахіс Потойбіччя Сільпо «Дупа у вогні» зі смаком соусу Тапатіо', 'Соус «Торчин» «Мехікано» д/п', 'Соус Солодкий чилі'];
       const local = !u.pathname.includes('00000000-0000-0000-0000-000000000000'); // магазин міста — цього соусу там немає
-      const items = (s.includes('соус') ? popular : s.includes('вогняр') || s.includes('борзий') ? (local ? ['Соус «Вогняр» «Хабанеро» жовтий гострий'] : ['Соус «Вогняр» «Борзий чилієць» гострий', 'Соус «Вогняр» «Хабанеро» жовтий гострий']) : popular.concat('Стегна курячі Своя лінія Вогняна Сальса в маринаді'))
-        .map((t, i) => ({ title: t, slug: 's' + i, price: 20 + i, displayPrice: 20 + i, displayRatio: '1 шт', ratio: '1 шт' }));
+      const items0 = (s.includes('соус') ? popular : s.includes('вогняр') || s.includes('борзий') ? (local ? ['Соус «Вогняр» «Хабанеро» жовтий гострий'] : ['Соус «Вогняр» «Борзий чилієць» гострий', 'Соус «Вогняр» «Хабанеро» жовтий гострий']) : popular.concat('Стегна курячі Своя лінія Вогняна Сальса в маринаді'))
+      const items = items0.map((t, i) => ({ title: t, slug: 's' + i, icon: 'ic' + i + '.png', price: 20 + i, displayPrice: 20 + i, displayRatio: '1 шт', ratio: '1 шт' }));
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: items.length, items }) });
     });
+    const png = require('fs').readFileSync(path.join(__dirname, 'fixtures', 'product_cut.png'));
+    await q.route('**/images.silpo.ua/**', r => /\/300x300\/webp\//.test(r.request().url()) ? r.fulfill({ status: 200, contentType: 'image/png', body: png }) : r.fulfill({ status: 404, body: '' }));
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
-    const res = await q.evaluate(async () => { enabledStores = () => [{ key: 'silpo', name: 'Сільпо', kind: 'silpo', branch: 'b-local-1', dt: 'SelfPickup' }]; return (await favSearch('Соус «Вогняр» «Борзий чилієць»')).map(x => x.title); });
+    const res = await q.evaluate(async () => { enabledStores = () => [{ key: 'silpo', name: 'Сільпо', kind: 'silpo', branch: 'b-local-1', dt: 'SelfPickup' }]; const l = await favSearch('Соус «Вогняр» «Борзий чилієць»'); window.__fsImg = l[0] && l[0].img; return l.map(x => x.title); });
+    const im = await q.evaluate(() => window.__fsImg);
+    ok(/images\.silpo\.ua\/products\/300x300\/webp\/ic0\.png/.test(im || ''), 'картинку Сільпо знайдено (перша адреса, що відкривається) ' + im);
+    await q.evaluate(() => { S.favs.push({ id: 'fz', name: 'Соус «Вогняр» «Борзий чилієць» гострий', brand: '', store: 'Сільпо', price: 279, rating: 5, img: '', photo: '', ad: '', date: today() }); save(); go('more'); navigate('fav', { id: 'fz' }); });
+    await q.waitForTimeout(1500);
+    ok(await q.evaluate(() => /300x300/.test(S.favs.find(f => f.id === 'fz').img) && !!$('.fav-hero img')), 'улюблений без картинки — ЛАД сам знаходить її за назвою');
     ok(res[0] === 'Соус «Вогняр» «Борзий чилієць» гострий' && !res.some(t => /Дупа|Мехікано/.test(t)), 'знаходить «Вогняр Борзий чилієць» (навіть якщо в магазині міста немає — із загального каталогу), без випадкових соусів ' + JSON.stringify(res));
     ok(ef.length === 0, 'без JS-помилок (точний пошук) ' + ef.join('; '));
     await q.close();
