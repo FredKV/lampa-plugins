@@ -1224,9 +1224,9 @@ async function pickDate(p, id, v) {
     await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
     const r1 = await q.evaluate(async () => (await Books.search('Що не так з елайзою')).map(b => b.title));
-    ok(r1[0] === 'Щось не так з Елайзою' && seen.join() === 'free,key', 'спільний ліміт Google вичерпано — повтор із ключем ЛАД знаходить книгу ' + JSON.stringify(r1) + ' ' + seen.join());
+    ok(r1[0] === 'Щось не так з Елайзою' && seen.slice(0, 2).join() === 'free,key', 'спільний ліміт Google вичерпано — повтор із ключем ЛАД знаходить книгу ' + JSON.stringify(r1) + ' ' + seen.join());
     seen.length = 0; await q.evaluate(() => Books.search('Моя бабуся просить їй вибачити'));
-    ok(seen.join() === 'key', 'далі сьогодні — одразу з ключем, без зайвого запиту ' + seen.join());
+    ok(seen.length && seen.every(x => x === 'key'), 'далі сьогодні — одразу з ключем, без зайвого запиту ' + seen.join());
     ok(eg.length === 0, 'без JS-помилок (ліміт Google) ' + eg.join('; '));
     await q.close();
   }
@@ -1244,6 +1244,29 @@ async function pickDate(p, id, v) {
     const t = await q.evaluate(async () => (await Books.search('Бакман')).map(b => b.title));
     ok(t[0] === 'Моя бабуся просить їй вибачити' && t.length === 2 && !t.some(x => /Тревожные|Бабушка/.test(x)), 'українське видання першим, російських немає ' + JSON.stringify(t));
     ok(eu.length === 0, 'без JS-помилок (мова книг) ' + eu.join('; '));
+    await q.close();
+  }
+
+  console.log('8ba. Книги: знаходить навіть з помилкою в назві');
+  {
+    const q = await ctx.newPage(); const eb = []; q.on('pageerror', e => eb.push(e.message));
+    const asked = [];
+    await q.route('**/www.googleapis.com/books/**', r => {
+      const qq = new globalThis.URL(r.request().url()).searchParams.get('q'); asked.push(qq);
+      // як справжній каталог: точні слова; «Що не так з елайзою» не збігається з «Щось не так з Елайзою»
+      const hit = /елайзою/i.test(qq) && !/^що /i.test(qq);
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: hit ? [{ volumeInfo: { title: 'Щось не так з Елайзою', authors: ['Іларіон Павлюк'], language: 'uk' } }] : [] }) });
+    });
+    await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    await q.route('**/uk.wikipedia.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ query: { pages: {
+      1: { index: 1, title: 'Моя бабуся просить їй вибачити', extract: 'Моя бабуся просить їй вибачити — роман шведського письменника Фредріка Бакмана 2013 року.', original: { source: 'https://upload.wikimedia.org/b.jpg' } },
+      2: { index: 2, title: 'Бакман', extract: 'Прізвище.' } } } }) }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const t1 = await q.evaluate(async () => (await Books.search('Що не так з елайзою')).map(b => b.title));
+    ok(t1[0] === 'Щось не так з Елайзою' && asked.length >= 2, 'назва з помилкою — повтор за характерними словами знаходить книгу ' + JSON.stringify(t1) + ' ' + JSON.stringify(asked));
+    const t2 = await q.evaluate(async () => (await Books.search('Моя бабуся просить їй вибачити')).map(b => b.title + '|' + b.cover));
+    ok(t2.length === 1 && /^Моя бабуся просить їй вибачити\|https:\/\/upload/.test(t2[0]), 'нема в Google — знаходить в українській Вікіпедії з обкладинкою (не-книжкові статті відкинуто) ' + JSON.stringify(t2));
+    ok(eb.length === 0, 'без JS-помилок (книги будь-що) ' + eb.join('; '));
     await q.close();
   }
 

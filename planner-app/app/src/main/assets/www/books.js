@@ -74,21 +74,45 @@ async function gBooks(q) {
 const RU_WORDS = /(^|[^а-яіїєґ])(что|чтобы|это|этот|эта|как|или|его|её|был|была|были|тебя|меня|себя|когда|только|после|если|будет|очень|просит|велела|кланяться|сказки|рассказ)(?=[^а-яіїєґ]|$)/i;
 const isRuBook = (lang, text) => lang === 'ru' || (!lang || lang === 'und') && !/[іїєґ]/i.test(text || '') && (/[ыэъё]/i.test(text || '') || RU_WORDS.test(text || ''));
 const isUkBook = b => b.lang === 'uk' || /[іїєґ]/i.test(b.title + ' ' + (b.desc || '')) ? 1 : 0;
+/** книги з української Вікіпедії: статті, що схожі на книгу (роман, повість, збірка…), з картинкою статті */
+async function wikiBooks(q) {
+  const u = 'https://uk.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=6&gsrsearch=' + encodeURIComponent(q) +
+    '&prop=pageimages|extracts&exintro=1&explaintext=1&exsentences=3&piprop=original';
+  const r = await http('GET', u); if (r.status !== 200) return [];
+  const pages = Object.values((JSON.parse(r.text).query || {}).pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+  return pages.filter(p => /(роман|повість|книга|книжка|збірка|новела|бестселер|трилогі|видавництв)/i.test(p.extract || '')).map(p => {
+    const ex = String(p.extract || ''), au = ex.match(/(?:автор(?:ки|а)?|письменни\S*|роман)\s+([А-ЯІЇЄҐ][а-яіїєґʼ'’-]+(?:\s+[А-ЯІЇЄҐ][а-яіїєґʼ'’-]+)?)/);
+    return { lang: 'uk', title: String(p.title || '').replace(/\s*\((?:роман|книга|повість)\)$/i, ''), authors: au ? au[1] : '', year: (ex.match(/(?:19|20)\d{2}/) || [''])[0],
+      pages: 0, desc: ex.slice(0, 600), cover: p.original && /^https:/.test(p.original.source) ? p.original.source : '', genre: '' };
+  });
+}
 const Books = {
   list: st => (S.books || []).filter(b => b.status === st).sort((a, b) => (b.added || 0) - (a.added || 0)),
   /** Google Books first, Open Library when it finds little; returns [{title, authors, year, pages, desc, cover}] */
   async search(q) {
-    const out = []; let offline = false;
-    const g = await gBooks(q);
-    if (g.status === 0) offline = true;
-    const busy = g.status === 429 || g.status === 403;
-    try {
-      (JSON.parse(g.text).items || []).forEach(it => {
-        const v = it.volumeInfo || {}; if (!v.title || isRuBook(v.language, v.title + ' ' + (v.description || ''))) return;
-        out.push({ lang: v.language || '', title: v.title + (v.subtitle ? '. ' + v.subtitle : ''), authors: (v.authors || []).join(', '), year: String(v.publishedDate || '').slice(0, 4),
-          pages: +v.pageCount || 0, desc: stripHtml(v.description), cover: httpsUrl(v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)), genre: (v.categories || [])[0] || '' });
-      });
-    } catch (e) { }
+    const out = []; let offline = false, busy = false;
+    const google = async qq => {
+      const g = await gBooks(qq);
+      if (g.status === 0) offline = true;
+      if (g.status === 429 || g.status === 403) busy = true;
+      try {
+        (JSON.parse(g.text).items || []).forEach(it => {
+          const v = it.volumeInfo || {}; if (!v.title || isRuBook(v.language, v.title + ' ' + (v.description || ''))) return;
+          out.push({ lang: v.language || '', title: v.title + (v.subtitle ? '. ' + v.subtitle : ''), authors: (v.authors || []).join(', '), year: String(v.publishedDate || '').slice(0, 4),
+            pages: +v.pageCount || 0, desc: stripHtml(v.description), cover: httpsUrl(v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)), genre: (v.categories || [])[0] || '' });
+        });
+      } catch (e) { }
+    };
+    await google(q);
+    // назва з помилкою («Що не так з елайзою» замість «Щось не так з Елайзою») — каталог шукає точні слова.
+    // Тоді пробуємо найхарактерніші слова окремо: довгі слова краще за короткі.
+    if (out.length < 3 && !offline) {
+      const words = [...new Set(q.toLowerCase().replace(/[«»"'’ʼ.,!?:;()]/g, ' ').split(/\s+/).filter(w => w.length >= 4))].sort((a, b) => b.length - a.length);
+      const variants = [words.slice(0, 2).join(' '), words[0]].filter((v, i, a) => v && v !== q.toLowerCase() && a.indexOf(v) === i);
+      for (const v of variants) { if (out.length >= 3) break; await google(v); }
+    }
+    // українська Вікіпедія — безкоштовно й без ліміту, добре знає українські видання
+    if (out.length < 3 && !offline) out.push(...await wikiBooks(q).catch(() => []));
     if (out.length < 4 || busy) {
       const o = await http('GET', 'https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median,first_publish_year&q=' + encodeURIComponent(q));
       if (o.status !== 0) offline = false;
@@ -105,7 +129,9 @@ const Books = {
       if (!prev || score(b) > score(prev)) seen.set(k, b);
     });
     // українські видання першими, далі — з обкладинкою
-    const res = [...seen.values()].sort((a, b) => isUkBook(b) - isUkBook(a) || (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
+    const qw = q.toLowerCase().split(/[^a-zа-яіїєґ0-9]+/i).filter(w => w.length >= 3).map(w => w.slice(0, Math.max(3, Math.min(5, w.length - 1))));
+    const rel = b => { const t = (b.title + ' ' + b.authors).toLowerCase(); return qw.filter(w => t.includes(w)).length; };
+    const res = [...seen.values()].sort((a, b) => rel(b) - rel(a) || isUkBook(b) - isUkBook(a) || (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
     res.offline = offline && !res.length; res.busy = busy;
     return res;
   },
