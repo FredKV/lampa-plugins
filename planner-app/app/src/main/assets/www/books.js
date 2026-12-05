@@ -70,6 +70,10 @@ async function gBooks(q) {
   if (flag === day) { const r = await http('GET', base); if (r.status === 200) { try { localStorage.removeItem('lad.gbq'); } catch (e) { } return r; } }
   return { status: 429, text: '' };
 }
+/** російськомовні видання не показуємо: мова з каталогу або літери ы/э/ъ/ё у назві чи описі */
+const RU_WORDS = /(^|[^а-яіїєґ])(что|чтобы|это|этот|эта|как|или|его|её|был|была|были|тебя|меня|себя|когда|только|после|если|будет|очень|просит|велела|кланяться|сказки|рассказ)(?=[^а-яіїєґ]|$)/i;
+const isRuBook = (lang, text) => lang === 'ru' || (!lang || lang === 'und') && !/[іїєґ]/i.test(text || '') && (/[ыэъё]/i.test(text || '') || RU_WORDS.test(text || ''));
+const isUkBook = b => b.lang === 'uk' || /[іїєґ]/i.test(b.title + ' ' + (b.desc || '')) ? 1 : 0;
 const Books = {
   list: st => (S.books || []).filter(b => b.status === st).sort((a, b) => (b.added || 0) - (a.added || 0)),
   /** Google Books first, Open Library when it finds little; returns [{title, authors, year, pages, desc, cover}] */
@@ -80,8 +84,8 @@ const Books = {
     const busy = g.status === 429 || g.status === 403;
     try {
       (JSON.parse(g.text).items || []).forEach(it => {
-        const v = it.volumeInfo || {}; if (!v.title) return;
-        out.push({ title: v.title + (v.subtitle ? '. ' + v.subtitle : ''), authors: (v.authors || []).join(', '), year: String(v.publishedDate || '').slice(0, 4),
+        const v = it.volumeInfo || {}; if (!v.title || isRuBook(v.language, v.title + ' ' + (v.description || ''))) return;
+        out.push({ lang: v.language || '', title: v.title + (v.subtitle ? '. ' + v.subtitle : ''), authors: (v.authors || []).join(', '), year: String(v.publishedDate || '').slice(0, 4),
           pages: +v.pageCount || 0, desc: stripHtml(v.description), cover: httpsUrl(v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)), genre: (v.categories || [])[0] || '' });
       });
     } catch (e) { }
@@ -89,7 +93,7 @@ const Books = {
       const o = await http('GET', 'https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median,first_publish_year&q=' + encodeURIComponent(q));
       if (o.status !== 0) offline = false;
       try {
-        (JSON.parse(o.text).docs || []).forEach(d => d.title && out.push({ title: d.title, authors: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '',
+        (JSON.parse(o.text).docs || []).forEach(d => d.title && !isRuBook('', d.title) && out.push({ title: d.title, authors: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '',
           pages: +d.number_of_pages_median || 0, desc: '', cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : '', genre: '' }));
       } catch (e) { }
     }
@@ -100,7 +104,8 @@ const Books = {
       const prev = seen.get(k), score = x => (x.cover ? 4 : 0) + (x.desc ? 2 : 0) + (x.pages ? 1 : 0);
       if (!prev || score(b) > score(prev)) seen.set(k, b);
     });
-    const res = [...seen.values()].sort((a, b) => (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
+    // українські видання першими, далі — з обкладинкою
+    const res = [...seen.values()].sort((a, b) => isUkBook(b) - isUkBook(a) || (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
     res.offline = offline && !res.length; res.busy = busy;
     return res;
   },

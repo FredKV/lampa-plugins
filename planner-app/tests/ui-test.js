@@ -1231,6 +1231,22 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8uk. Книги: українські першими, без російських');
+  {
+    const q = await ctx.newPage(); const eu = []; q.on('pageerror', e => eu.push(e.message));
+    await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
+      { volumeInfo: { title: 'Краткое изложение книги «Тревожные люди»', authors: ['Иван Родионов'], language: 'ru', imageLinks: { thumbnail: 'http://x/1.jpg' } } },
+      { volumeInfo: { title: 'Anxious People', authors: ['Fredrik Backman'], language: 'en', imageLinks: { thumbnail: 'http://x/2.jpg' } } },
+      { volumeInfo: { title: 'Моя бабуся просить їй вибачити', authors: ['Фредрік Бакман'], language: 'uk' } },
+      { volumeInfo: { title: 'Бабушка велела кланяться и передать, что просит прощения', authors: ['Фредрик Бакман'] } }] }) }));
+    await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const t = await q.evaluate(async () => (await Books.search('Бакман')).map(b => b.title));
+    ok(t[0] === 'Моя бабуся просить їй вибачити' && t.length === 2 && !t.some(x => /Тревожные|Бабушка/.test(x)), 'українське видання першим, російських немає ' + JSON.stringify(t));
+    ok(eu.length === 0, 'без JS-помилок (мова книг) ' + eu.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
