@@ -114,7 +114,7 @@ PAGES.movies = () => {
     title: 'Фільми й серіали', html: `
     <div class="card bk-shelf"><div class="row" style="gap:16px"><span class="ic-sq xl t-movie">${lic('clapperboard', 28)}</span>
       <div style="min-width:0"><div class="bk-sh-t">Твоя кінотека</div><div class="small muted">Зберігай те, що хочеться подивитися</div></div></div>
-      <div class="bk-counts">${MOVIE_ST.map(([k, l]) => `<div><b>${cnt[k]}</b><span>${l}</span></div>`).join('')}</div></div>
+      <div class="bk-counts" style="grid-template-columns:repeat(${MOVIE_ST.length},1fr)">${MOVIE_ST.map(([k, l]) => `<div><b>${cnt[k]}</b><span>${l}</span></div>`).join('')}</div></div>
     <label class="field search-f">${lic('search', 20)}<input class="input card-bg" id="movieSearch" placeholder="Знайти фільм або серіал" value="${esc(U.movieQ || '')}"></label>
     <div class="seg">${MOVIE_ST.map(([k, l]) => `<button data-a="movieTab" data-v="${k}" class="${U.movieTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${list.length ? list.map(m => `<div class="card bk-row" data-a="go" data-page="movie" data-id="${m.id}">${moviePoster(m, 'm')}
