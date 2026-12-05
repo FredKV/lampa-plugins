@@ -48,7 +48,7 @@ const Movies = {
     return res;
   },
   /** пошук в інтернеті через ШІ: українські назви, нові фільми, постер зі сторінки фільму */
-  async webFind(q) {
+  async webFind(q, free = false) {
     if (!AI.has()) return [];
     const okList = t => { try { const j = extractJson(t); return Array.isArray(j.items) && j.items.some(x => x && x.title); } catch (e) { return false; } };
     const res = await gemini({
@@ -56,7 +56,7 @@ const Movies = {
         'Поверни ЛИШЕ JSON {"items":[{"title":"назва українською","orig":"оригінальна назва","kind":"movie або series","year":"рік","seasons":кількість сезонів або 0,"genre":"жанр 1–2 словами","desc":"2–3 речення українською, про що, без спойлерів","url":"адреса сторінки цього фільму (українська Вікіпедія, Takflix, MEGOGO, SWEET.TV, kino-teatr.ua, IMDb, Netflix)","poster":"пряма https-адреса постера або порожньо","where":["легальні сервіси, де його можна дивитися в Україні: Netflix, MEGOGO, SWEET.TV, Київстар ТБ, Takflix, Apple TV, Prime Video, кінотеатри…"]}]} — до 3 найкращих збігів. ' +
         'Якщо нічого не знайшов — {"items":[]}. Не вигадуй: лише те, що реально знайшов.' }] }],
       generationConfig: { temperature: 0.2 }
-    }, { web: true, timeout: 25000, maxModels: 2, accept: okList });
+    }, { web: true, timeout: 25000, maxModels: 2, accept: okList, free });
     const j = extractJson(res.text), src = aiSourceUrls(res);
     const list = (Array.isArray(j.items) ? j.items : []).filter(x => x && x.title).slice(0, 3).map(x => ({
       title: String(x.title).slice(0, 200), orig: String(x.orig || '').slice(0, 200), kind: x.kind === 'series' ? 'series' : 'movie',
@@ -77,7 +77,7 @@ const Movies = {
     return coverFromPages([u, ...inText, ...aiSourceUrls(res)], '', true);
   },
   /** короткий опис українською і жанр */
-  async ai(m) {
+  async ai(m, free = false) {
     if (!AI.has() || m.aiDone) return;
     const { text } = await gemini({
       contents: [{ role: 'user', parts: [{ text: `${kindTxt(m.kind)} «${m.title}»${m.orig ? ' (' + m.orig + ')' : ''}${m.year ? ', ' + m.year : ''}. ` +
@@ -85,7 +85,7 @@ const Movies = {
         'Напиши українською 2–3 речення, про що це, без спойлерів, і жанр 1–2 словами. Також перелічи легальні сервіси, де це можна дивитися в Україні (Netflix, MEGOGO, SWEET.TV, Київстар ТБ, Takflix, Apple TV, Prime Video, Disney+ тощо), — лише ті, де справді є. ' +
         'Якщо не знаєш і опису немає — поверни порожні рядки, нічого не вигадуй. Відповідай ЛИШЕ JSON: {"short":"...","genre":"...","where":["..."]}' }] }],
       generationConfig: { temperature: 0.3, responseMimeType: 'application/json', maxOutputTokens: 400 }
-    }, { fast: true, timeout: 20000, web: true, accept: t => { try { return !!String(extractJson(t).short || '').trim(); } catch (e) { return false; } } });
+    }, { fast: true, timeout: 20000, web: true, free, accept: t => { try { return !!String(extractJson(t).short || '').trim(); } catch (e) { return false; } } });
     const j = extractJson(text);
     m.short = String(j.short || '').slice(0, 600); if (j.genre && !m.genre) m.genre = String(j.genre).slice(0, 40);
     const w = whereList(j.where); if (w.length) m.where = [...new Set([...(m.where || []), ...w])].slice(0, 6);
@@ -170,7 +170,7 @@ async function movieAdd(src) {
     seasons: +src.seasons || 0, season: 1, episode: 0, status: 'want', where: whereList(src.where), added: Date.now() };
   S.movies.push(m); U.movieTab = 'want'; U.movieRes = null; save(); closeSheet();
   navigate('movie', { id: m.id }); toast('Додано в «Хочу подивитися»');
-  try { await Movies.ai(m); save(); render(); } catch (e) { }
+  try { await Movies.ai(m, true); save(); render(); } catch (e) { }
 }
 
 Object.assign(A, {
@@ -189,7 +189,7 @@ Object.assign(A, {
     const res = r0 && r0.q ? r0 : U.movieRes; if (!res || !res.q || res.webLoading) return;
     res.webLoading = true; if (!res.loading) movieAddSheet(res.q);
     let found = [];
-    try { found = await Movies.webFind(res.q); } catch (e) { res.webErr = e.message; }
+    try { found = await Movies.webFind(res.q, !!(r0 && r0.q)); } catch (e) { res.webErr = e.message; }
     if (U.movieRes !== res) return;
     res.webLoading = false; res.webDone = true; res.webList = found;
     if (!res.loading) { const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline; }

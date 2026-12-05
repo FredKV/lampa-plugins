@@ -481,7 +481,6 @@ public class MainActivity extends Activity {
                     try {
                         h.put("x-api-key", key);
                         h.put("anthropic-version", "2026-10-21");
-                        h.put("anthropic-beta", "server-side-fallback-2026-07-01");
                     } catch (Exception ignored) {}
                     r = Net.request("POST", "https://api.anthropic.com/v1/messages", body, h, 95000);
                 }

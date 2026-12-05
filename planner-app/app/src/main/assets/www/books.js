@@ -88,7 +88,7 @@ const Books = {
     return res;
   },
   /** книга, якої немає в каталогах: ШІ шукає в інтернеті (спершу Gemini з пошуком Google, потім Claude) */
-  async webFind(q) {
+  async webFind(q, free = false) {
     if (!AI.has()) return [];
     const okBooks = t => { try { const j = extractJson(t); return Array.isArray(j.books) && j.books.some(b => b && b.title); } catch (e) { return false; } };
     const res = await gemini({
@@ -96,7 +96,7 @@ const Books = {
         'Поверни ЛИШЕ JSON {"books":[{"title":"назва","authors":"автор(и)","year":"рік","pages":число сторінок або 0,"publisher":"видавництво","desc":"2–4 речення українською, про що книга","url":"адреса сторінки цієї книги на сайті видавництва чи книгарні","cover":"пряма https-адреса картинки обкладинки або порожньо"}]} — до 3 найкращих збігів. ' +
         'Якщо нічого не знайшов — {"books":[]}. Не вигадуй: лише те, що реально знайшов.' }] }],
       generationConfig: { temperature: 0.2 }
-    }, { web: true, timeout: 25000, maxModels: 2, accept: okBooks });
+    }, { web: true, timeout: 25000, maxModels: 2, accept: okBooks, free });
     const j = extractJson(res.text), src = aiSourceUrls(res);
     const list = (Array.isArray(j.books) ? j.books : []).filter(b => b && b.title).slice(0, 3).map(b => ({
       title: String(b.title).slice(0, 200), authors: String(b.authors || '').slice(0, 120), year: String(b.year || '').slice(0, 4), pages: Math.max(0, Math.min(5000, +b.pages || 0)),
@@ -118,7 +118,7 @@ const Books = {
     return coverFromPages([u, ...inText, ...aiSourceUrls(res)]);
   },
   /** short Ukrainian retelling and genre — only from Gemini, marked ✨ in the UI */
-  async ai(b) {
+  async ai(b, free = false) {
     if (!AI.has() || b.aiDone) return;
     const { text } = await gemini({
       contents: [{ role: 'user', parts: [{ text: `Книга «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.year ? ' (' + b.year + ')' : ''}. ` +
@@ -126,7 +126,7 @@ const Books = {
         'Напиши українською 2–3 речення, про що ця книга, без спойлерів, і жанр 1–2 словами. Якщо не знаєш цієї книги і опису немає — поверни порожні рядки, нічого не вигадуй. ' +
         'Відповідай ЛИШЕ JSON: {"short":"...","genre":"..."}' }] }],
       generationConfig: { temperature: 0.3, responseMimeType: 'application/json', maxOutputTokens: 400 }
-    }, { fast: true, timeout: 20000, web: true, accept: t => { try { return !!String(extractJson(t).short || '').trim(); } catch (e) { return false; } } });
+    }, { fast: true, timeout: 20000, web: true, free, accept: t => { try { return !!String(extractJson(t).short || '').trim(); } catch (e) { return false; } } });
     const j = extractJson(text);
     b.short = String(j.short || '').slice(0, 600); if (j.genre && !b.genre) b.genre = String(j.genre).slice(0, 40); b.aiDone = true;
   }
@@ -233,7 +233,7 @@ async function bookAdd(src) {
     year: String(src.year || ''), desc: String(src.desc || '').slice(0, 4000), genre: String(src.genre || '').slice(0, 40), status: 'want', page: 0, added: Date.now() };
   S.books.push(b); U.bookTab = 'want'; U.bookRes = null; save(); closeSheet();
   navigate('book', { id: b.id }); toast('📚 Додано в «Хочу прочитати»');
-  try { await Books.ai(b); save(); render(); } catch (e) { }
+  try { await Books.ai(b, true); save(); render(); } catch (e) { }
 }
 
 Object.assign(A, {
@@ -258,7 +258,7 @@ Object.assign(A, {
     const res = r0 && r0.q ? r0 : U.bookRes; if (!res || !res.q || res.webLoading) return;
     res.webLoading = true; if (!res.loading) bookAddSheet(res.q);
     let found = [];
-    try { found = await Books.webFind(res.q); } catch (e) { res.webErr = e.message; }
+    try { found = await Books.webFind(res.q, !!(r0 && r0.q)); } catch (e) { res.webErr = e.message; } // авто — лише Gemini; кнопка — і Claude
     if (U.bookRes !== res) return;
     res.webLoading = false; res.webDone = true; res.webList = found;
     if (!res.loading) { const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline; }

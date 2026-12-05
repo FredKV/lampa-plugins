@@ -1045,7 +1045,7 @@ async function pickDate(p, id, v) {
     const noClaude = await q.evaluate(async () => { Keys.set('AQ.testkey1234567890abcdef'); try { await gemini({ contents: [{ parts: [{ text: 'x' }] }] }); return 'ok'; } catch (e) { return e.message; } });
     ok(/забагато запитів/.test(noClaude) && !calls.some(c => c.startsWith('claude')), 'без ключа Claude — звичайне повідомлення від ЛАД, Claude не викликається ' + noClaude);
     const withClaude = await q.evaluate(async () => { ClaudeKeys.set('sk-ant-test-1234567890'); const r = await gemini({ contents: [{ parts: [{ text: 'x' }] }], generationConfig: { responseMimeType: 'application/json' } }); return r.text; });
-    ok(withClaude === '{"ok":true}' && calls.includes('claude:claude-opus-5-5:2026-10-21'), 'Gemini не впорався → відповідь від Claude ' + calls.join(','));
+    ok(withClaude === '{"ok":true}' && calls.includes('claude:claude-haiku-5-5:2026-10-21'), 'Gemini не впорався → відповідь від Claude ' + calls.join(','));
     calls.length = 0;
     await q.evaluate(async () => { S.settings.ai = 'claude'; await gemini({ contents: [{ parts: [{ text: 'x' }] }] }); });
     ok(calls[0] && calls[0].startsWith('claude') && !calls.includes('gemini'), 'основний Claude — питаємо його першим ' + calls.join(','));
@@ -1059,7 +1059,7 @@ async function pickDate(p, id, v) {
     await q.route('**/api.anthropic.com/**', r => { tools = JSON.parse(r.request().postData()).tools;
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"short":"Роман про юнака Еміля.","genre":"Роман"}' }] }) }); });
     const bk = await q.evaluate(async () => { S.settings.ai = 'gemini'; const b = { id: 'bx', title: 'Книга Еміля', authors: 'Ілларіон Павлюк', status: 'want' }; S.books.push(b); await Books.ai(b); return b.short; });
-    ok(bk === 'Роман про юнака Еміля.' && tools && tools[0].type === 'web_search_20260209', 'Gemini не знає книги → ЛАД питає Claude з пошуком в інтернеті ' + bk);
+    ok(bk === 'Роман про юнака Еміля.' && tools && tools[0].type === 'web_search_20250305' && tools[0].max_uses === 2, 'Gemini не знає книги → ЛАД питає Claude з пошуком в інтернеті ' + bk);
     // каталоги нічого не знайшли → ЛАД сам шукає в інтернеті (Gemini з пошуком Google)
     await q.unroute('**/generativelanguage.googleapis.com/**');
     let gTools = null;
@@ -1082,6 +1082,21 @@ async function pickDate(p, id, v) {
     const fc = await q.evaluate(async () => { const b = { id: 'nc', title: 'Колапс', authors: 'Макс Кідрук', status: 'want', cover: '' }; S.books.push(b);
       navigate('book', { id: 'nc' }); const btn = !!$('[data-a=bookCover]'); await A.bookCover({ id: 'nc' }); return { btn, cover: b.cover }; });
     ok(fc.btn && fc.cover === 'https://shop.example.com/covers/emil.jpg', 'кнопка «Знайти обкладинку» бере картинку зі сторінки книги ' + JSON.stringify(fc));
+    // економія й запобіжник: Haiku, max_tokens, без fallbacks; облік токенів і вартості; місячний ліміт зупиняє Claude
+    await q.unroute('**/api.anthropic.com/**'); let cb = null, cn = 0;
+    await q.route('**/api.anthropic.com/**', r => { cn++; cb = JSON.parse(r.request().postData());
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"ok":1}' }], usage: { input_tokens: 20000, output_tokens: 4000, server_tool_use: { web_search_requests: 2 } } }) }); });
+    const us = await q.evaluate(async () => { S.aiUsage = null; S.settings.claudeLimit = 0.02; S.settings.ai = 'claude'; save();
+      await claude({ contents: [{ parts: [{ text: 'x' }] }] }, { web: true });
+      const u = AiUsage.get(); let blocked = '';
+      try { await claude({ contents: [{ parts: [{ text: 'y' }] }] }); } catch (e) { blocked = e.message; }
+      settingsSheet('claude'); return { m: u.m, blocked, ui: /Витрати на Claude/.test($('#sheetBody').textContent) && /Ліміт на місяць/.test($('#sheetBody').textContent) }; });
+    ok(cb.model === 'claude-haiku-5-5' && cb.max_tokens === 1500 && !cb.fallbacks && (cb.tools || [])[0]?.max_uses === 2, 'Claude: Haiku 5.5, max_tokens 1500, вебпошук ≤ 2, без fallbacks ' + JSON.stringify({ m: cb.model, t: cb.max_tokens }));
+    ok(us.m.calls === 1 && us.m.in === 20000 && us.m.out === 4000 && us.m.search === 2 && Math.abs(us.m.cost - 0.024) < 1e-6, 'облік: токени, пошуки й вартість ($0,002 + $0,002 + $0,02) ' + JSON.stringify(us.m));
+    ok(cn === 1 && /ліміт/i.test(us.blocked) && us.ui, 'ліміт на місяць вичерпано — Claude більше не викликається; витрати видно в налаштуваннях ' + us.blocked);
+    // автоматичні дії (без кнопки) — лише безкоштовний Gemini
+    const fr = await q.evaluate(async () => { S.settings.claudeLimit = 1; S.aiUsage = null; Keys.set(''); const before = AiUsage.get().m.calls; let e = ''; try { await gemini({ contents: [{ parts: [{ text: 'z' }] }] }, { free: true }); } catch (x) { e = x.message; } return { calls: AiUsage.get().m.calls - before, e }; });
+    ok(fr.calls === 0 && /ключ/i.test(fr.e), 'автоматичні запити ніколи не йдуть у платний Claude ' + JSON.stringify(fr));
     ok(ea.length === 0, 'без JS-помилок (ШІ) ' + ea.join('; '));
     await q.close();
   }

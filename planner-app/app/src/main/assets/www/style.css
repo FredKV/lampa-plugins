@@ -1532,3 +1532,5 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 
 .mv-cover-acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .mv-own img { object-fit: cover; }
+
+.cl-usage { padding: 16px; } .cl-usage .kv { font-size: 14px; } .cl-usage .sum-big .small { font-size: 13px; font-weight: 400; }

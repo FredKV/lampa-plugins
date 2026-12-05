@@ -338,7 +338,43 @@ const ClaudeKeys = {
   hint: () => Bridge && Bridge.claudeKeyHint ? Bridge.claudeKeyHint() : (localStorage.getItem(DEV_CLAUDE) ? '••••' : ''),
   set: k => { if (Bridge && Bridge.setClaudeKey) Bridge.setClaudeKey(k || ''); else if (k) localStorage.setItem(DEV_CLAUDE, k); else localStorage.removeItem(DEV_CLAUDE); }
 };
-const CLAUDE_MODEL = 'claude-opus-5-5';
+/* Claude Haiku 5.5 — найдешевша актуальна модель: $0,10 / 1 млн вхідних і $0,50 / 1 млн вихідних токенів
+   (для запитів до 100 тис. токенів). Вебпошук — окремо, приблизно $0,01 за пошук. */
+const CLAUDE_MODEL = 'claude-haiku-5-5';
+const CLAUDE_PRICE = { in: 0.10 / 1e6, out: 0.50 / 1e6, search: 0.01 };
+const CLAUDE_MAX_TOKENS = 1500;   // 3) стеля відповіді (включно з міркуваннями моделі)
+const CLAUDE_MAX_SEARCHES = 2;    // 2) не більше двох пошуків в інтернеті за один запит
+
+/* ---------- облік витрат і запобіжник від перевитрат ----------
+   S.aiUsage = { month: 'YYYY-MM', m: {calls,in,out,search,cost}, all: {...}, balance: $ або null, balanceBase: all.cost на момент введення балансу }
+   Перед кожним запитом перевіряються місячні ліміти (гроші й кількість запитів): якщо досягнуто — Claude не викликається. */
+const AiUsage = {
+  zero: () => ({ calls: 0, in: 0, out: 0, search: 0, cost: 0 }),
+  get() {
+    const u = S.aiUsage = S.aiUsage || { month: '', m: this.zero(), all: this.zero(), balance: null, balanceBase: 0 };
+    const mk = today().slice(0, 7); if (u.month !== mk) { u.month = mk; u.m = this.zero(); }
+    return u;
+  },
+  limitUsd: () => S.settings.claudeLimit === undefined ? 1 : +S.settings.claudeLimit,   // $ на місяць
+  limitCalls: () => S.settings.claudeCalls === undefined ? 80 : +S.settings.claudeCalls, // запитів на місяць
+  blocked() {
+    const u = this.get();
+    if (this.limitUsd() > 0 && u.m.cost >= this.limitUsd()) return `Місячний ліміт на Claude ($${String(this.limitUsd()).replace('.', ',')}) вичерпано.`;
+    if (this.limitCalls() > 0 && u.m.calls >= this.limitCalls()) return `Місячний ліміт запитів до Claude (${this.limitCalls()}) вичерпано.`;
+    if (u.balance !== null && u.balance !== undefined && this.left() <= 0.005) return 'На балансі Claude закінчились кошти.';
+    return '';
+  },
+  add(usage) {
+    const u = this.get(), x = usage || {};
+    const inn = (+x.input_tokens || 0) + (+x.cache_creation_input_tokens || 0) + (+x.cache_read_input_tokens || 0), out = +x.output_tokens || 0;
+    const search = +((x.server_tool_use || {}).web_search_requests) || 0;
+    const cost = inn * CLAUDE_PRICE.in + out * CLAUDE_PRICE.out + search * CLAUDE_PRICE.search;
+    [u.m, u.all].forEach(t => { t.calls++; t.in += inn; t.out += out; t.search += search; t.cost = Math.round((t.cost + cost) * 1e6) / 1e6; });
+    save();
+  },
+  left() { const u = this.get(); return u.balance === null || u.balance === undefined ? null : Math.max(0, u.balance - (u.all.cost - (u.balanceBase || 0))); }
+};
+
 /** є хоч один ШІ-ключ */
 const AI = { has: () => Keys.has() || ClaudeKeys.has(), order: () => {
   const both = (S.settings.ai === 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude']);
@@ -349,19 +385,23 @@ function claudeBody(body, opts = {}) {
   const json = body.generationConfig && /json/.test(body.generationConfig.responseMimeType || '');
   const messages = (body.contents || []).map(c => ({ role: c.role === 'model' ? 'assistant' : 'user', content: (c.parts || []).map(p =>
     p.inline_data ? { type: 'image', source: { type: 'base64', media_type: p.inline_data.mime_type || 'image/jpeg', data: p.inline_data.data } } : { type: 'text', text: String(p.text || '') }) }));
-  const out = { model: CLAUDE_MODEL, max_tokens: 8000, output_config: { effort: 'low' }, fallbacks: 'default', messages };
+  // effort «low» — менше міркувань, коротші й дешевші відповіді; без «fallbacks»: Haiku 5.5 їх не підтримує
+  const out = { model: CLAUDE_MODEL, max_tokens: CLAUDE_MAX_TOKENS, output_config: { effort: 'low' }, messages };
   if (json || opts.web) out.system = 'Відповідай лише одним валідним JSON-обʼєктом, без пояснень і без ```.' + (opts.web ? ' Якщо не впевнений — спершу знайди інформацію через веб-пошук.' : '');
-  if (opts.web) out.tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }];
+  // базовий вебпошук (версія з фільтрацією на Haiku недоступна); жорстка стеля — 2 пошуки на запит
+  if (opts.web) out.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: CLAUDE_MAX_SEARCHES }];
   return out;
 }
 function claudeRaw(b) {
   if (Bridge && Bridge.claude) return new Promise(res => { const id = uid(); pendingCb[id] = res; Bridge.claude(JSON.stringify(b), id); });
   return http('POST', 'https://api.anthropic.com/v1/messages', JSON.stringify(b), { 'x-api-key': localStorage.getItem(DEV_CLAUDE) || '', 'anthropic-version': '2026-10-21',
-    'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' });
+    'anthropic-dangerous-direct-browser-access': 'true' });
 }
 async function claude(body, opts = {}) {
+  const stop = AiUsage.blocked(); if (stop) { const e = new Error(stop); e.status = 402; throw e; }
   const r = await Promise.race([claudeRaw(claudeBody(body, opts)), new Promise(res => setTimeout(() => res({ status: 408, text: '' }), Math.max(opts.timeout || 0, opts.web ? 90000 : 60000)))]);
   let data = null; try { data = JSON.parse(r.text); } catch (e) { }
+  if (r.status === 200 && data && data.usage) AiUsage.add(data.usage); // облік токенів і вартості
   if (r.status !== 200) {
     const msg = data && data.error ? data.error.message : r.text;
     const e = new Error(r.status === 401 ? 'Ключ Claude недійсний. Перевірте його в налаштуваннях.' : r.status === 429 ? 'У ЛАД зараз забагато запитів. Спробуйте пізніше.'
@@ -376,7 +416,8 @@ async function claude(body, opts = {}) {
 /** Головний вхід для всіх функцій ЛАД: спершу обраний ШІ, а якщо він не впорався — інший (якщо є ключ).
  *  Без ключа Claude поводиться як раніше — лише Gemini з його повідомленнями про помилку. */
 async function gemini(body, opts = {}) {
-  const order = AI.order();
+  // opts.free: автоматичні дії (без натискання кнопки) ніколи не витрачають гроші на Claude
+  const order = AI.order().filter(p => !opts.free || p === 'gemini');
   if (!order.length) throw new Error('Додайте ключ у Налаштуваннях → «ШІ для ЛАД».');
   let first = null, weak = null;
   for (const p of order) {

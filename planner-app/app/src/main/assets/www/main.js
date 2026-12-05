@@ -54,6 +54,31 @@ const stRow = (icon, label, right, attrs = '') => `<div class="st-row" ${attrs}>
 const THEMES = [['light', 'Світла'], ['dark', 'Темна'], ['auto', 'Як у системі']];
 const miniIcon = id => { const ic = APP_ICONS.find(x => x[0] === id) || APP_ICONS[0]; return `<span class="st-mini" style="background:${ic[2]}">${LAD_SIGN.replace('stroke="#000"', `stroke="${ic[3]}"`)}</span>`; };
 const stHead = (title, parent = '') => `<button class="st-back" data-a="stOpen" data-v="${parent}">${stSvg('chev', 16).replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')} ${parent ? ST_SUB[parent].title : 'Налаштування'}</button><h2>${title}</h2>`;
+/* витрати на Claude: токени, пошуки, гроші, залишок і ліміти */
+const usd = v => '$' + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2)).replace('.', ',');
+const ktok = n => n >= 1000 ? (Math.round(n / 100) / 10).toString().replace('.', ',') + ' тис.' : String(n);
+function claudeUsageHtml() {
+  const u = AiUsage.get(), left = AiUsage.left(), lim = AiUsage.limitUsd(), limC = AiUsage.limitCalls(), stop = AiUsage.blocked();
+  const row = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  return `<h2 style="margin-top:20px">Витрати на Claude</h2>
+    <div class="card cl-usage">
+      <div class="small muted">Цей місяць</div>
+      <div class="sum-big">≈ ${usd(u.m.cost)} <span class="small muted">з ${lim > 0 ? usd(lim) : 'без ліміту'}</span></div>
+      ${lim > 0 ? progressBar(Math.min(100, u.m.cost / lim * 100), u.m.cost >= lim ? 'var(--red)' : '#6c927c') : ''}
+      <div style="margin-top:12px">${row('Запитів', `${u.m.calls}${limC > 0 ? ' з ' + limC : ''}`)}${row('Вхідні токени', ktok(u.m.in))}${row('Вихідні токени', ktok(u.m.out))}${row('Пошуків в інтернеті', u.m.search)}</div>
+      <div class="sep"></div>
+      <div class="small muted">Усього від початку</div>
+      ${row('Запитів', u.all.calls)}${row('Токени (вхід / вихід)', `${ktok(u.all.in)} / ${ktok(u.all.out)}`)}${row('Витрачено', '≈ ' + usd(u.all.cost))}
+      ${row('Залишок балансу', left === null ? '<span class="muted">не вказано</span>' : '≈ ' + usd(left))}
+      ${stop ? `<div class="hint warn" style="margin-top:10px">${esc(stop)} До кінця місяця ЛАД користуватиметься лише Gemini.</div>` : ''}
+    </div>
+    <div class="st-group" style="margin-top:12px">
+      ${stRow('', 'Ліміт на місяць', stChev(lim > 0 ? usd(lim) : 'немає'), 'data-a="claudeLimit"')}
+      ${stRow('', 'Ліміт запитів на місяць', stChev(limC > 0 ? String(limC) : 'немає'), 'data-a="claudeCallsLimit"')}
+      ${stRow('', 'Баланс у Console', stChev(u.balance === null || u.balance === undefined ? 'вказати' : usd(u.balance)), 'data-a="claudeBalance"')}
+    </div>
+    <div class="small muted" style="margin:10px 6px 0;line-height:1.5">Модель Claude Haiku 5.5: $0,10 за 1 млн вхідних і $0,50 за 1 млн вихідних токенів, пошук в інтернеті ≈ $0,01. Не більше ${CLAUDE_MAX_TOKENS} токенів у відповіді й ${CLAUDE_MAX_SEARCHES} пошуків за запит. Суми приблизні — точний баланс у console.anthropic.com → Billing.</div>`;
+}
 /* фірмові знаки сервісів — щоб одразу було видно, який це ШІ */
 const CLAUDE_IC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="#D97757">${Array.from({ length: 12 }, (_, i) => `<rect x="11.1" y="1.6" width="1.8" height="9.2" rx=".9" transform="rotate(${i * 30 + (i % 2 ? 4 : 0)} 12 12) translate(0 ${i % 3 === 1 ? 1.4 : 0})"/>`).join('')}</g></svg>`;
 const aiLogo = k => `<span class="st-ic st-logo">${k === 'claude' ? CLAUDE_IC : GEMINI_IC}</span>`;
@@ -115,6 +140,7 @@ const ST_SUB = {
   claude: { title: 'Claude', parent: 'ai', html: s => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Платний ШІ від Anthropic. Якщо основний ШІ не впорається, ЛАД сам спитає інший — без зайвих повідомлень.</div>
       ${ClaudeKeys.hint()
       ? `<div class="st-group">${stRow(aiLogo('claude'), 'Ключ додано', `<span class="st-ok">${lic('check', 18)}</span>`)}${stRow('', 'Перевірити', stChev(), 'data-a="claudeTest"')}${stRow('', '<span class="red">Видалити ключ</span>', stChev(), 'data-a="claudeDel"')}</div>
+        ${claudeUsageHtml()}
 `
       : `<div class="row" style="gap:8px"><input class="input grow" id="stClaude" type="password" autocomplete="off" placeholder="Вставте ключ Claude (sk-ant-…)">
           <button class="btn btn-inline" data-a="claudeSave">OK</button></div>
@@ -247,6 +273,19 @@ Object.assign(A, {
   claudeDel: async () => {
     if (!await ask({ title: 'Видалити ключ Claude?', text: 'ЛАД працюватиме лише з Gemini.', ok: 'Видалити', danger: true })) return;
     ClaudeKeys.set(''); S.settings.ai = 'gemini'; save(); toast('Ключ видалено'); settingsSheet();
+  },
+  claudeLimit: async () => {
+    const v = await askNumber({ title: 'Ліміт на Claude на місяць', label: 'Сума, $ (0 — без ліміту)', value: AiUsage.limitUsd() || '', hint: 'Коли витрати за місяць дійдуть до цієї суми, ЛАД перестане звертатися до Claude до кінця місяця.', allowZero: true });
+    if (v === null || v === undefined || isNaN(v) || v < 0) return; S.settings.claudeLimit = round2(v); save(); settingsSheet('claude');
+  },
+  claudeCallsLimit: async () => {
+    const v = await askNumber({ title: 'Ліміт запитів на місяць', label: 'Запитів (0 — без ліміту)', value: AiUsage.limitCalls() || '', hint: 'Для особистого користування вистачає 50–80.', allowZero: true });
+    if (v === null || v === undefined || isNaN(v) || v < 0) return; S.settings.claudeCalls = Math.round(v); save(); settingsSheet('claude');
+  },
+  claudeBalance: async () => {
+    const u = AiUsage.get();
+    const v = await askNumber({ title: 'Баланс у Console', label: 'Сума, $', value: u.balance ?? '', hint: 'Подивіться в console.anthropic.com → Settings → Billing. Далі ЛАД сам віднімає витрати.', allowZero: true });
+    if (v === null || v === undefined || isNaN(v) || v < 0) return; u.balance = round2(v); u.balanceBase = u.all.cost; save(); settingsSheet('claude');
   },
   claudeTest: async () => {
     toast('Перевіряю…');

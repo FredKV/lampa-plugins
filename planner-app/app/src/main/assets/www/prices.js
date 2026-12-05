@@ -314,7 +314,7 @@ async function vetOffers(ings, res) {
     ings.map((ing, i) => `${i}. ${ing.name}${ing.query ? ' (' + ing.query + ')' : ''}:\n` + lists[i].map((t, j) => `  ${j}) ${t}`).join('\n')).join('\n') +
     '\nВідповідай ЛИШЕ JSON: {"ok":{"0":[номери товарів, що підходять],"1":[...]}}';
   try {
-    const { text } = await gemini({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }, { fast: true, timeout: 25000 });
+    const { text } = await gemini({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }, { fast: true, timeout: 25000, free: true });
     const ok = (extractJson(text) || {}).ok; if (!ok || typeof ok !== 'object') return;
     ings.forEach((ing, i) => {
       if (!Array.isArray(ok[i]) && !Array.isArray(ok[String(i)])) return; // ШІ про цей інгредієнт нічого не сказав — лишаємо як є
