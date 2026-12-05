@@ -1497,3 +1497,8 @@ details.card.fold { padding: 16px; }
 /* фільми й серіали */
 .t-movie { background: #f4ecf6; color: #8a5a96; }
 [data-theme="dark"] .bk-shelf .t-movie { background: var(--chip); color: #e3d3e8; }
+
+.mv-where { padding: 16px; }
+.mv-where b { font-size: 15px; font-weight: 500; }
+.mv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mv-chips .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 13px; }

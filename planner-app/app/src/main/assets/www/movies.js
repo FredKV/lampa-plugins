@@ -9,6 +9,8 @@
 const MOVIE_ST = [['want', 'Хочу'], ['watching', 'Дивлюсь'], ['done', 'Переглянуто']];
 U.movieTab = U.movieTab || 'want';
 U.movieRes = null;
+/** чистий список сервісів: без порожніх, дублів і довгих фраз */
+const whereList = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x || '').trim()).filter(x => x && x.length <= 30 && !/легальн|…|тощо/i.test(x)))].slice(0, 6);
 const kindTxt = k => k === 'series' ? 'Серіал' : 'Фільм';
 
 const Movies = {
@@ -29,7 +31,8 @@ const Movies = {
       if (r.status !== 0) offline = false;
       try {
         (JSON.parse(r.text) || []).slice(0, 8).forEach(({ show: s }) => s && s.name && out.push({ title: s.name, orig: '', kind: 'series', year: String(s.premiered || '').slice(0, 4),
-          poster: httpsUrl(s.image && (s.image.original || s.image.medium)), desc: stripHtml(s.summary), genre: (s.genres || [])[0] || '' }));
+          poster: httpsUrl(s.image && (s.image.original || s.image.medium)), desc: stripHtml(s.summary), genre: (s.genres || [])[0] || '',
+          where: [((s.webChannel || {}).name || (s.network || {}).name || '')].filter(Boolean) }));
       } catch (e) { }
     };
     await Promise.all([it('ua'), tv()]);
@@ -49,8 +52,8 @@ const Movies = {
     if (!AI.has()) return [];
     const okList = t => { try { const j = extractJson(t); return Array.isArray(j.items) && j.items.some(x => x && x.title); } catch (e) { return false; } };
     const res = await gemini({
-      contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті фільм або серіал за запитом «${q}». Шукай і українські назви та прокат. ` +
-        'Поверни ЛИШЕ JSON {"items":[{"title":"назва українською","orig":"оригінальна назва","kind":"movie або series","year":"рік","seasons":кількість сезонів або 0,"genre":"жанр 1–2 словами","desc":"2–3 речення українською, про що, без спойлерів","url":"адреса сторінки цього фільму (Вікіпедія, IMDb, сайт кінотеатру чи стрімінгу)","poster":"пряма https-адреса постера або порожньо"}]} — до 3 найкращих збігів. ' +
+      contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті фільм або серіал за запитом «${q}». Шукай і українські назви та прокат, зокрема на сайтах: Українська Вікіпедія, Takflix, MEGOGO, SWEET.TV, Київстар ТБ, kino-teatr.ua, Multiplex, Планета Кіно, Netflix. ` +
+        'Поверни ЛИШЕ JSON {"items":[{"title":"назва українською","orig":"оригінальна назва","kind":"movie або series","year":"рік","seasons":кількість сезонів або 0,"genre":"жанр 1–2 словами","desc":"2–3 речення українською, про що, без спойлерів","url":"адреса сторінки цього фільму (українська Вікіпедія, Takflix, MEGOGO, SWEET.TV, kino-teatr.ua, IMDb, Netflix)","poster":"пряма https-адреса постера або порожньо","where":["легальні сервіси, де його можна дивитися в Україні: Netflix, MEGOGO, SWEET.TV, Київстар ТБ, Takflix, Apple TV, Prime Video, кінотеатри…"]}]} — до 3 найкращих збігів. ' +
         'Якщо нічого не знайшов — {"items":[]}. Не вигадуй: лише те, що реально знайшов.' }] }],
       generationConfig: { temperature: 0.2 }
     }, { web: true, timeout: 25000, maxModels: 2, accept: okList });
@@ -58,7 +61,7 @@ const Movies = {
     const list = (Array.isArray(j.items) ? j.items : []).filter(x => x && x.title).slice(0, 3).map(x => ({
       title: String(x.title).slice(0, 200), orig: String(x.orig || '').slice(0, 200), kind: x.kind === 'series' ? 'series' : 'movie',
       year: String(x.year || '').slice(0, 4), seasons: Math.max(0, Math.min(99, +x.seasons || 0)), genre: String(x.genre || '').slice(0, 40),
-      desc: String(x.desc || '').slice(0, 2000), web: true,
+      desc: String(x.desc || '').slice(0, 2000), web: true, where: whereList(x.where),
       url: /^https:\/\/\S+$/.test(String(x.url || '')) ? String(x.url) : '',
       poster: /^https:\/\/\S+$/.test(String(x.poster || '')) ? String(x.poster) : '' }));
     await Promise.all(list.map(async (m, i) => { m.poster = await coverFromPages([m.url, ...(i === 0 ? src : [])], m.poster); }));
@@ -67,7 +70,7 @@ const Movies = {
   /** постер для вже доданого фільму без картинки */
   async findPoster(m) {
     const okUrl = t => { try { return /^https:/.test(extractJson(t).url || ''); } catch (e) { return false; } };
-    const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку ${m.kind === 'series' ? 'серіалу' : 'фільму'} «${m.title}»${m.orig ? ' (' + m.orig + ')' : ''}${m.year ? ', ' + m.year : ''} — Вікіпедія, IMDb або сайт стрімінгу, де є постер. ` +
+    const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку ${m.kind === 'series' ? 'серіалу' : 'фільму'} «${m.title}»${m.orig ? ' (' + m.orig + ')' : ''}${m.year ? ', ' + m.year : ''} — Українська Вікіпедія, Takflix, MEGOGO, SWEET.TV, Київстар ТБ, kino-teatr.ua, Multiplex, Планета Кіно, Netflix, IMDb або Вікіпедія, де є постер. ` +
       'Поверни ЛИШЕ JSON {"url":"адреса сторінки"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 25000, maxModels: 2, accept: okUrl });
     let u = ''; try { u = extractJson(res.text).url || ''; } catch (e) { }
     const inText = (String(res.text).match(/https:\/\/[^\s"'<>)\]]+/g) || []).filter(x => !/\.(jpe?g|png|webp|gif)(\?|$)/i.test(x));
@@ -79,12 +82,14 @@ const Movies = {
     const { text } = await gemini({
       contents: [{ role: 'user', parts: [{ text: `${kindTxt(m.kind)} «${m.title}»${m.orig ? ' (' + m.orig + ')' : ''}${m.year ? ', ' + m.year : ''}. ` +
         (m.desc ? `Опис: «${m.desc.slice(0, 1500)}». ` : '') +
-        'Напиши українською 2–3 речення, про що це, без спойлерів, і жанр 1–2 словами. Якщо не знаєш і опису немає — поверни порожні рядки, нічого не вигадуй. ' +
-        'Відповідай ЛИШЕ JSON: {"short":"...","genre":"..."}' }] }],
+        'Напиши українською 2–3 речення, про що це, без спойлерів, і жанр 1–2 словами. Також перелічи легальні сервіси, де це можна дивитися в Україні (Netflix, MEGOGO, SWEET.TV, Київстар ТБ, Takflix, Apple TV, Prime Video, Disney+ тощо), — лише ті, де справді є. ' +
+        'Якщо не знаєш і опису немає — поверни порожні рядки, нічого не вигадуй. Відповідай ЛИШЕ JSON: {"short":"...","genre":"...","where":["..."]}' }] }],
       generationConfig: { temperature: 0.3, responseMimeType: 'application/json', maxOutputTokens: 400 }
     }, { fast: true, timeout: 20000, web: true, accept: t => { try { return !!String(extractJson(t).short || '').trim(); } catch (e) { return false; } } });
     const j = extractJson(text);
-    m.short = String(j.short || '').slice(0, 600); if (j.genre && !m.genre) m.genre = String(j.genre).slice(0, 40); m.aiDone = true;
+    m.short = String(j.short || '').slice(0, 600); if (j.genre && !m.genre) m.genre = String(j.genre).slice(0, 40);
+    const w = whereList(j.where); if (w.length) m.where = [...new Set([...(m.where || []), ...w])].slice(0, 6);
+    m.aiDone = true;
   }
 };
 
@@ -114,7 +119,7 @@ PAGES.movies = () => {
     <div class="seg">${MOVIE_ST.map(([k, l]) => `<button data-a="movieTab" data-v="${k}" class="${U.movieTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${list.length ? list.map(m => `<div class="card bk-row" data-a="go" data-page="movie" data-id="${m.id}">${moviePoster(m, 'm')}
         <div class="grow" style="min-width:0"><b class="ellipsis2">${esc(m.title)}</b><div class="small muted ellipsis">${esc(m.orig && m.orig !== m.title ? m.orig : m.genre || '')}</div>
-        <div class="bk-tags">${[kindTxt(m.kind), m.year].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+        <div class="bk-tags">${[kindTxt(m.kind), m.year, (m.where || [])[0]].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
         ${m.status === 'done' && m.rating ? `<div class="bk-rate" aria-label="Оцінка ${m.rating} з 5">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= m.rating ? 'on' : ''}">${lic('star', 18)}</i>`).join('')}</div>` : ''}
         ${m.status === 'watching' && m.kind === 'series' ? `<div class="small muted" style="margin-top:12px">${esc(epTxt(m))}</div>`
           : m.status === 'want' ? `<button class="bk-start" data-a="movieStatus" data-id="${m.id}" data-v="watching">${lic('play', 16)}Почати дивитися</button>` : ''}</div></div>`).join('')
@@ -138,6 +143,7 @@ PAGES.movie = p => {
       <div class="row" style="gap:8px;margin-top:12px"><button class="chip grow" data-a="movieEp" data-id="${m.id}" data-d="-1">− серія</button><button class="chip grow" data-a="movieEp" data-id="${m.id}" data-d="1">+ серія</button><button class="chip grow" data-a="movieSeason" data-id="${m.id}">Наступний сезон</button></div></div>` : ''}
     ${m.status === 'done' ? `<div class="card"><div class="row between"><b>Моя оцінка</b><span class="small muted">${m.finished ? 'переглянуто ' + esc(shortDate(m.finished)) : ''}</span></div>
       <div class="bk-stars">${[1, 2, 3, 4, 5].map(n => `<button data-a="movieRate" data-id="${m.id}" data-n="${n}" class="${(m.rating || 0) >= n ? 'on' : ''}" aria-label="${n}">★</button>`).join('')}</div></div>` : ''}
+    ${(m.where || []).length ? `<div class="card mv-where"><b>Де дивитися</b><div class="mv-chips">${m.where.map(x => `<span class="pill">${lic('tv', 14)}${esc(x)}</span>`).join('')}</div></div>` : ''}
     ${m.short ? `<h2>Коротко <span class="vc-ai" title="ЛАД" style="animation:none"></span></h2><div class="card bk-desc">${esc(m.short)}</div>` : ''}
     ${desc ? `<h2>${m.short ? 'Опис' : 'Про що'}</h2><details class="card bk-desc fold-text"><summary><span class="bk-clamp">${esc(desc)}</span><span class="link small">Детальніше</span></summary><div>${esc(desc).replace(/\n/g, '<br>')}</div></details>` : ''}
     ${!m.short && AI.has() ? `<button class="btn ghost card-btn" data-a="movieAi" data-id="${m.id}">${lic('sparkles', 18)}Коротко про ${ser ? 'серіал' : 'фільм'}</button>` : ''}
@@ -151,7 +157,7 @@ function movieAddSheet(q = '') {
     <div class="title-row"><input class="input grow" id="mvQ" maxlength="120" placeholder="Назва фільму чи серіалу" value="${esc(q)}" enterkeyhint="search"><button class="btn sm" style="width:auto;padding:0 18px" data-a="movieFind">Знайти</button></div>
     <div id="mvRes">${r && r.loading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю…</span></div>`
       : r && r.list ? (r.list.length ? `<div class="list">${r.list.map((m, i) => `<div class="item" data-a="moviePick" data-i="${i}">${moviePoster(m, 's')}
-          <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(m.title)}</div><div class="meta">${esc([kindTxt(m.kind), m.year, m.genre].filter(Boolean).join(' · '))}</div>${m.web ? `<div class="meta bk-web">${lic('globe', 13)}знайдено в інтернеті</div>` : ''}</div></div>`).join('')}</div>`
+          <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(m.title)}</div><div class="meta">${esc([kindTxt(m.kind), m.year, m.genre, (m.where || []).join(', ')].filter(Boolean).join(' · '))}</div>${m.web ? `<div class="meta bk-web">${lic('globe', 13)}знайдено в інтернеті</div>` : ''}</div></div>`).join('')}</div>`
         : r.webLoading ? '' : `<div class="small muted" style="margin:6px">${r.list.offline ? 'Немає підключення до інтернету.' : r.webDone ? 'Нічого не знайшлось.' : 'У базах нічого не знайшлось.'}</div>`)
         + (r.webLoading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю в інтернеті…</span></div>`
           : !r.webDone && !r.list.offline && AI.has() ? `<button class="btn ghost card-btn" style="margin-top:10px" data-a="movieWeb">${lic('globe', 18)}Немає потрібного? Шукати в інтернеті</button>` : '')
@@ -163,7 +169,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 async function movieAdd(src) {
   const m = { id: uid(), title: String(src.title || '').slice(0, 200), orig: String(src.orig || '').slice(0, 200), kind: src.kind === 'series' ? 'series' : 'movie',
     year: String(src.year || ''), poster: src.poster || '', desc: String(src.desc || '').slice(0, 4000), genre: String(src.genre || '').slice(0, 40),
-    seasons: +src.seasons || 0, season: 1, episode: 0, status: 'want', added: Date.now() };
+    seasons: +src.seasons || 0, season: 1, episode: 0, status: 'want', where: whereList(src.where), added: Date.now() };
   S.movies.push(m); U.movieTab = 'want'; U.movieRes = null; save(); closeSheet();
   navigate('movie', { id: m.id }); toast('Додано в «Хочу подивитися»');
   try { await Movies.ai(m); save(); render(); } catch (e) { }
