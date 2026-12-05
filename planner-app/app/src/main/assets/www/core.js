@@ -376,9 +376,11 @@ const AiUsage = {
 };
 
 /** є хоч один ШІ-ключ */
-const AI = { has: () => Keys.has() || ClaudeKeys.has(), order: () => {
+/** Claude можна вимкнути, не видаляючи ключ */
+const claudeOn = () => ClaudeKeys.has() && !S.settings.claudeOff;
+const AI = { has: () => Keys.has() || claudeOn(), order: () => {
   const both = (S.settings.ai === 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude']);
-  return both.filter(p => p === 'claude' ? ClaudeKeys.has() : Keys.has());
+  return both.filter(p => p === 'claude' ? claudeOn() : Keys.has());
 } };
 /** запит у форматі Gemini → Messages API Claude */
 function claudeBody(body, opts = {}) {
@@ -415,7 +417,34 @@ async function claude(body, opts = {}) {
 }
 /** Головний вхід для всіх функцій ЛАД: спершу обраний ШІ, а якщо він не впорався — інший (якщо є ключ).
  *  Без ключа Claude поводиться як раніше — лише Gemini з його повідомленнями про помилку. */
+/* однакові запити (та сама книга, страва, фраза) тиждень беруться з памʼяті — без нового звернення до ШІ.
+   Запити з фото не запамʼятовуються. */
+const AIC_KEY = 'lad.aicache', AIC_TTL = 7 * 86400000, AIC_MAX = 80;
+const aicKey = (body, opts) => { if ((body.contents || []).some(c => (c.parts || []).some(p => p.inline_data))) return '';
+  const t = JSON.stringify([body.contents, (body.generationConfig || {}).responseMimeType || '', !!opts.web]); let h = 7; for (let i = 0; i < t.length; i++) h = h * 31 + t.charCodeAt(i) | 0; return String(h) + ':' + t.length; };
+const aicRead = () => { try { return JSON.parse(localStorage.getItem(AIC_KEY) || '{}'); } catch (e) { return {}; } };
+function aicGet(k) { if (!k) return null; const c = aicRead()[k]; return c && Date.now() - c.t < AIC_TTL ? c : null; }
+function aicPut(k, r) {
+  if (!k) return; const c = aicRead();
+  c[k] = { t: Date.now(), text: r.text, src: aiSourceList(r) };
+  const keys = Object.keys(c).sort((a, b) => c[b].t - c[a].t); keys.slice(AIC_MAX).forEach(x => delete c[x]);
+  try { localStorage.setItem(AIC_KEY, JSON.stringify(c)); } catch (e) { }
+}
+/** адреси сторінок, які ШІ переглянув під час пошуку (Gemini / Claude) */
+function aiSourceList(r) {
+  const out = [];
+  try { ((r.data.candidates || [])[0].groundingMetadata.groundingChunks || []).forEach(c => c.web && c.web.uri && out.push(c.web.uri)); } catch (e) { }
+  try { (r.data.content || []).forEach(b => { if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach(x => x.url && out.push(x.url)); }); } catch (e) { }
+  return out.slice(0, 10);
+}
 async function gemini(body, opts = {}) {
+  const ck = opts.noCache ? '' : aicKey(body, opts), hit = aicGet(ck);
+  if (hit && (!opts.accept || opts.accept(hit.text))) return { text: hit.text, data: { candidates: [{ groundingMetadata: { groundingChunks: (hit.src || []).map(u => ({ web: { uri: u } })) } }] }, cached: true };
+  const r = await geminiAny(body, opts);
+  if (!opts.accept || opts.accept(r.text)) aicPut(ck, r);
+  return r;
+}
+async function geminiAny(body, opts = {}) {
   // opts.free: автоматичні дії (без натискання кнопки) ніколи не витрачають гроші на Claude
   const order = AI.order().filter(p => !opts.free || p === 'gemini');
   if (!order.length) throw new Error('Додайте ключ у Налаштуваннях → «ШІ для ЛАД».');

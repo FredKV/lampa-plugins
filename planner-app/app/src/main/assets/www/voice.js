@@ -93,6 +93,15 @@ function parseLocal(t) {
   if (kind === 'expense' || kind === 'income') return vcNorm({ kind, amount, title, date: date || tdy });
   return vcNorm({ kind, title, date: kind === 'event' ? (date || tdy) : date, time });
 }
+/** проста коротка фраза, яку вбудований розбір і так розуміє: ШІ не потрібен */
+function vcSimple(text, r) {
+  const words = String(text).trim().split(/\s+/).length, tw = String(r.title || '').trim().split(/\s+/).filter(Boolean).length;
+  if (words > 8) return false;
+  if (r.kind === 'shop') return r.items.length > 0 && r.items.every(x => x.split(/\s+/).length <= 3);
+  if (r.kind === 'expense') return false; // категорію витрати вбудований розбір не визначає — тут потрібен ШІ
+  if (r.kind === 'income') return r.amount > 0 && tw >= 1 && tw <= 3;
+  return tw >= 1 && tw <= 3;
+}
 async function parseVoice(text) {
   if (!AI.has()) return parseLocal(text);
   const cats = Fin.cats('exp').map(c => c[0]).join(', ');
@@ -143,7 +152,8 @@ async function startVoice(typed) {
     text = r.text;
   }
   if (!text.trim()) return;
-  const vc = U.vc = { text, loading: false, r: parseLocal(text), refining: AI.has(), touched: false };
+  const loc = parseLocal(text);
+  const vc = U.vc = { text, loading: false, r: loc, refining: AI.has() && !vcSimple(text, loc), touched: false };
   voiceSheet();
   if (!vc.refining) return;
   try {

@@ -1028,7 +1028,7 @@ async function pickDate(p, id, v) {
       };
     });
     await q.goto(URL);
-    const r = await q.evaluate(async () => { try { const a = await gemini({ contents: [] }); const b2 = await gemini({ contents: [] }, { fast: true }); return { a: a.text, b: b2.text, calls: window.__calls }; } catch (e) { return { err: e.message }; } });
+    const r = await q.evaluate(async () => { try { const a = await gemini({ contents: [] }); const b2 = await gemini({ contents: [] }, { fast: true, noCache: true }); return { a: a.text, b: b2.text, calls: window.__calls }; } catch (e) { return { err: e.message }; } });
     ok(r.a === 'ok' && r.b === 'ok' && r.calls.includes('gemini-3.0-flash'), 'знайдено нову модель і отримано відповідь ' + JSON.stringify(r));
     ok(r.calls && r.calls[r.calls.length - 1] === 'gemini-3.0-flash-lite', 'швидкий режим одразу бере знайдену lite-модель');
     await q.close();
@@ -1180,6 +1180,31 @@ async function pickDate(p, id, v) {
     const ls = await q.evaluate(() => { U.stack = []; navigate('favs'); return { rows: $$('.fav-list .fav-card').length, img: !!$('.fav-list .fav-th img') }; });
     ok(ls.rows === 1 && ls.img, 'список улюблених — у стовпчик, картинка зліва ' + JSON.stringify(ls));
     ok(ef.length === 0, 'без JS-помилок (улюблені пошук) ' + ef.join('; '));
+    await q.close();
+  }
+
+  console.log('8sv. Заощадження безкоштовного ліміту ШІ');
+  {
+    const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
+    let gCalls = 0;
+    await q.route('**/generativelanguage.googleapis.com/**', r => { gCalls++; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"kind":"task","title":"Стоматолог","short":"Опис"}' }] } }] }) }); });
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    // проста фраза — без ШІ
+    const v = await q.evaluate(async () => { Keys.set('AQ.testkey1234567890abcdef'); await startVoice('завтра о 10 стоматолог'); return { ref: U.vc.refining, t: U.vc.r.title }; });
+    ok(!v.refining && /стоматолог/i.test(v.t) && gCalls === 0, 'проста голосова фраза розбирається без ШІ ' + JSON.stringify(v));
+    // однаковий запит удруге — з памʼяті
+    const c = await q.evaluate(async () => { const b = { contents: [{ parts: [{ text: 'про книгу Кобзар' }] }] }; const a1 = await gemini(b); const a2 = await gemini(b); return { a: a1.cached, b: a2.cached }; });
+    ok(!c.a && c.b && gCalls === 1, 'однаковий запит удруге береться з памʼяті, без звернення до ШІ ' + JSON.stringify(c) + ' calls=' + gCalls);
+    // каталог знайшов достатньо — в інтернеті не шукаємо
+    await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [1, 2, 3, 4].map(i => ({ volumeInfo: { title: 'Кобзар ' + i, authors: ['Т. Шевченко'] } })) }) }));
+    const before = gCalls;
+    await q.evaluate(() => { go('more'); navigate('books'); A.fab(); }); await q.waitForTimeout(350);
+    await q.fill('#bkQ', 'Кобзар'); await q.click('[data-a=bookFind]'); await q.waitForTimeout(600);
+    ok(gCalls === before && await q.locator('#bkRes [data-a=bookPick]').count() === 4 && await q.locator('[data-a=bookWeb]').count() === 1, 'каталог знайшов 4 — ШІ в інтернеті не шукає (лише за кнопкою)');
+    // перемикач «Користуватися Claude»
+    const off = await q.evaluate(() => { ClaudeKeys.set('sk-ant-test-123456789'); S.settings.claudeOff = true; const o1 = AI.order().join(); S.settings.claudeOff = false; const o2 = AI.order().join(); settingsSheet('claude'); return { o1, o2, tg: !!$('[data-a=claudeToggle]') }; });
+    ok(off.o1 === 'gemini' && off.o2 === 'gemini,claude' && off.tg, 'перемикач «Користуватися Claude» вимикає Claude без видалення ключа ' + JSON.stringify(off));
+    ok(es.length === 0, 'без JS-помилок (заощадження) ' + es.join('; '));
     await q.close();
   }
 

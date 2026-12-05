@@ -82,7 +82,7 @@ function claudeUsageHtml() {
 /* фірмові знаки сервісів — щоб одразу було видно, який це ШІ */
 const CLAUDE_IC = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="#D97757">${Array.from({ length: 12 }, (_, i) => `<rect x="11.1" y="1.6" width="1.8" height="9.2" rx=".9" transform="rotate(${i * 30 + (i % 2 ? 4 : 0)} 12 12) translate(0 ${i % 3 === 1 ? 1.4 : 0})"/>`).join('')}</g></svg>`;
 const aiLogo = k => `<span class="st-ic st-logo">${k === 'claude' ? CLAUDE_IC : GEMINI_IC}</span>`;
-const aiSummary = () => { const g = Keys.has(), c = ClaudeKeys.has(); return g && c ? (S.settings.ai === 'claude' ? 'Claude + Gemini' : 'Gemini + Claude') : g ? 'Gemini' : c ? 'Claude' : 'Додати'; };
+const aiSummary = () => { const g = Keys.has(), c = claudeOn(); return g && c ? (S.settings.ai === 'claude' ? 'Claude + Gemini' : 'Gemini + Claude') : g ? 'Gemini' : c ? 'Claude' : 'Додати'; };
 
 /** версія з Android (versionName), у браузері — порожньо */
 function appVersion() { try { return Bridge && Bridge.appVersion ? String(Bridge.appVersion() || '') : ''; } catch (e) { return ''; } }
@@ -140,6 +140,7 @@ const ST_SUB = {
   claude: { title: 'Claude', parent: 'ai', html: s => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Платний ШІ від Anthropic. Якщо основний ШІ не впорається, ЛАД сам спитає інший — без зайвих повідомлень.</div>
       ${ClaudeKeys.hint()
       ? `<div class="st-group">${stRow(aiLogo('claude'), 'Ключ додано', `<span class="st-ok">${lic('check', 18)}</span>`)}${stRow('', 'Перевірити', stChev(), 'data-a="claudeTest"')}${stRow('', '<span class="red">Видалити ключ</span>', stChev(), 'data-a="claudeDel"')}</div>
+        <div class="st-group" style="margin-top:12px">${stRow('', '<span class="grow"><b class="st-name">Користуватися Claude</b><span class="st-note">Вимкніть — і ЛАД працюватиме лише з безкоштовним Gemini, ключ лишиться</span></span>', toggleHtml('stClaudeOn', !s.claudeOff).replace('data-a="toggle"', 'data-a="claudeToggle"'))}</div>
         ${claudeUsageHtml()}
 `
       : `<div class="row" style="gap:8px"><input class="input grow" id="stClaude" type="password" autocomplete="off" placeholder="Вставте ключ Claude (sk-ant-…)">
@@ -274,6 +275,7 @@ Object.assign(A, {
     if (!await ask({ title: 'Видалити ключ Claude?', text: 'ЛАД працюватиме лише з Gemini.', ok: 'Видалити', danger: true })) return;
     ClaudeKeys.set(''); S.settings.ai = 'gemini'; save(); toast('Ключ видалено'); settingsSheet();
   },
+  claudeToggle: () => { S.settings.claudeOff = !S.settings.claudeOff; save(); settingsSheet('claude'); toast(S.settings.claudeOff ? 'Claude вимкнено — лише Gemini' : 'Claude увімкнено'); },
   claudeLimit: async () => {
     const v = await askNumber({ title: 'Ліміт на Claude на місяць', label: 'Сума, $ (0 — без ліміту)', value: AiUsage.limitUsd() || '', hint: 'Коли витрати за місяць дійдуть до цієї суми, ЛАД перестане звертатися до Claude до кінця місяця.', allowZero: true });
     if (v === null || v === undefined || isNaN(v) || v < 0) return; S.settings.claudeLimit = round2(v); save(); settingsSheet('claude');

@@ -179,11 +179,11 @@ Object.assign(A, {
   movieFind: async () => {
     const q = ($('#mvQ') || {}).value?.trim(); if (!q) return invalid('mvQ', 'Напишіть назву');
     const res = U.movieRes = { q, loading: true }; movieAddSheet(q);
-    const web = AI.has() ? A.movieWeb(res) : null; // паралельно з базами
     const list = await Movies.search(q);
     if (U.movieRes !== res) return;
-    res.loading = false; res.list = [...(res.webList || []), ...list]; res.list.offline = list.offline; movieAddSheet(q);
-    await web;
+    res.loading = false; res.list = list; movieAddSheet(q);
+    // ШІ шукає в інтернеті лише коли в каталогах мало (менше 3) — так безкоштовний ліміт Gemini не витрачається дарма
+    if (list.length < 3 && !list.offline && AI.has()) await A.movieWeb(res);
   },
   movieWeb: async r0 => {
     const res = r0 && r0.q ? r0 : U.movieRes; if (!res || !res.q || res.webLoading) return;

@@ -242,11 +242,11 @@ Object.assign(A, {
   bookFind: async () => {
     const q = ($('#bkQ') || {}).value?.trim(); if (!q) return invalid('bkQ', 'Напишіть назву книги');
     const res = U.bookRes = { q, loading: true }; bookAddSheet(q);
-    const web = AI.has() ? A.bookWeb(res) : null; // паралельно
     const list = await Books.search(q);
     if (U.bookRes !== res) return;
-    res.loading = false; res.list = [...(res.webList || []), ...list]; res.list.offline = list.offline; bookAddSheet(q);
-    await web;
+    res.loading = false; res.list = list; bookAddSheet(q);
+    // ШІ шукає в інтернеті лише коли в каталогах мало (менше 3) — так безкоштовний ліміт Gemini не витрачається дарма
+    if (list.length < 3 && !list.offline && AI.has()) await A.bookWeb(res);
   },
   bookCover: async d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;
