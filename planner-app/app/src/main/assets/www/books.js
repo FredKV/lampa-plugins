@@ -279,6 +279,14 @@ PAGES.book = p => {
   };
 };
 
+/** інтернет першим, далі каталоги; та сама книга двічі — лишаємо одну (з обкладинкою, якщо є) */
+function bookMerge(web, cat) {
+  const key = b => String(b.title || '').toLowerCase().replace(/[^a-zа-яіїєґ0-9]/gi, '').slice(0, 30);
+  const out = [];
+  [...web, ...cat].forEach(b => { const k = key(b), p = out.find(x => key(x) === k); if (!p) out.push(b); else if (!p.cover && b.cover) p.cover = b.cover; });
+  out.offline = cat.offline && !out.length; out.busy = cat.busy;
+  return out;
+}
 function bookAddSheet(q = '') {
   const r = U.bookRes;
   openSheet(`<h2>Нова книга</h2>
@@ -308,11 +316,12 @@ Object.assign(A, {
   bookFind: async () => {
     const q = ($('#bkQ') || {}).value?.trim(); if (!q) return invalid('bkQ', 'Напишіть назву книги');
     const res = U.bookRes = { q, loading: true }; bookAddSheet(q);
+    // спершу інтернет (найкращі результати), паралельно — каталоги; знайдене в інтернеті стоїть першим
+    const web = AI.has() && navigator.onLine !== false ? A.bookWeb(res) : null;
     const list = await Books.search(q);
     if (U.bookRes !== res) return;
-    res.loading = false; res.list = list; bookAddSheet(q);
-    // ШІ шукає в інтернеті лише коли в каталогах мало (менше 3) — так безкоштовний ліміт Gemini не витрачається дарма
-    if (list.length < 3 && !list.offline && AI.has()) await A.bookWeb(res);
+    res.loading = false; res.cat = list; res.list = bookMerge(res.webList || [], list); bookAddSheet(q);
+    if (web) await web;
   },
   bookCover: async d => {
     const b = S.books.find(x => x.id === d.id); if (!b) return;
@@ -327,7 +336,7 @@ Object.assign(A, {
     try { found = await Books.webFind(res.q, !!(r0 && r0.q)); } catch (e) { res.webErr = e.message; } // авто — лише Gemini; кнопка — і Claude
     if (U.bookRes !== res) return;
     res.webLoading = false; res.webDone = true; res.webList = found;
-    if (!res.loading) { const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline; res.list.busy = list.busy; }
+    if (!res.loading) res.list = bookMerge(found, res.cat || res.list || []);
     bookAddSheet(res.q);
   },
   bookPick: d => { const b = U.bookRes && U.bookRes.list && U.bookRes.list[+d.i]; if (b) bookAdd(b); },

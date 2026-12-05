@@ -1291,6 +1291,23 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8wf. Книги: спершу інтернет');
+  {
+    const q = await ctx.newPage(); const ew = []; q.on('pageerror', e => ew.push(e.message));
+    await q.route('**/generativelanguage.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"books":[{"title":"Щось не так з Елайзою","authors":"Ілларіон Павлюк","year":"2026","publisher":"Видавництво Старого Лева","desc":"Новий роман.","cover":""}]}' }] } }] }) }));
+    await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [1, 2, 3].map(i => ({ volumeInfo: { title: 'Елайза ' + i, authors: ['Хтось'], language: 'uk' } })) }) }));
+    await q.route('**/starylev.com.ua/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }));
+    await q.route('**/uk.wikipedia.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+    await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { Keys.set('AQ.testkey1234567890abcdef'); go('more'); navigate('books'); A.fab(); }); await q.waitForTimeout(350);
+    await q.fill('#bkQ', 'Що не так з елайзою'); await q.click('[data-a=bookFind]'); await q.waitForTimeout(2000);
+    const t = await q.evaluate(() => $$('#bkRes [data-a=bookPick] .title').map(e => e.textContent));
+    ok(t[0] === 'Щось не так з Елайзою' && t.length === 4, 'знайдене в інтернеті — першим, далі каталоги ' + JSON.stringify(t));
+    ok(ew.length === 0, 'без JS-помилок (спершу інтернет) ' + ew.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
@@ -1307,8 +1324,8 @@ async function pickDate(p, id, v) {
     await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [1, 2, 3, 4].map(i => ({ volumeInfo: { title: 'Кобзар ' + i, authors: ['Т. Шевченко'] } })) }) }));
     const before = gCalls;
     await q.evaluate(() => { go('more'); navigate('books'); A.fab(); }); await q.waitForTimeout(350);
-    await q.fill('#bkQ', 'Кобзар'); await q.click('[data-a=bookFind]'); await q.waitForTimeout(600);
-    ok(gCalls === before && await q.locator('#bkRes [data-a=bookPick]').count() === 4 && await q.locator('[data-a=bookWeb]').count() === 1, 'каталог знайшов 4 — ШІ в інтернеті не шукає (лише за кнопкою)');
+    await q.fill('#bkQ', 'Кобзар'); await q.click('[data-a=bookFind]'); await q.waitForTimeout(1500);
+    ok(gCalls > before && await q.locator('#bkRes [data-a=bookPick]').count() === 4, 'пошук книги — одразу й в інтернеті (паралельно з каталогами), каталожні 4 показано');
     // перемикач «Користуватися Claude»
     const off = await q.evaluate(() => { ClaudeKeys.set('sk-ant-test-123456789'); S.settings.claudeOff = true; const o1 = AI.order().join(); S.settings.claudeOff = false; const o2 = AI.order().join(); settingsSheet('claude'); return { o1, o2, tg: !!$('[data-a=claudeToggle]') }; });
     ok(off.o1 === 'gemini' && off.o2 === 'gemini,claude' && off.tg, 'перемикач «Користуватися Claude» вимикає Claude без видалення ключа ' + JSON.stringify(off));
