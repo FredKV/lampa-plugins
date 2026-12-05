@@ -322,7 +322,9 @@
                         android:id="@+id/hist_strip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal" />
+                        android:orientation="horizontal"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp" />
                 </HorizontalScrollView>
 
                 <ua.svitlo.monitor.DayBar

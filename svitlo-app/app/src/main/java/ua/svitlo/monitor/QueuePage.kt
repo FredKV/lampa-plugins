@@ -215,19 +215,24 @@ class QueuePage(val root: View) {
                 }
             }
             val fg = ctx.col(if (on) R.color.seg_on_text else R.color.text)
+            val wrap = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             tile.addView(TextView(ctx).apply {
                 text = Schedule.weekday(d); textSize = 11f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
                 setTextColor(if (on) fg else ctx.col(R.color.text_muted))
-            })
+            }, LinearLayout.LayoutParams(wrap))
             tile.addView(TextView(ctx).apply {
                 text = "%02d".format(d.dayOfMonth); textSize = 15f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
                 typeface = ResourcesCompat.getFont(ctx, R.font.eukrainehead_medium)
                 setTextColor(fg)
-            })
+            }, LinearLayout.LayoutParams(wrap).apply { topMargin = ctx.dp(3) })
             tile.addView(View(ctx).apply {
                 background = ctx.oval(ctx.col(R.color.red_dot))
                 visibility = if (had) View.VISIBLE else View.INVISIBLE
-            }, LinearLayout.LayoutParams(ctx.dp(4), ctx.dp(4)).apply { topMargin = ctx.dp(2) })
+            }, LinearLayout.LayoutParams(ctx.dp(4), ctx.dp(4)).apply { topMargin = ctx.dp(4) })
             histStrip.addView(tile, LinearLayout.LayoutParams(ctx.dp(44), ctx.dp(58)).apply {
                 if (i > 0) marginStart = ctx.dp(6)
             })
