@@ -39,7 +39,7 @@ function itemRow(i, showDish) {
     <button class="check ${i.bought ? 'on' : ''}" data-a="shopToggle" data-id="${i.id}" aria-label="Куплено"></button>
     <div class="grow" style="min-width:0" data-a="shopEdit" data-id="${i.id}"><div class="title">${esc(i.name)}</div>
       <div class="meta ellipsis">${esc([i.qty, i.store, i.buy, showDish && i.dish !== 'Інше' ? i.dish : ''].filter(Boolean).join(' · '))}</div></div>
-    <div class="right"><div class="amount">${num(i.price) ? money(num(i.price)) : ''}</div>
+    <div class="right"><div class="amount">${num(i.price) ? (i.avg && !i.bought ? '≈ ' : '') + money(num(i.price)) : ''}</div>
       ${i.url && !i.bought ? goLink(i.url) : ''}</div></div>`;
 }
 function mergedRow(m) {
@@ -115,9 +115,9 @@ function shopAddSheet(presetDish) {
     <div class="row" style="gap:10px">
       <div class="field grow"><input class="input" id="sfName" maxlength="80" placeholder="Що купити?"></div>
       <div class="field" style="width:34%"><input class="input" id="sfQty" maxlength="30" placeholder="Скільки?"></div></div>
-    <button class="btn" data-a="shopFind">Знайти, де найдешевше</button>
-    <div id="sfRes"></div>
-    <button class="link small" style="display:block;margin:12px auto 2px" data-a="shopAddPlain">Додати без пошуку ціни</button>`,
+    <button class="btn" data-a="shopAddPlain">Додати</button>
+    <button class="link small" style="display:block;margin:12px auto 2px" data-a="shopFind">Знайти, де найдешевше</button>
+    <div id="sfRes"></div>`,
     r => setTimeout(() => $('#sfName', r)?.focus(), 300));
 }
 function sfResHtml() {
@@ -155,6 +155,17 @@ function shopSheet(id, presetDish) {
       <button class="btn" data-a="shopSave" data-id="${id || ''}">Зберегти</button></div>`,
     r => { if (!id) setTimeout(() => $('#sName', r)?.focus(), 300); });
 }
+/** середня ціна товару по увімкнених магазинах — без вибору магазину й марки */
+async function shopAvgPrice(it) {
+  try {
+    await Dir.load().catch(() => { });
+    const ing = normIngredient({ name: it.name, amount: it.qty || '1 шт' }); if (!it.qty) { ing.grams = 0; ing.count = 1; }
+    const costs = [];
+    await pool(enabledStores().map(st => async () => { const o = bestOffers(await fetchOffers(st, searchSpec(ing).query), ing).find(x => x.inStock !== false); if (o && o.cost > 0) costs.push(o.cost); }), 6, () => { });
+    const cur = S.shop.find(x => x.id === it.id); if (!cur || !costs.length || num(cur.price)) return;
+    cur.price = round2(costs.reduce((a, c) => a + c, 0) / costs.length); cur.avg = true; save(); render();
+  } catch (e) { }
+}
 Object.assign(A, {
   shopFind: async () => {
     const f = U.sf; if (!f || f.loading) return;
@@ -183,8 +194,9 @@ Object.assign(A, {
   },
   shopAddPlain: () => {
     const name = $('#sfName').value.trim(); if (!name) return invalid('sfName', 'Що купити?');
-    S.shop.push({ id: uid(), name, qty: $('#sfQty').value.trim(), buy: '', price: 0, dish: (U.sf && U.sf.dish) || 'Інше', store: '', url: '', bought: false });
-    save(); closeSheet(); render(); toast('Додано до покупок');
+    const it = { id: uid(), name, qty: $('#sfQty').value.trim(), buy: '', price: 0, dish: (U.sf && U.sf.dish) || 'Інше', store: '', url: '', bought: false };
+    S.shop.push(it); save(); closeSheet(); render(); toast('Додано до покупок');
+    shopAvgPrice(it); // середня ціна підтягнеться сама
   },
   shopMode: d => { U.shopMode = d.v; render(); },
   shopMerge: () => { U.shopMerge = !U.shopMerge; render(); },
@@ -214,7 +226,7 @@ Object.assign(A, {
     const price = num($('#sPrice', r).value);
     if (price < 0 || price > 1e7) return invalid('sPrice', 'Некоректна ціна');
     const data = { name, qty: $('#sQty', r).value.trim(), price: round2(price), dish: $('#sDish', r).value.trim() || 'Інше', store: $('#sStore', r).value.trim() };
-    if (d.id) Object.assign(S.shop.find(x => x.id === d.id), data);
+    if (d.id) { const it = S.shop.find(x => x.id === d.id); if (round2(price) !== round2(num(it.price))) data.avg = false; Object.assign(it, data); }
     else S.shop.push({ id: uid(), buy: '', url: '', bought: false, ...data });
     save(); closeSheet(); render();
   },

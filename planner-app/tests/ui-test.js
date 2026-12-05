@@ -239,17 +239,16 @@ async function pickDate(p, id, v) {
   ok(an.stores.every((x, i, arr) => i === 0 || arr[i - 1][1] <= x[1]), 'магазини відсортовано за повною вартістю (з докупівлею відсутнього)');
   const garlic = an.chosen.find(c => c && c[0] === 'Часник'); ok(garlic && /^Часник/.test(garlic[2]) && !/гранул/i.test(garlic[2]), 'зіставлення товару: ' + (garlic && garlic[2]));
   const pork = an.chosen.find(c => c && /Свинина/.test(c[0])); ok(pork && /свин/i.test(pork[2]), 'свинина: ' + (pork && pork[2]));
-  const kpi = await p.evaluate(() => $('.kpis').getBoundingClientRect().height); ok(kpi < 110, 'компактні показники результату');
+  const av = await p.evaluate(() => { const v = avgPrices(U.dp.recipe); return { n: v.rows.length, total: v.total, txt: $('#view').textContent, avgOk: v.rows.every(x => !x.avg || x.n >= 1) }; });
+  ok(av.n > 0 && av.total > 0 && av.avgOk && /Орієнтовна вартість/.test(av.txt) && !/Один магазин|Комбіновано/.test(av.txt), 'результат — середня ціна кожного продукту, без магазинів ' + av.total);
   await p.screenshot({ path: shots + '10-results.png', fullPage: true });
-  await p.click('[data-a=dpView][data-v=stores]'); await p.waitForTimeout(150); await p.screenshot({ path: shots + '10b-stores.png', fullPage: true });
   await p.evaluate(() => { const a = analyze(U.dp.recipe); A.dpUseStore({ k: a.perStore[1].s.key }); }); await p.waitForTimeout(150);
   ok(await p.evaluate(() => { const a = analyze(U.dp.recipe); return Math.abs(a.planTotal - a.perStore[1].full) < 0.02; }), 'план «купувати в одному магазині» + докупити відсутнє');
-  await p.click('[data-a=dpView][data-v=items]'); await p.waitForTimeout(150); await p.screenshot({ path: shots + '10c-items.png', fullPage: true });
   await p.evaluate(() => { A.dpReset(); DP.view = 'combined'; render(); });
   await p.click('[data-a=dpSelect]'); await p.waitForTimeout(350);
   await p.click('#dpSel .item >> nth=0'); await p.click('[data-a=dpSelAdd]'); await p.waitForTimeout(250);
   const sh = await p.evaluate(() => S.shop.filter(i => i.dish === 'Борщ український'));
-  ok(sh.length === 10 && sh.every(i => i.store && i.url && i.price > 0), `вибрані продукти додано до покупок (${sh.length}) з магазином і посиланням`);
+  ok(sh.length >= 10 && sh.every(i => !i.store && !i.url && !i.buy) && sh.some(i => i.price > 0 && i.avg), `вибрані продукти додано до покупок (${sh.length}) із середньою ціною, без магазину й марки`);
 
   // AI path: Gemini only builds the recipe; it is never asked for prices
   let geminiBody = '';
@@ -441,6 +440,13 @@ async function pickDate(p, id, v) {
     await q.screenshot({ path: shots + '18-add-find.png' });
     await q.click('.sf-offer >> nth=1'); await q.waitForTimeout(150);
     ok(await q.evaluate(() => S.shop.length === 1 && S.shop[0].store === 'АТБ' && S.shop[0].price === 83.8 && S.shop[0].name === 'Молоко'), 'обраний варіант додано у список з магазином і ціною');
+    // велика кнопка «Додати» — просто додає, середня ціна підтягується сама (без магазину й марки)
+    await q.evaluate(() => A.fab()); await q.waitForTimeout(350);
+    ok(await q.evaluate(() => { const bs = $$('#sheetBody button').map(b => b.dataset.a); return bs.indexOf('shopAddPlain') < bs.indexOf('shopFind') && $('[data-a=shopAddPlain]').classList.contains('btn'); }), 'у вікні «Додати товар» спершу велика кнопка «Додати», під нею «Знайти, де найдешевше»');
+    await q.fill('#sfName', 'Молоко'); await q.fill('#sfQty', '1 л'); await q.click('[data-a=shopAddPlain]');
+    await q.waitForFunction(() => S.shop.length === 2 && S.shop[1].price > 0, null, { timeout: 8000 }).catch(() => {});
+    const pl = await q.evaluate(() => S.shop[1]);
+    ok(pl && pl.price > 0 && pl.avg && !pl.store && !pl.buy, 'додано без вибору магазину, із середньою ціною ' + JSON.stringify(pl && { price: pl.price, store: pl.store }));
     ok(e2.length === 0, 'без JS-помилок (пошук товару) ' + e2.join('; '));
     await q.close();
   }

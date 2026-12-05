@@ -449,65 +449,35 @@ PAGES.priceResults = () => {
     title: r.dish, html: `<div class="card empty"><div class="spinner"></div><b style="color:var(--text)">Шукаю ціни в магазинах…</b>
     <div class="progress" style="margin-top:14px"><div id="dpProg" style="width:${Math.round(DP.progress * 100)}%"></div></div><div class="small" id="dpProgT" style="margin-top:6px">готуюсь…</div></div>`
   };
-  const a = analyze(r);
-  if (!a) return { title: r.dish, html: `<div class="card empty">Ще немає результатів</div>` };
-  const res = r.results;
-  const failed = res.stores.filter(s => s.failed);
-  const view = DP.view;
-  const offerLine = (o, extra = '') => `<div class="grow" style="min-width:0"><div class="title ellipsis">${esc(o.title)}</div>
-    <div class="meta">${esc(o.buy)}${o.perKg ? ` · ${money(o.perKg)}${o.unitLbl}` : ''}${o.inStock === false ? ' · <span class="red">немає</span>' : o.inStock === null ? ' · наявність уточнюйте' : ''}${!o.exact ? ' · <span class="red">вага уп. невідома</span>' : ''}${extra}</div></div>`;
-  let body = '';
-  if (view === 'combined') {
-    const groups = {};
-    a.chosen.forEach(c => { if (!c.o) return; (groups[c.store.key] = groups[c.store.key] || { st: c.store, items: [] }).items.push(c); });
-    body = Object.values(groups).map(g => `<div class="group-h"><span>${storeBadge(g.st.name)}</span><span>${money(g.items.reduce((s, c) => s + c.o.cost, 0))}</span></div>
-      <div class="list">${g.items.map(c => `<div class="item" data-a="dpPick" data-id="${c.ing.id}">
-        <div class="thumb sm">${c.o.img ? `<img src="${esc(c.o.img)}" alt="" onerror="this.style.visibility='hidden'">` : '🛒'}</div>
-        <div class="grow" style="min-width:0"><div class="title">${esc(c.ing.name)}${c.manual ? ' <span class="pill blue">обрано</span>' : ''}</div>
-        <div class="meta ellipsis">${esc(c.o.title)}</div><div class="meta">${esc(c.o.buy)}${c.o.perKg ? ` · ${money(c.o.perKg)}${c.o.unitLbl}` : ''}</div></div>
-        <div class="amount">${money(c.o.cost)}</div></div>`).join('')}</div>`).join('')
-      + (a.chosen.some(c => !c.o) ? `<div class="group-h"><span>⚠️ Не знайдено</span></div><div class="list">${a.chosen.filter(c => !c.o).map(c => `<div class="item"><div class="grow"><div class="title">${esc(c.ing.name)}</div><div class="meta">Немає в обраних магазинах — змініть назву чи запит інгредієнта</div></div></div>`).join('')}</div>` : '');
-  } else if (view === 'stores') {
-    body = `<div class="list">${a.perStore.map((x, k) => `<div class="item store-row">
-      <div class="grow" style="min-width:0"><div class="title">${k === 0 ? '🏆 ' : ''}${esc(x.s.name)} ${x.complete ? '<span class="pill green">усе є</span>' : `<span class="pill">${x.found.length}/${a.ings.length}</span>`}</div>
-        <div class="meta">${x.complete ? `Усе в одному магазині` : `Немає: ${esc(x.missing.map(i => i.name).join(', '))}`}</div>
-        ${!x.complete && x.alt ? `<div class="meta">+ ${money(x.alt)} — докупити відсутнє в інших магазинах</div>` : ''}
-        <button class="chip" style="margin-top:8px" data-a="dpUseStore" data-k="${x.s.key}">Купувати тут</button></div>
-      <div class="right"><div class="amount">${money(x.full)}</div>${x.alt ? `<div class="small muted">тут ${money(x.total)}</div>` : ''}${k > 0 && a.bestSingle ? `<div class="small red">+${money(x.full - a.bestSingle.full)}</div>` : ''}</div></div>`).join('')}</div>
-      <div class="small muted" style="margin:8px 6px">Магазини впорядковано за повною вартістю: якщо чогось немає, додано найдешевшу ціну цього продукту в іншому магазині.</div>`;
-  } else {
-    body = a.ings.map(ing => {
-      const rows = [];
-      a.stores.forEach(s => (res.cells[ing.id + '|' + s.key] || []).forEach((o, idx) => rows.push({ s, o, idx })));
-      rows.sort((x, y) => (x.o.inStock === false) - (y.o.inStock === false) || x.o.cost - y.o.cost);
-      const cur = a.chosen.find(c => c.ing.id === ing.id);
-      return `<div class="group-h"><span>${esc(ing.name)} · ${esc(amountLabel(ing))}</span><span>${rows.length ? 'від ' + money(rows[0].o.cost) : ''}</span></div>
-      <div class="list">${rows.length ? rows.slice(0, 8).map(({ s, o, idx }) => `<div class="item ${cur && cur.o === o ? 'picked' : ''}" data-a="dpChoose" data-id="${ing.id}" data-s="${s.key}" data-i="${idx}">
-        ${offerLine(o, '')}<div class="right"><div class="amount">${money(o.cost)}</div><div class="small muted">${esc(s.name)}</div>
-        ${goLink(o.url)}</div></div>`).join('') : `<div class="item muted small">Не знайдено в жодному магазині</div>`}</div>`;
-    }).join('');
-  }
-  const plan = r.plan || {};
-  const planLbl = plan.mode === 'store' && plan.store ? `купівля в «${(a.stores.find(s => s.key === plan.store) || {}).name}» + решта деінде` : 'найдешевше по кожному продукту';
+  const v = avgPrices(r);
+  if (!v) return { title: r.dish, html: `<div class="card empty">Ще немає результатів</div>` };
+  const res = r.results, failed = res.stores.filter(s => s.failed);
   return {
     title: r.dish, html: `
-    <div class="kpis">
-      <div class="kpi"><span>Один магазин</span><b>${a.bestSingle ? money(a.bestSingle.full) : '—'}</b><small>${a.bestSingle ? esc(a.bestSingle.s.name) + (a.bestSingle.complete ? '' : ` + докупити`) : ''}</small></div>
-      <div class="kpi"><span>Комбіновано</span><b>${money(a.combinedTotal)}</b><small>${a.combinedStores} ${plural(a.combinedStores, 'магазин', 'магазини', 'магазинів')}</small></div>
-      <div class="kpi"><span>Економія</span><b class="${a.saving > 0 ? 'green' : ''}">${money(Math.max(0, a.saving))}</b><small>проти 1 магазину</small></div>
-    </div>
-    <div class="small muted" style="margin:-4px 6px 10px">📍 ${esc(cityName(res.city))} · оновлено ${fmtDateTime(res.ts)} · ${r.servings} порц. · доставка не врахована (магазини не повідомляють її вартість без адреси)
-      ${failed.length || UNAVAILABLE_STORES.length ? `<br>${failed.map(s => `⚠️ ${esc(s.name)}: ${esc(s.err || 'ціни недоступні')}`).concat(UNAVAILABLE_STORES.map(u => `${esc(u.name)}: ціни недоступні`)).join(' · ')}` : ''}
-      ${a.nowhere.length ? `<br>❗ Не знайдено ніде: ${esc(a.nowhere.map(i => i.name).join(', '))}` : ''}</div>
-    <div class="seg">${[['combined', 'Мій список'], ['stores', 'Магазини'], ['items', 'Продукти']].map(([v, l]) => `<button data-a="dpView" data-v="${v}" class="${view === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${view === 'combined' ? `<div class="small muted" style="margin:-4px 6px 8px">План: ${esc(planLbl)}. Натисніть на продукт, щоб обрати інший магазин.${plan.mode === 'store' || Object.keys(plan.picks || {}).length ? ` <b class="link" data-a="dpReset">Скинути</b>` : ''}</div>` : ''}
-    ${body}
-    <div class="sticky-cta"><div class="row between small" style="margin:0 4px 8px"><span class="muted">Разом за моїм списком</span><b style="font-size:17px">${money(a.planTotal)}</b></div>
+    <div class="card sum-card avg-card"><div class="small muted">Орієнтовна вартість продуктів</div>
+      <div class="sum-big lg">≈ ${money(v.total)}</div>
+      <div class="small muted" style="margin-top:6px">Середні ціни в ${v.stores.length} ${plural(v.stores.length, 'магазині', 'магазинах', 'магазинах')} · ${esc(cityName(res.city))} · ${r.servings} порц.</div></div>
+    <div class="card list avg-list">${v.rows.map(x => `<div class="item"><div class="grow" style="min-width:0"><div class="title">${esc(x.ing.name)}</div>
+      <div class="meta">${esc(amountLabel(x.ing))}${x.avg ? '' : ' · ціну не знайдено'}</div></div>
+      <div class="amount ${x.avg ? '' : 'muted'}">${x.avg ? '≈ ' + money(x.avg) : '—'}</div></div>`).join('')}</div>
+    <div class="small muted" style="margin:8px 6px 0">Оновлено ${fmtDateTime(res.ts)}${failed.length ? ` · не відповіли: ${esc(failed.map(s => s.name).join(', '))}` : ''}. Доставка не врахована.</div>
+    <div class="sticky-cta"><div class="row between small" style="margin:0 4px 8px"><span class="muted">Разом</span><b style="font-size:17px">≈ ${money(v.total)}</b></div>
       <div class="btns two" style="margin:0"><button class="btn ghost card-btn" data-a="dpSelect">Вибрати продукти</button><button class="btn" data-a="dpAddAll">До покупок</button></div></div>
-    <div class="btns"><button class="btn ghost card-btn" data-a="rcSearch">↻ Оновити ціни</button></div>`
+    <div class="btns"><button class="btn ghost card-btn" data-a="rcSearch">${lic('refresh-cw', 18)}Оновити ціни</button></div>`
   };
 };
 
+/** середня ціна продукту: у кожному магазині — найкраще знайдене, далі середнє між магазинами */
+function avgPrices(recipe) {
+  const res = recipe.results; if (!res) return null;
+  const stores = res.stores.filter(s => !s.failed);
+  const ings = recipe.ingredients.filter(i => !i.have && (i.grams || i.count));
+  const rows = ings.map(ing => {
+    const costs = stores.map(s => ((res.cells[ing.id + '|' + s.key] || []).find(o => o.inStock !== false) || {}).cost).filter(c => c > 0);
+    return { ing, avg: costs.length ? round2(costs.reduce((a, c) => a + c, 0) / costs.length) : 0, n: costs.length };
+  });
+  return { rows, stores, total: round2(rows.reduce((a, r) => a + r.avg, 0)), missing: rows.filter(r => !r.avg) };
+}
 function pickSheet(ingId) {
   const r = U.dp.recipe, a = analyze(r), ing = r.ingredients.find(i => i.id === ingId);
   const rows = [];
@@ -545,10 +515,10 @@ function citySheet() {
 }
 
 function addToShop(sel) {
-  const r = U.dp.recipe, a = analyze(r); let n = 0, upd = 0;
-  a.chosen.filter(c => c.o && (!sel || sel.includes(c.ing.id))).forEach(c => {
-    const ex = S.shop.find(s => !s.bought && s.name.toLowerCase() === c.ing.name.toLowerCase() && s.dish === r.dish);
-    const item = { name: c.ing.name, qty: c.o.buy, buy: c.o.title, price: c.o.cost, dish: r.dish, store: c.store.name, url: c.o.url };
+  const r = U.dp.recipe, v = avgPrices(r); let n = 0, upd = 0;
+  v.rows.filter(x => !sel || sel.includes(x.ing.id)).forEach(x => {
+    const ex = S.shop.find(s => !s.bought && s.name.toLowerCase() === x.ing.name.toLowerCase() && s.dish === r.dish);
+    const item = { name: x.ing.name, qty: amountLabel(x.ing), buy: '', price: x.avg, dish: r.dish, store: '', url: '', avg: !!x.avg };
     if (ex) { Object.assign(ex, item); upd++; } else { S.shop.push({ id: uid(), bought: false, ...item }); n++; }
   });
   save();
@@ -635,10 +605,10 @@ Object.assign(A, {
   dpReset: () => { const r = U.dp.recipe; r.plan = { mode: 'combined', store: '', picks: {} }; if (r.id) persistRecipe(r); render(); },
   dpAddAll: () => addToShop(null),
   dpSelect: () => {
-    const a = analyze(U.dp.recipe);
-    openSheet(`<h2>Що додати до покупок?</h2><div class="list flat" id="dpSel">${a.chosen.filter(c => c.o).map(c => `<div class="item" data-a="dpSelToggle">
-      <button class="check on" data-id="${c.ing.id}"></button><div class="grow"><div class="title">${esc(c.ing.name)}</div><div class="meta">${esc(c.store.name)} · ${esc(c.o.buy)}</div></div>
-      <div class="amount">${money(c.o.cost)}</div></div>`).join('')}</div>
+    const v = avgPrices(U.dp.recipe);
+    openSheet(`<h2>Що додати до покупок?</h2><div class="list flat" id="dpSel">${v.rows.map(x => `<div class="item" data-a="dpSelToggle">
+      <button class="check on" data-id="${x.ing.id}"></button><div class="grow"><div class="title">${esc(x.ing.name)}</div><div class="meta">${esc(amountLabel(x.ing))}</div></div>
+      <div class="amount">${x.avg ? '≈ ' + money(x.avg) : '—'}</div></div>`).join('')}</div>
       <div class="btns"><button class="btn" data-a="dpSelAdd">Додати вибране</button></div>`);
   },
   dpSelToggle: (d, el) => { const c = $('.check', el); c.classList.toggle('on'); },
