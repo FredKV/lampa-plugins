@@ -1144,6 +1144,26 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8fv. Улюблені: пошук за назвою і штрих-кодом');
+  {
+    const q = await ctx.newPage(); const ef = []; q.on('pageerror', e => ef.push(e.message));
+    await q.route('**/world.openfoodfacts.org/api/v2/product/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ product: { code: '4820000000017', product_name: 'Молоко', product_name_uk: 'Молоко Галичина 2,5%', brands: 'Галичина', quantity: '870 г', image_front_url: 'https://images.openfoodfacts.org/x.jpg' } }) }));
+    await q.route('**/world.openfoodfacts.org/cgi/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ products: [{ code: '1', product_name: 'Йогурт грецький', brands: 'Danone', image_front_url: 'https://images.openfoodfacts.org/y.jpg' }] }) }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { S.prices.stores = []; save(); go('more'); navigate('favs'); A.fab(); }); await q.waitForTimeout(350);
+    ok(await q.locator('#sheetBody [data-a=favScan]').count() === 1 && await q.locator('#sheetBody [data-a=favAdd]').count() === 1, 'у вікні додавання — пошук, маленькі значки штрих-коду й фото');
+    await q.fill('#fvQ', 'йогурт'); await q.click('[data-a=favFind]'); await q.waitForSelector('#fvRes .fav-res', { timeout: 6000 });
+    ok(await q.evaluate(() => /Йогурт грецький/.test($('#fvRes').textContent)), 'пошук за назвою знаходить товар з картинкою');
+    await q.fill('#fvQ', '4820000000017'); await q.click('[data-a=favFind]'); await q.waitForTimeout(500);
+    await q.click('#fvRes [data-a=favPick] >> nth=0'); await q.waitForTimeout(300);
+    const fv = await q.evaluate(() => ({ f: S.favs[0], page: (U.stack.at(-1) || {}).page, hero: !!$('.fav-hero img') }));
+    ok(fv.f && /Галичина 2,5%/.test(fv.f.name) && fv.f.code === '4820000000017' && fv.f.img && fv.page === 'fav' && fv.hero, 'за штрих-кодом знайдено товар, додано з картинкою ' + JSON.stringify(fv.f && { n: fv.f.name, c: fv.f.code }));
+    const ls = await q.evaluate(() => { U.stack = []; navigate('favs'); return { rows: $$('.fav-list .fav-card').length, img: !!$('.fav-list .fav-th img') }; });
+    ok(ls.rows === 1 && ls.img, 'список улюблених — у стовпчик, картинка зліва ' + JSON.stringify(ls));
+    ok(ef.length === 0, 'без JS-помилок (улюблені пошук) ' + ef.join('; '));
+    await q.close();
+  }
+
   console.log('8b. Улюблені продукти');
   {
     const fx = n => path.join(__dirname, 'fixtures', n);
@@ -1156,7 +1176,7 @@ async function pickDate(p, id, v) {
     await q.evaluate(() => { localStorage.clear(); }); await q.reload();
     await q.evaluate(() => { S.shop.push({ id: 'b1', name: 'Йогурт грецький', qty: '', price: 54.9, dish: 'Інше', store: 'Сільпо', bought: true, url: 'https://x.ua/p' }, { id: 'b2', name: 'Кефір', qty: '', price: 40, dish: 'Інше', store: 'АТБ', bought: false, url: 'https://x.ua/k' }); save(); U.shopMode = 'all'; go('shop'); });
     ok(await q.locator('[data-a=favFromShop]').count() === 0 && await q.locator('.go-link').count() === 1, 'у покупках немає «в улюблені», посилання на товар — кнопкою');
-    await q.evaluate(() => { U.stack = []; go('more'); navigate('favs'); });
+    await q.evaluate(() => { U.stack = []; go('more'); navigate('favs'); A.favNew(); }); await q.waitForTimeout(350);
     const [fc] = await Promise.all([q.waitForEvent('filechooser'), q.click('[data-a=favAdd]')]); await fc.setFiles(fx('product.jpg'));
     await q.waitForSelector('.ad-preview img', { timeout: 10000 }); await q.waitForTimeout(300);
     await q.fill('#fvName', 'Йогурт грецький'); await q.fill('#fvStore', 'Сільпо');
@@ -1176,7 +1196,7 @@ async function pickDate(p, id, v) {
     ok(!e2.length, 'без JS-помилок у сценарії улюблених ' + e2.join('; '));
     await q.close();
     // without the native module: framed photo instead of a cutout
-    await p.evaluate(() => { U.stack = []; S.favs = []; navigate('favs'); });
+    await p.evaluate(() => { U.stack = []; S.favs = []; navigate('favs'); A.favNew(); }); await p.waitForTimeout(350);
     const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-a=favAdd]')]); await fc2.setFiles(fx('product.jpg'));
     await p.waitForSelector('.ad-preview img', { timeout: 10000 });
     ok(await p.evaluate(() => !U.favNew.cut && !!U.favNew.ad && /Android/.test(U.favNew.cutErr)), 'без модуля вирізання — красива рамка з поясненням');

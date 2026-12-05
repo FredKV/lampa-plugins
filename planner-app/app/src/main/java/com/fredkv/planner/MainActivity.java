@@ -454,6 +454,21 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** Сканер штрих-коду (Google Code Scanner): результат — window.__scanCb(id, code, err). */
+        @JavascriptInterface
+        public void scanBarcode(final String id) {
+            runOnUiThread(() -> {
+                try {
+                    com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(MainActivity.this).startScan()
+                        .addOnSuccessListener(b -> js("window.__scanCb(" + JSONObject.quote(id) + "," + JSONObject.quote(b.getRawValue() == null ? "" : b.getRawValue()) + ",null)"))
+                        .addOnCanceledListener(() -> js("window.__scanCb(" + JSONObject.quote(id) + ",null,\"cancel\")"))
+                        .addOnFailureListener(e -> js("window.__scanCb(" + JSONObject.quote(id) + ",null," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"));
+                } catch (Throwable t) {
+                    js("window.__scanCb(" + JSONObject.quote(id) + ",null," + JSONObject.quote(String.valueOf(t.getMessage())) + ")");
+                }
+            });
+        }
+
         /** Claude (Anthropic Messages API): ключ додається тут і ніколи не потрапляє у веб-код. */
         @JavascriptInterface
         public void claude(final String body, final String id) {

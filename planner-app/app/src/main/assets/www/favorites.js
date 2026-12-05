@@ -167,25 +167,32 @@ PAGES.favNew = () => {
   };
 };
 
+/** мініатюра: картинка з каталогу або власна картка/фото */
+const favThumb = (f, cls = '') => !f.img && !f.ad && !f.photo ? `<span class="fav-th fav-noimg ${cls}">${lic('shopping-basket', cls ? 48 : 24)}</span>`
+  : f.img && !f.ad ? `<span class="fav-th ${cls}" data-ic="${esc(lic('shopping-basket', cls ? 48 : 24))}"><img src="${esc(f.img)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('fav-noimg');this.parentNode.innerHTML=this.parentNode.dataset.ic"></span>`
+  : `<span class="fav-th ph-box ${cls}"><img data-photo="${esc(f.ad || f.photo || '')}" alt=""></span>`;
 PAGES.favs = () => {
   const q = (U.favQ || '').trim().toLowerCase();
   const all = S.favs.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.date || '').localeCompare(a.date || ''));
   const list = q ? all.filter(f => [f.name, f.brand, f.store].join(' ').toLowerCase().includes(q)) : all;
   return {
-    title: 'Улюблені продукти', html: `<label class="field search-f">${lic('search', 20)}<input class="input card-bg" id="favSearch" placeholder="Знайти улюблений продукт" value="${esc(U.favQ || '')}"></label>` + (list.length ? `<div class="fav-grid">${list.map(f => `<button class="fav-card" data-a="go" data-page="fav" data-id="${f.id}">
-      <div class="ph-box"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>
-      <div class="fav-meta"><b class="ellipsis">${esc(f.name || 'Без назви')}</b><span class="ellipsis">${'★'.repeat(f.rating || 0)}<span class="muted">${'★'.repeat(5 - (f.rating || 0))}</span>${f.price ? ' · ' + money(f.price) : ''}</span></div></button>`).join('')}</div>`
+    title: 'Улюблені продукти', html: `<label class="field search-f">${lic('search', 20)}<input class="input card-bg" id="favSearch" placeholder="Знайти улюблений продукт" value="${esc(U.favQ || '')}"></label>` +
+      (list.length ? `<div class="card list fav-list">${list.map(f => `<div class="item fav-card" data-a="go" data-page="fav" data-id="${f.id}">${favThumb(f)}
+        <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(f.name || 'Без назви')}</div>
+          <div class="meta ellipsis">${esc([f.brand, f.store].filter(Boolean).join(' · '))}</div>
+          <div class="fav-stars">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= (f.rating || 0) ? 'on' : ''}">${lic('star', 13)}</i>`).join('')}</div></div>
+        <div class="amount">${f.price ? money(f.price) : ''}</div></div>`).join('')}</div>`
       : q && all.length ? emptyCard('search', 'Спробуйте іншу назву, бренд чи магазин.', null, 'Нічого не знайдено')
-      : emptyCard('heart', 'Купили щось і сподобалось? Сфотографуйте — ЛАД виріже фон і зробить красиву картку.', { label: 'Додати продукт', attrs: 'data-a="favAdd"' }, 'Улюблених продуктів ще немає'))
+      : emptyCard('heart', 'Напишіть назву або відскануйте штрих-код — ЛАД знайде товар і картинку.', { label: 'Додати продукт', attrs: 'data-a="favNew"' }, 'Улюблених продуктів ще немає'))
   };
 };
-FABS.favs = () => startFavorite();
+FABS.favs = () => favAddSheet();
 
 PAGES.fav = p => {
   const f = S.favs.find(x => x.id === p.id); if (!f) return null;
   return {
     title: f.name || 'Улюблений', html: `
-    <div class="ad-preview"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>
+    ${f.img && !f.ad ? `<div class="fav-hero">${favThumb(f, 'lg')}</div>` : `<div class="ad-preview"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>`}
     <div class="card">
       <div class="row between"><div style="min-width:0"><div style="font-size:21px;font-weight:700">${esc(f.name || 'Без назви')}</div>
         ${f.brand ? `<div class="muted">${esc(f.brand)}</div>` : ''}</div>${starsHtml(f.rating).replace('class="stars"', `class="stars" data-id="${f.id}"`)}</div>
@@ -193,11 +200,12 @@ PAGES.fav = p => {
       <div class="sep"></div>
       ${f.store ? `<div class="kv"><span>${G('Де купував', 'Де купувала')}</span><b>${esc(f.store)}</b></div>` : ''}
       ${f.price ? `<div class="kv"><span>Ціна</span><b>${money(f.price)}</b></div>` : ''}
+      ${f.code ? `<div class="kv"><span>Штрих-код</span><b>${esc(f.code)}</b></div>` : ''}
       <div class="kv"><span>Додано</span><b>${f.date ? shortDate(f.date) : '—'}</b></div>
       ${f.note ? `<div class="small muted" style="margin-top:8px;line-height:1.45">${esc(f.note)}</div>` : ''}
     </div>
     <div class="btns two"><button class="btn" data-a="favToShop" data-id="${f.id}">Купити ще</button><button class="btn ghost card-btn" data-a="favEdit" data-id="${f.id}">Редагувати</button></div>
-    <div class="chips" style="margin:12px 2px">${AD_STYLES.map(([v, l]) => `<button class="chip ${f.style === v ? 'on' : 'card-bg'}" data-a="favRestyle" data-id="${f.id}" data-v="${v}">${l}</button>`).join('')}</div>
+    ${f.photo ? `<div class="chips" style="margin:12px 2px">${AD_STYLES.map(([v, l]) => `<button class="chip ${f.style === v ? 'on' : 'card-bg'}" data-a="favRestyle" data-id="${f.id}" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
     <div class="btns"><button class="btn danger" data-a="favDel" data-id="${f.id}">Видалити</button></div>`
   };
 };
@@ -214,7 +222,7 @@ function favEditSheet(f) {
 }
 
 Object.assign(A, {
-  favAdd: () => startFavorite(),
+  favAdd: () => { closeSheet(); startFavorite(); },
   favFromShop: d => { const i = S.shop.find(x => x.id === d.id); closeSheet(); startFavorite(i ? { name: i.name, store: i.store || '', price: i.price || '' } : {}); },
   favStar: (d, el) => {
     const s = el.closest('.stars'); const v = +d.v;
@@ -279,3 +287,74 @@ Object.assign(A, {
 // live preview of the card text
 let favTxtT;
 document.addEventListener('input', e => { if (['fvName', 'fvBrand', 'fvTag'].includes(e.target.id) && U.favNew) { clearTimeout(favTxtT); favTxtT = setTimeout(renderAd, 450); } });
+
+/* ---------------- пошук товару: за назвою або штрих-кодом ----------------
+   Каталоги увімкнених магазинів (з фото й ціною) + Open Food Facts (відкрита база штрих-кодів). */
+window.__scanCb = (id, code, err) => { const p = pendingCb[id]; delete pendingCb[id]; if (p) p({ code, err }); };
+function scanBarcode() {
+  if (!Bridge || !Bridge.scanBarcode) return Promise.resolve({ code: null, err: 'na' });
+  return new Promise(res => { const id = uid(); pendingCb[id] = res; Bridge.scanBarcode(id); });
+}
+const isCode = q => /^\d{8,14}$/.test(String(q || '').replace(/\s/g, ''));
+const OFF_F = 'code,product_name,product_name_uk,brands,image_front_url,image_front_small_url,quantity';
+const offItem = p => p && (p.product_name_uk || p.product_name) ? { title: [p.product_name_uk || p.product_name, p.quantity].filter(Boolean).join(' '), brand: String(p.brands || '').split(',')[0].trim(),
+  img: httpsUrl(p.image_front_url || p.image_front_small_url || ''), code: p.code || '', store: '', price: 0 } : null;
+async function favSearch(q) {
+  const out = [], code = isCode(q) ? q.replace(/\s/g, '') : '';
+  const jobs = [];
+  if (code) jobs.push(http('GET', `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${OFF_F}`).then(r => { try { const it = offItem(JSON.parse(r.text).product); if (it) out.unshift(it); } catch (e) { } }));
+  else jobs.push(http('GET', `https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&json=1&page_size=6&fields=${OFF_F}&search_terms=${encodeURIComponent(q)}`)
+    .then(r => { try { (JSON.parse(r.text).products || []).map(offItem).filter(x => x && x.img).forEach(x => out.push(x)); } catch (e) { } }));
+  // каталоги магазинів: за назвою, а Zakaz (Novus, METRO, Auchan…) — і за штрих-кодом
+  try { await Dir.load(); } catch (e) { }
+  const word = tokens(q)[0] || '';
+  enabledStores().filter(st => !code || st.kind === 'zakaz').forEach(st => jobs.push(fetchOffers(st, code || q).then(list => {
+    list.filter(o => o.price > 0 && (code || !word || tokens(o.title).some(t => t.startsWith(word.slice(0, 4))))).slice(0, code ? 1 : 3)
+      .forEach(o => out.push({ title: o.title, brand: '', img: o.img || '', store: st.name, price: round2(o.price), code }));
+  }).catch(() => { })));
+  await Promise.all(jobs);
+  const seen = new Set();
+  return out.filter(x => { const k = x.title.toLowerCase() + '|' + x.store; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => (b.img ? 1 : 0) - (a.img ? 1 : 0)).slice(0, 14);
+}
+U.favRes = null;
+function favAddSheet(q = '') {
+  const r = U.favRes;
+  openSheet(`<h2>Улюблений продукт</h2>
+    <div class="title-row fav-q"><input class="input grow" id="fvQ" maxlength="80" placeholder="Назва або штрих-код" value="${esc(q)}" enterkeyhint="search">
+      <button class="icon-btn fav-ic" data-a="favScan" aria-label="Сканувати штрих-код">${lic('scan-barcode', 20)}</button>
+      <button class="icon-btn fav-ic" data-a="favAdd" aria-label="Сфотографувати товар">${lic('camera', 20)}</button></div>
+    <button class="btn" style="margin-top:10px" data-a="favFind">Знайти</button>
+    <div id="fvRes">${r && r.loading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю товар…</span></div>`
+      : r && r.list ? (r.list.length ? `<div class="list flat fav-list">${r.list.map((x, i) => `<div class="item fav-res" data-a="favPick" data-i="${i}">${favThumb(x)}
+          <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(x.title)}</div><div class="meta ellipsis">${esc([x.brand, x.store].filter(Boolean).join(' · ') || (x.code ? 'штрих-код ' + x.code : ''))}</div></div>
+          <div class="amount">${x.price ? money(x.price) : ''}</div></div>`).join('')}</div>`
+        : `<div class="small muted" style="margin:10px 6px">Нічого не знайшлось${r.code ? ` за штрих-кодом ${esc(r.code)}` : ''}.</div>`)
+        + (r.q ? `<button class="btn ghost card-btn" style="margin-top:10px" data-a="favManual">Додати «${esc(r.q.slice(0, 40))}» без пошуку</button>` : '') : ''}</div>`,
+    sb => { if (!r) setTimeout(() => $('#fvQ', sb)?.focus(), 300); });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'fvQ') { e.preventDefault(); A.favFind(); } });
+function favAddFound(x) {
+  const f = { id: uid(), name: String(x.title || '').slice(0, 80), brand: String(x.brand || '').slice(0, 40), tagline: '', store: String(x.store || '').slice(0, 40),
+    price: +x.price || 0, rating: 5, note: '', img: x.img || '', code: x.code || '', photo: '', ad: '', style: '', date: today() };
+  S.favs.push(f); U.favRes = null; save(); closeSheet(); toast('Додано в улюблені');
+  U.stack = U.stack.filter(s0 => s0.page !== 'fav'); navigate('fav', { id: f.id });
+}
+Object.assign(A, {
+  favNew: () => { U.favRes = null; favAddSheet(); },
+  favFind: async q0 => {
+    const q = (typeof q0 === 'string' ? q0 : ($('#fvQ') || {}).value || '').trim(); if (!q) return invalid('fvQ', 'Напишіть назву або штрих-код');
+    const res = U.favRes = { q, code: isCode(q) ? q : '', loading: true }; favAddSheet(q);
+    const list = await favSearch(q);
+    if (U.favRes !== res) return;
+    res.loading = false; res.list = list; favAddSheet(q);
+  },
+  favScan: async () => {
+    const r = await scanBarcode();
+    if (r.err === 'na') { toast('Сканер працює в застосунку на Android — введіть цифри штрих-коду'); $('#fvQ')?.focus(); return; }
+    if (!r.code) { if (r.err && r.err !== 'cancel') toast('Не вдалося відсканувати'); return; }
+    A.favFind(r.code);
+  },
+  favPick: d => { const x = U.favRes && U.favRes.list && U.favRes.list[+d.i]; if (x) favAddFound(x); },
+  favManual: () => { const q = U.favRes && U.favRes.q; if (q) favAddFound(isCode(q) ? { title: 'Товар ' + q, code: q } : { title: q }); }
+});
