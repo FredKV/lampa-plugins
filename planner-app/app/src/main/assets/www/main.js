@@ -1,4 +1,13 @@
 'use strict';
+/** плитки розділу «Ще»: id сторінки, іконка|тон, назва (у налаштуваннях їх можна сховати) */
+const MORE_TILES = [
+  ['birthdays', 'cake-slice|t-bd', 'Дні народження'], ['goals', 'trophy|t-goal', 'Цілі та звички'], ['favs', 'heart|t-fav', 'Улюблені продукти'],
+  ['wishes', 'teddy-bear|t-wish', 'Мої хотілки'], ['weather', 'cloud-sun|t-wea', 'Погода'], ['prices', 'package-search|t-price', 'Вигідні продукти'],
+  ['books', 'book-open|t-book', 'Книги'], ['movies', 'clapperboard|t-movie', 'Фільми й серіали'], ['week', 'calendar-check-2|t-week', 'Підсумок тижня'],
+  ['cycle', 'flower-2|t-cyc', 'Мій цикл']
+];
+const moreTiles = () => MORE_TILES.filter(t => t[0] !== 'cycle' || userGender() === 'f');
+const moreHidden = id => (S.settings.moreHide || []).includes(id);
 /* =====================================================================
    Розділ «Ще», налаштування, глобальні дії, запуск
    ===================================================================== */
@@ -18,7 +27,7 @@ VIEWS.more = () => {
     ['movies', 'clapperboard|t-movie', 'Фільми й серіали', (() => { const h = Movies.list('want'); return h.length ? `${h.length} хочу подивитися` : 'Що подивитися'; })()],
     ['week', 'calendar-check-2|t-week', 'Підсумок тижня', 'Витрати, цілі, що далі'],
     ['cycle', 'flower-2|t-cyc', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
-  ].filter(t => t[0] !== 'cycle' || userGender() === 'f');
+  ].filter(t => (t[0] !== 'cycle' || userGender() === 'f') && !moreHidden(t[0]));
   // the red dot on «Ще» comes from goals waiting for today — the same mark sits on their tile
   const nag = { goals: S.goals.length ? Goals.late().length : 0 };
   return `<div class="tiles">${tiles.map(t => { const [ic, tone] = t[1].split('|'); return `<button class="tile ${nag[t[0]] ? 'has-nag' : ''}" data-a="go" data-page="${t[0]}">
@@ -96,6 +105,7 @@ function settingsSheet(sub) {
     <div class="st-group st-prof">${stRow(`<span class="st-avawrap">${avatarHtml(48)}</span>`, `<span class="grow"><b class="st-name">${esc(s.name || 'Ваше імʼя')}</b><span class="st-note">Локальний профіль</span></span>`, stChev(), 'data-a="stOpen" data-v="profile"')}</div>
     <div class="st-group">
       ${stRow(stTone('theme', 'palette'), 'Тема', stChev(THEMES.find(t => t[0] === s.theme)[1]), 'data-a="stOpen" data-v="theme"')}
+      ${stRow(stTone('more', 'eye'), 'Розділ «Ще»', stChev((() => { const n = moreTiles().filter(t => moreHidden(t[0])).length; return n ? `${n} ${plural(n, 'сховано', 'сховано', 'сховано')}` : 'Усе'; })()), 'data-a="stOpen" data-v="more"')}
       ${stRow(stTone('font', 'type'), 'Шрифт', stChev(s.font === 'eu' ? 'e-Ukraine' : 'Системний'), 'data-a="stOpen" data-v="font"')}
       ${Bridge && Bridge.setIcon ? stRow(stTone('icon', 'app-window'), 'Ярлик', stChev(), 'data-a="stOpen" data-v="icon"') : ''}</div>
     <div class="st-group">
@@ -119,6 +129,9 @@ const ST_SUB = {
   font: { title: 'Шрифт', html: s => `<div class="st-group">${[['sys', 'Системний', 'font-pv-sys', 'Як зараз — шрифт телефона'], ['eu', 'e-Ukraine', 'font-pv-eu', 'Шрифт Дії від Мінцифри']].map(([v, l, cls, note]) =>
       stRow('', `<span class="grow"><b class="st-name ${cls}">${l}</b><span class="st-note ${cls}">${note} · Аа Бб Її 123</span></span>`, (s.font === 'eu' ? 'eu' : 'sys') === v ? `<span class="st-ok">${lic('check', 18)}</span>` : '', `data-a="fontSet" data-v="${v}"`)).join('')}</div>
       <div class="small muted" style="margin:10px 6px 0;line-height:1.5">Шрифт e-Ukraine © Мінцифри, ліцензія CC BY 4.0.</div>` },
+  more: { title: 'Розділ «Ще»', html: () => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Вимкніть те, чим не користуєтесь, — плитка зникне з «Ще». Усі дані лишаються, увімкнути можна будь-коли.</div>
+      <div class="st-group">${moreTiles().map(([id, ic, l]) => { const [i, tone] = ic.split('|');
+        return stRow(`<span class="st-ic ${tone}">${lic(i)}</span>`, l, toggleHtml('stMore-' + id, !moreHidden(id)).replace('data-a="toggle"', `data-a="moreToggle" data-v="${id}"`)); }).join('')}</div>` },
   theme: { title: 'Тема', html: s => `<div class="st-group">${THEMES.map(([v, l]) => stRow('', l, s.theme === v ? `<span class="green">${stSvg('check', 20)}</span>` : '', `data-a="themeSet" data-v="${v}"`)).join('')}</div>` },
   icon: { title: 'Ярлик', html: () => `<div class="icon-pick">${APP_ICONS.map(([id, label, bg, line]) => `<button data-a="iconPick" data-v="${id}" class="${curIcon() === id ? 'on' : ''}" aria-label="${label}">
         <span style="background:${bg}">${LAD_SIGN.replace('stroke="#000"', `stroke="${line}"`)}</span></button>`).join('')}</div>` },
@@ -274,6 +287,11 @@ Object.assign(A, {
   claudeDel: async () => {
     if (!await ask({ title: 'Видалити ключ Claude?', text: 'ЛАД працюватиме лише з Gemini.', ok: 'Видалити', danger: true })) return;
     ClaudeKeys.set(''); S.settings.ai = 'gemini'; save(); toast('Ключ видалено'); settingsSheet();
+  },
+  moreToggle: d => {
+    const was = moreHidden(d.v), h = S.settings.moreHide = (S.settings.moreHide || []).filter(x => x !== d.v);
+    if (!was) h.push(d.v);
+    save(); settingsSheet('more'); render();
   },
   claudeToggle: () => { S.settings.claudeOff = !S.settings.claudeOff; save(); settingsSheet('claude'); toast(S.settings.claudeOff ? 'Claude вимкнено — лише Gemini' : 'Claude увімкнено'); },
   claudeLimit: async () => {

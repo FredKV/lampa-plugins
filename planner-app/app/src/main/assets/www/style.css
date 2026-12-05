@@ -1572,3 +1572,5 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 
 /* довга назва сторінки — у два рядки, трохи менше, а не обрізана «Алкоголь (не ку…» */
 .page-title.two { font-size: 21px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+.st-t-more { background: #edf3ef; color: #5b7d68; }

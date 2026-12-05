@@ -1378,6 +1378,23 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8mh. Налаштування: що показувати в «Ще»');
+  {
+    const q = await ctx.newPage(); const eh = []; q.on('pageerror', e => eh.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { go('more'); settingsSheet(''); }); await q.waitForTimeout(300);
+    await q.click('[data-a=stOpen][data-v=more]'); await q.waitForTimeout(300);
+    await q.click('[data-a=moreToggle][data-v=books]'); await q.click('[data-a=moreToggle][data-v=prices]'); await q.waitForTimeout(300);
+    await q.screenshot({ path: shots + '61-more-settings.png' });
+    const r = await q.evaluate(() => ({ tiles: $$('.tile[data-page]').map(t => t.dataset.page), hide: S.settings.moreHide.join(), off: $$('.toggle:not(.on)[data-a=moreToggle]').map(b => b.dataset.v).join() }));
+    ok(!r.tiles.includes('books') && !r.tiles.includes('prices') && r.tiles.includes('movies') && r.hide === 'books,prices' && r.off === 'prices,books',
+      'вимкнені «Книги» й «Вигідні продукти» зникли з «Ще», решта лишилась ' + JSON.stringify(r));
+    await q.click('[data-a=moreToggle][data-v=books]'); await q.waitForTimeout(200);
+    ok(await q.evaluate(() => $$('.tile[data-page]').some(t => t.dataset.page === 'books') && S.settings.moreHide.join() === 'prices'), 'увімкнув назад — «Книги» знову в «Ще»');
+    ok(eh.length === 0, 'без JS-помилок (розділ «Ще») ' + eh.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
