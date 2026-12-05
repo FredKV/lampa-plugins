@@ -229,8 +229,7 @@ Object.assign(A, {
   shopShare: () => { const t = shopListText(); if (!t) { toast('Список порожній'); return; } shareText(t); },
   shopPaste: () => openSheet(`<h2>Вставити список</h2><div class="small muted" style="margin-bottom:10px">Вставте список, який вам надіслали (кожен товар з нового рядка).</div>
     <div class="field"><textarea class="input" id="plText" style="min-height:150px" placeholder="Молоко — 1 л&#10;Хліб&#10;Яйця — 10 шт"></textarea></div>
-    <div class="field"><label>Від кого</label><input class="input" id="plFrom" maxlength="30" placeholder="Хто надіслав список">
-      <div class="chips from-chips">${shopFroms().map(n => `<button class="chip" data-a="plFromPick" data-n="${esc(n)}">${lic('user', 14)}${esc(n)}</button>`).join('')}</div></div>
+    <div class="field"><label>Від кого</label><input class="input" id="plFrom" maxlength="30" placeholder="Хто надіслав список"></div>
     <div class="btns"><button class="btn" data-a="shopPasteDo">Додати в покупки</button></div>`, r => setTimeout(() => $('#plText', r)?.focus(), 300)),
   plFromPick: (d, el) => { const i = $('#plFrom'); const on = !el.classList.contains('on'); $$('.from-chips .chip').forEach(c => c.classList.remove('on')); if (on) el.classList.add('on'); i.value = on ? d.n : ''; },
   shopPasteDo: () => {

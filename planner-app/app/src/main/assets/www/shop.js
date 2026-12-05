@@ -56,7 +56,7 @@ function itemRow(i, showDish) {
       ${i.url && !i.bought ? goLink(i.url) : ''}</div>${sendBtn([i])}</div>`;
 }
 /** у «Моїх», коли є спільний список, — відправити товар туди */
-const sendBtn = items => shopSharedOn() && !items[0].sh && !items.every(i => i.bought) ? `<button class="sh-send" data-a="shopSend" data-ids="${items.map(i => i.id).join(',')}" aria-label="Відправити у спільний список">${lic('send', 18)}</button>` : '';
+const sendBtn = items => shopSharedOn() && !items[0].sh && !items.every(i => i.bought) ? `<button class="sh-send" data-a="shopSend" data-ids="${items.map(i => i.id).join(',')}" aria-label="Відправити у спільний список">${lic('user-plus', 20)}</button>` : '';
 function mergedRow(m) {
   if (m.items.length === 1) return itemRow(m.items[0], true);
   const done = m.items.every(i => i.bought), dishes = [...new Set(m.items.map(dishOf))];
@@ -89,7 +89,7 @@ function vShop() {
   const mergedCount = U.shopMerge && merged.length < toBuy.length ? ` → ${merged.length}` : '';
   const cnt = sh => S.shop.filter(i => !!i.sh === sh && !i.bought).length;
   const lists = shopSharedOn() ? `<div class="seg shop-lists"><button data-a="shopList" data-v="mine" class="${U.shopList === 'mine' ? 'on' : ''}">${lic('user', 16)}Мої${cnt(false) ? ` · ${cnt(false)}` : ''}</button><button data-a="shopList" data-v="shared" class="${U.shopList === 'shared' ? 'on' : ''}">${lic('users', 16)}Спільний${cnt(true) ? ` · ${cnt(true)}` : ''}</button></div>` : '';
-  const sendAll = shopSharedOn() && !shopSh() && toBuy.length ? `<button class="sh-send-all" data-a="shopSendAll">${lic('send', 15)}Усі в спільний</button>` : '';
+  const sendAll = shopSharedOn() && !shopSh() && toBuy.length ? `<button class="sh-send-all" data-a="shopSendAll">${lic('user-plus', 16)}Усі в спільний</button>` : '';
   const head = `${lists}${shopReceipt(list, md !== 'dishes' ? mergedCount : '')}
       <div class="sum-acts"><button class="btn card-btn" data-a="go" data-page="prices">${lic('utensils-crossed')}Для страви</button><button class="btn card-btn" data-a="scanStart">${lic('scan-line')}Сканувати</button></div>
     <div class="seg"><button data-a="shopMode" data-v="dishes" class="${U.shopMode === 'dishes' ? 'on' : ''}">Страви</button><button data-a="shopMode" data-v="all" class="${md === 'all' ? 'on' : ''}">Продукти</button><button data-a="shopMode" data-v="other" class="${md === 'other' ? 'on' : ''}">Інше</button></div>`;
@@ -97,7 +97,7 @@ function vShop() {
   if (md === 'dishes' ? !dishes.length : !list.length) {
     const sh = shopSh(), ic = md === 'other' ? 'spray-can' : sh ? 'users' : 'shopping-cart';
     const t = sh ? (md === 'other' ? 'У спільному немає іншого' : 'Спільний список порожній') : md === 'other' ? 'Тут побутові речі' : md === 'all' ? 'Продуктів ще немає' : 'Список покупок порожній';
-    const tx = sh ? 'Додайте товар тут або відправте зі списку «Мої» кнопкою ' + lic('send', 14) + ' — його побачить друга людина.'
+    const tx = sh ? 'Додайте товар тут або відправте зі списку «Мої» кнопкою ' + lic('user-plus', 14) + ' — його побачить друга людина.'
       : md === 'other' ? 'Мийні засоби, гігієна, речі для дому — усе, що не їжа.' : md === 'all' ? 'Додайте перший продукт до свого списку.' : 'Додайте товар або складіть список для страви з реальними цінами магазинів.';
     return head + `<div class="card empty-state tall"><span class="ic-sq">${lic(ic, 32)}</span><b>${t}</b><div>${tx}</div>
     <button class="btn sm" ${md !== 'dishes' || sh ? 'data-a="fab"' : 'data-a="go" data-page="prices"'}>${md === 'other' ? 'Додати річ' : md === 'all' || sh ? 'Додати товар' : 'Підібрати продукти для страви'}</button></div>${boughtActions(cur)}`;

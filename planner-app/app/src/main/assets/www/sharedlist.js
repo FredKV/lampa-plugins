@@ -115,7 +115,7 @@ save = function () { origSave(); ShopSync.schedule(); };
 function shareListSheet() {
   const on = ShopSync.on();
   openSheet(on ? `<h2>Спільний список</h2>
-    <div class="small muted" style="margin:-6px 0 14px;line-height:1.5">Вкладку «Спільний» бачать і змінюють усі, хто ввів цей код у своєму ЛАД. Ваші «Мої» покупки й інші дані не передаються — товар відправляєте самі кнопкою ${lic('send', 14)}.</div>
+    <div class="small muted" style="margin:-6px 0 14px;line-height:1.5">Вкладку «Спільний» бачать і змінюють усі, хто ввів цей код у своєму ЛАД. Ваші «Мої» покупки й інші дані не передаються — товар відправляєте самі кнопкою ${lic('user-plus', 14)}.</div>
     <div class="card sh-code"><div class="small muted">Код списку</div><b>${fmtCode(S.shopShare.id)}</b></div>
     <div class="btns"><button class="btn" data-a="shareSend">${lic('upload', 18)}Надіслати код</button></div>
     <div class="small muted" id="shSyncState" style="margin:12px 4px">${syncBadge()}</div>
