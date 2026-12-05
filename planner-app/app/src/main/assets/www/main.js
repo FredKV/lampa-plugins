@@ -131,7 +131,7 @@ const ST_SUB = {
       <div class="small muted" style="margin:10px 6px 0;line-height:1.5">Шрифт e-Ukraine © Мінцифри, ліцензія CC BY 4.0.</div>` },
   more: { title: 'Розділ «Ще»', html: () => `<div class="small muted" style="margin:-4px 4px 12px;line-height:1.5">Вимкніть те, чим не користуєтесь, — плитка зникне з «Ще». Усі дані лишаються, увімкнути можна будь-коли.</div>
       <div class="st-group">${moreTiles().map(([id, ic, l]) => { const [i, tone] = ic.split('|');
-        return stRow(`<span class="st-ic ${tone}">${lic(i)}</span>`, l, toggleHtml('stMore-' + id, !moreHidden(id)).replace('data-a="toggle"', `data-a="moreToggle" data-v="${id}"`)); }).join('')}</div>` },
+        return stRow(`<span class="st-ic st-more-ic ${tone}">${lic(i)}</span>`, l, toggleHtml('stMore-' + id, !moreHidden(id)).replace('data-a="toggle"', `data-a="moreToggle" data-v="${id}"`)); }).join('')}</div>` },
   theme: { title: 'Тема', html: s => `<div class="st-group">${THEMES.map(([v, l]) => stRow('', l, s.theme === v ? `<span class="green">${stSvg('check', 20)}</span>` : '', `data-a="themeSet" data-v="${v}"`)).join('')}</div>` },
   icon: { title: 'Ярлик', html: () => `<div class="icon-pick">${APP_ICONS.map(([id, label, bg, line]) => `<button data-a="iconPick" data-v="${id}" class="${curIcon() === id ? 'on' : ''}" aria-label="${label}">
         <span style="background:${bg}">${LAD_SIGN.replace('stroke="#000"', `stroke="${line}"`)}</span></button>`).join('')}</div>` },
