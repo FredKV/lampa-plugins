@@ -46,6 +46,9 @@ function imgOk(url, ms = 7000, portrait = false) {
   });
 }
 /** усі сторінки відкриваються одночасно; перемагає перша (за порядком) картинка, що завантажилась */
+/** обкладинка з Open Library за ISBN (там є багато українських видань, яких бракує в Google) */
+const olIsbnCover = isbn => `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
+const isbnOf = v => { const ids = v.industryIdentifiers || []; return String((ids.find(x => x.type === 'ISBN_13') || ids.find(x => x.type === 'ISBN_10') || {}).identifier || '').replace(/[^0-9X]/gi, ''); };
 async function coverFromPages(urls, direct = '', portrait = false) {
   const pages = [...new Set(urls.filter(Boolean))].slice(0, 6);
   const imgs = await Promise.all(pages.map(u => ogImage(u).catch(() => '')));
@@ -111,7 +114,7 @@ const Books = {
         (JSON.parse(g.text).items || []).forEach(it => {
           const v = it.volumeInfo || {}; if (!v.title || isRuBook(v.language, v.title + ' ' + (v.description || ''))) return;
           out.push({ lang: v.language || '', title: v.title + (v.subtitle ? '. ' + v.subtitle : ''), authors: (v.authors || []).join(', '), year: String(v.publishedDate || '').slice(0, 4),
-            pages: +v.pageCount || 0, desc: stripHtml(v.description), cover: httpsUrl(v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)), genre: (v.categories || [])[0] || '' });
+            pages: +v.pageCount || 0, desc: stripHtml(v.description), cover: httpsUrl(v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)), genre: (v.categories || [])[0] || '', isbn: isbnOf(v) });
         });
       } catch (e) { }
     };
@@ -150,6 +153,8 @@ const Books = {
     const qw = q.toLowerCase().split(/[^a-zа-яіїєґ0-9]+/i).filter(w => w.length >= 3).map(w => w.slice(0, Math.max(3, Math.min(5, w.length - 1))));
     const rel = b => { const t = (b.title + ' ' + b.authors).toLowerCase(); return qw.filter(w => t.includes(w)).length; };
     const res = [...seen.values()].sort((a, b) => rel(b) - rel(a) || isUkBook(b) - isUkBook(a) || (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
+    // Google знає книгу, але без картинки — шукаємо обкладинку за ISBN в Open Library
+    await Promise.all(res.filter(b => !b.cover && b.isbn).slice(0, 8).map(async b => { const u = olIsbnCover(b.isbn); if (await imgOk(u, 6000)) b.cover = u; }));
     res.offline = offline && !res.length; res.busy = busy;
     return res;
   },
@@ -175,6 +180,8 @@ const Books = {
   },
   /** обкладинка для вже доданої книги без картинки */
   async findCover(b) {
+    if (b.isbn && await imgOk(olIsbnCover(b.isbn), 6000)) return olIsbnCover(b.isbn);
+    if (!AI.has()) return '';
     const okUrl = t => { try { return /^https:/.test(extractJson(t).url || ''); } catch (e) { return false; } };
     const res = await gemini({ contents: [{ role: 'user', parts: [{ text: `Знайди в інтернеті сторінку книги «${b.title}»${b.authors ? ' — ' + b.authors : ''}${b.year ? ' (' + b.year + ')' : ''} на сайті видавництва або книгарні (Yakaboo, Книгарня Є, сайт видавництва), де є фото обкладинки. ` +
       'Поверни ЛИШЕ JSON {"url":"адреса сторінки книги"}. Якщо не знайшов — {"url":""}.' }] }] }, { web: true, timeout: 25000, maxModels: 2, accept: okUrl });
@@ -264,7 +271,7 @@ PAGES.book = p => {
     <div class="bk-hero">${bookCover(b, 'l')}
       <h1 class="bk-title">${esc(b.title)}</h1>${b.authors ? `<div class="muted">${esc(b.authors)}</div>` : ''}
       <div class="bk-facts">${[b.pages ? pagesTxt(b.pages) : '', b.year, b.genre].filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>
-      ${(!b.cover || b.coverBad) && AI.has() ? `<button class="chip card-bg bk-findcover" data-a="bookCover" data-id="${b.id}">${lic('image', 16)}Знайти обкладинку</button>` : ''}</div>
+      ${(!b.cover || b.coverBad) && (AI.has() || b.isbn) ? `<button class="chip card-bg bk-findcover" data-a="bookCover" data-id="${b.id}">${lic('image', 16)}Знайти обкладинку</button>` : ''}</div>
     <div class="seg">${BOOK_ST.map(([k, l]) => `<button data-a="bookStatus" data-id="${b.id}" data-v="${k}" class="${b.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${read ? `<div class="card"><div class="row between"><b>Прогрес</b><button class="link small" data-a="bookPage" data-id="${b.id}">Сторінка ${b.page || 0}${b.pages ? ' з ' + b.pages : ''} ›</button></div>
       ${b.pages ? `<div style="margin-top:10px">${progressBar(Math.min(100, (b.page || 0) / b.pages * 100), 'var(--green)')}</div>` : ''}
@@ -304,7 +311,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 
 async function bookAdd(src) {
   const b = { id: uid(), title: String(src.title || '').slice(0, 200), authors: String(src.authors || '').slice(0, 120), cover: src.cover || '', pages: +src.pages || 0,
-    year: String(src.year || ''), desc: String(src.desc || '').slice(0, 4000), genre: String(src.genre || '').slice(0, 40), status: 'want', page: 0, added: Date.now() };
+    year: String(src.year || ''), desc: String(src.desc || '').slice(0, 4000), genre: String(src.genre || '').slice(0, 40), isbn: String(src.isbn || '').slice(0, 13), status: 'want', page: 0, added: Date.now() };
   S.books.push(b); U.bookTab = 'want'; U.bookRes = null; save(); closeSheet();
   navigate('book', { id: b.id }); toast('📚 Додано в «Хочу прочитати»');
   try { await Books.ai(b, true); save(); render(); } catch (e) { }

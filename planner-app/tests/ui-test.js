@@ -1323,6 +1323,25 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8ib. Книги: обкладинка за ISBN з Open Library');
+  {
+    const q = await ctx.newPage(); const ei = []; q.on('pageerror', e => ei.push(e.message)); const asked = [];
+    await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
+      { volumeInfo: { title: 'Ліки від кохання та інші оповіді психотерапевта', authors: ['Irvin Yalom'], language: 'uk', industryIdentifiers: [{ type: 'ISBN_10', identifier: '6171222704' }, { type: 'ISBN_13', identifier: '9786171222700' }] } },
+      { volumeInfo: { title: 'Коли Ніцше плакав', authors: ['Ірвін Ялом'], language: 'uk', industryIdentifiers: [{ type: 'ISBN_13', identifier: '9786171111111' }] } },
+      { volumeInfo: { title: 'Брехуни на кушетці', authors: ['Ірвін Ялом'], language: 'uk' } }] }) }));
+    await q.route('**/covers.openlibrary.org/**', r => { asked.push(r.request().url()); /9786171222700/.test(r.request().url()) ? r.fulfill({ status: 200, contentType: 'image/jpeg', path: path.join(__dirname, 'fixtures', 'product.jpg') }) : r.fulfill({ status: 404, body: '' }); });
+    await q.route('**/openlibrary.org/search**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r = await q.evaluate(async () => (await Books.search('Ліки від кохання')).map(b => ({ t: b.title.slice(0, 12), c: b.cover, i: b.isbn })));
+    ok(r[0].c === 'https://covers.openlibrary.org/b/isbn/9786171222700-L.jpg?default=false' && r.filter(x => x.c).length === 1 && asked.length === 2,
+      'Google без картинки — обкладинку взято з Open Library за ISBN, без ISBN не питаємо ' + JSON.stringify(r) + ' ' + asked.length);
+    const fc = await q.evaluate(async () => { const b = { title: 'X', isbn: '9786171222700' }; return Books.findCover(b); });
+    ok(/9786171222700/.test(fc), '«Знайти обкладинку» спершу пробує ISBN ' + fc);
+    ok(ei.length === 0, 'без JS-помилок (ISBN) ' + ei.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
