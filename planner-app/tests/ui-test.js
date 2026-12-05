@@ -1116,6 +1116,34 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8mv. Мій цикл лише для неї; фільми й серіали');
+  {
+    const q = await ctx.newPage(); const em = []; q.on('pageerror', e => em.push(e.message));
+    await q.route('**/itunes.apple.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ trackName: 'Дюна', releaseDate: '2021-10-21T07:00:00Z', artworkUrl100: 'https://is1.example.com/a/100x100bb.jpg', longDescription: 'Пол Атрід вирушає на Арракіс.', primaryGenreName: 'Фантастика' }] }) }));
+    await q.route('**/api.tvmaze.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ show: { name: 'Dune: Prophecy', premiered: '2024-11-17', image: { original: 'https://static.tvmaze.com/x.jpg' }, summary: '<p>Сестри Бене Ґессерит.</p>', genres: ['Drama'] } }]) }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const cg = await q.evaluate(() => {
+      const tiles = () => $$('.tile[data-page]').map(t => t.dataset.page);
+      S.settings.gender = 'm'; save(); go('more'); const m = tiles();
+      S.settings.gender = 'f'; save(); render(); const f = tiles();
+      S.cycle.periods.push({ id: 'p1', start: addDays(today(), -3), end: '' }); S.settings.gender = 'm'; save();
+      return { m: m.includes('cycle'), f: f.includes('cycle'), movies: f.includes('movies'), calM: cycHidden(), rem: REMINDER_PROVIDERS.flatMap(fn => fn()).filter(r => /^cyc/.test(r.id)).length };
+    });
+    ok(!cg.m && cg.f && cg.movies && cg.calM && cg.rem === 0, '«він» — розділу «Мій цикл» немає (і в календарі, і нагадувань), «вона» — є; плитка «Фільми й серіали» ' + JSON.stringify(cg));
+    await q.evaluate(() => { S.settings.gender = 'f'; S.cycle.periods = []; save(); go('more'); navigate('movies'); A.fab(); }); await q.waitForTimeout(350);
+    await q.fill('#mvQ', 'Дюна'); await q.click('[data-a=movieFind]'); await q.waitForTimeout(400);
+    const mr = await q.evaluate(() => ({ n: $$('#mvRes [data-a=moviePick]').length, t: $('#mvRes').textContent }));
+    ok(mr.n === 2 && /Дюна/.test(mr.t) && /Фільм/.test(mr.t) && /Серіал/.test(mr.t), 'пошук: фільм (iTunes) і серіал (TVMaze) ' + JSON.stringify(mr).slice(0, 160));
+    await q.evaluate(() => { const i = U.movieRes.list.findIndex(x => x.kind === 'series'); A.moviePick({ i }); }); await q.waitForTimeout(300);
+    const mv = await q.evaluate(() => { const m = S.movies[0]; A.movieStatus({ id: m.id, v: 'watching' }); navigate('movie', { id: m.id }); A.movieEp({ id: m.id, d: 1 }); A.movieEp({ id: m.id, d: 1 }); A.movieSeason({ id: m.id });
+      return { kind: m.kind, poster: m.poster, st: m.status, s: m.season, e: m.episode, page: (U.stack.at(-1) || {}).page, desc: m.desc }; });
+    ok(mv.kind === 'series' && mv.poster === 'https://static.tvmaze.com/x.jpg' && mv.st === 'watching' && mv.s === 2 && mv.e === 0 && mv.desc === 'Сестри Бене Ґессерит.', 'серіал додано з постером; «Дивлюсь»: серії й наступний сезон ' + JSON.stringify(mv));
+    const rt = await q.evaluate(() => { const m = S.movies[0]; A.movieStatus({ id: m.id, v: 'done' }); A.movieRate({ id: m.id, n: 4 }); U.stack = []; navigate('movies'); return { r: m.rating, stars: $$('.bk-rate i.on').length }; });
+    ok(rt.r === 4 && rt.stars === 4, 'переглянуто: оцінка видна на картці ' + JSON.stringify(rt));
+    ok(em.length === 0, 'без JS-помилок (цикл/фільми) ' + em.join('; '));
+    await q.close();
+  }
+
   console.log('8b. Улюблені продукти');
   {
     const fx = n => path.join(__dirname, 'fixtures', n);

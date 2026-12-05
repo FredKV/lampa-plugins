@@ -1493,3 +1493,7 @@ details.card.fold { padding: 16px; }
 .avg-card .sum-big { margin-top: 6px; }
 .avg-list { padding: 0 16px; }
 .avg-list .item { min-height: 60px; padding: 8px 0; }
+
+/* фільми й серіали */
+.t-movie { background: #f4ecf6; color: #8a5a96; }
+[data-theme="dark"] .bk-shelf .t-movie { background: var(--chip); color: #e3d3e8; }

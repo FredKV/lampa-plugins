@@ -15,9 +15,10 @@ VIEWS.more = () => {
     ['weather', 'cloud-sun|t-wea', 'Погода', w ? `${Math.round(w.data.current.temperature_2m)}° · ${Weather.place().name}` : 'Прогноз на 7 днів'],
     ['prices', 'package-search|t-price', 'Вигідні продукти', S.recipes.length ? `${S.recipes.length} ${plural(S.recipes.length, 'рецепт', 'рецепти', 'рецептів')} · ${cityName(priceCity())}` : 'Страва → де купити дешевше'],
     ['books', 'book-open|t-book', 'Книги', (() => { const r = Books.list('reading'), w = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : w.length ? `${w.length} хочу прочитати` : 'Що почитати'; })()],
+    ['movies', 'clapperboard|t-movie', 'Фільми й серіали', (() => { const w = Movies.list('watching'), h = Movies.list('want'); return w.length ? `Дивлюсь: ${w[0].title}` : h.length ? `${h.length} хочу подивитися` : 'Що подивитися'; })()],
     ['week', 'calendar-check-2|t-week', 'Підсумок тижня', 'Витрати, цілі, що далі'],
     ['cycle', 'flower-2|t-cyc', 'Мій цикл', cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу']
-  ];
+  ].filter(t => t[0] !== 'cycle' || userGender() === 'f');
   // the red dot on «Ще» comes from goals waiting for today — the same mark sits on their tile
   const nag = { goals: S.goals.length ? Goals.late().length : 0 };
   return `<div class="tiles">${tiles.map(t => { const [ic, tone] = t[1].split('|'); return `<button class="tile ${nag[t[0]] ? 'has-nag' : ''}" data-a="go" data-page="${t[0]}">
@@ -315,6 +316,7 @@ document.addEventListener('click', e => {
   const fn = A[el.dataset.a];
   if (fn) { e.preventDefault(); e.stopPropagation(); Promise.resolve().then(() => fn(el.dataset, el, e)).catch(err => { console.error(err); toast('Помилка: ' + err.message); }); }
 });
+document.addEventListener('input', e => { if (e.target.id === 'movieSearch') { U.movieQ = e.target.value; clearTimeout(window.__mq); window.__mq = setTimeout(() => { render(); const el = $('#movieSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 300); } });
 document.addEventListener('input', e => { if (e.target.id === 'bookSearch') { U.bookQ = e.target.value; clearTimeout(window.__bq); window.__bq = setTimeout(() => { render(); const el = $('#bookSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 300); } });
 document.addEventListener('input', e => { if (e.target.id === 'favSearch') { U.favQ = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const el = $('#favSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 300); } });
 document.addEventListener('input', e => { if (e.target.id === 'finSearch') { U.finFilter.q = e.target.value; clearTimeout(window.__fs); window.__fs = setTimeout(() => { render(); const el = $('#finSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 400); } });

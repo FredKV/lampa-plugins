@@ -1,4 +1,6 @@
 'use strict';
+/** «Мій цикл» лише для неї: у «він» розділ і позначки циклу сховані (дані не зникають) */
+const cycHidden = () => S.cycle.hide || userGender() !== 'f';
 /* =====================================================================
    Календар: події, плани, дні народження, менструальний цикл
    ===================================================================== */
@@ -68,7 +70,7 @@ const Cycle = {
     return { line, day: this.cycleDay(), next: nx, ovu, ongoing: on };
   },
   todayLine() {
-    if (S.cycle.hide) return '';
+    if (cycHidden()) return '';
     const s = this.status(); if (!s) return '';
     return `<div class="item" data-a="go" data-page="cycle"><div class="emoji sm" style="background:var(--period-bg)">🌸</div>
       <div class="grow"><div class="title">${esc(s.line)}</div><div class="meta">${s.day ? `${s.day}-й день циклу · ` : ''}прогноз орієнтовний</div></div></div>`;
@@ -88,7 +90,7 @@ const Cycle = {
   }
 };
 REMINDER_PROVIDERS.push(() => {
-  if (!S.cycle.remind || !S.cycle.periods.length) return [];
+  if (!S.cycle.remind || !S.cycle.periods.length || userGender() !== 'f') return [];
   const nx = Cycle.next(); if (!nx || nx.late > 0) return [];
   const days = S.cycle.remindDays || 0;
   return [{ id: 'cycle-next', at: at9(addDays(nx.date, -days)), title: '🌸 Цикл', text: days ? `Орієнтовно через ${days} ${plural(days, 'день', 'дні', 'днів')} почнеться менструація.` : 'Орієнтовно сьогодні почнеться менструація.' }];
@@ -127,7 +129,7 @@ function dayData(date, cmap) {
   const evs = S.events.filter(e => repeatsOn(e.date, e.repeat, date)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
   const tasks = S.tasks.filter(t => t.due === date || (t.repeat && !t.done && t.due && date > t.due && repeatsOn(t.due, t.repeat, date)));
   const bds = Birthdays.onDate(date);
-  const cyc = !S.cycle.hide && cmap ? cmap[date] : '';
+  const cyc = !cycHidden() && cmap ? cmap[date] : '';
   return { evs, tasks, bds, cyc };
 }
 const CYC_LABEL = { period: '🩸 Менструація', predicted: '🩸 Очікувана менструація (прогноз)', ovulation: '🌱 Орієнтовна овуляція', fertile: '🌿 Фертильне вікно (прогноз)' };
@@ -197,7 +199,7 @@ function calWeekView(cmap, showCycle) {
 }
 
 VIEWS.calendar = () => {
-  const showCycle = !S.cycle.hide && S.cycle.periods.length > 0;
+  const showCycle = !cycHidden() && S.cycle.periods.length > 0;
   const cmap = showCycle ? Cycle.map() : {};
   const tdy = today(), week = U.calView === 'week';
   if (week && !U.calWeek) U.calWeek = mondayOf(U.calSel || tdy);
@@ -255,7 +257,7 @@ function closeDayPop() {
 }
 function dayPopover(date, cell) {
   closeDayPop();
-  const showCycle = !S.cycle.hide && S.cycle.periods.length > 0;
+  const showCycle = !cycHidden() && S.cycle.periods.length > 0;
   const list = dayDetails(date, showCycle ? Cycle.map() : {});
   const bg = document.createElement('div'); bg.id = 'dayPopBg'; bg.className = 'daypop-bg'; bg.dataset.a = 'popClose';
   const pop = document.createElement('div'); pop.id = 'dayPop'; pop.className = 'daypop'; pop.setAttribute('role', 'dialog');
@@ -279,7 +281,7 @@ function dayPopover(date, cell) {
 window.addEventListener('scroll', () => closeDayPop(), { passive: true });
 
 function daySheet(date) {
-  const showCycle = !S.cycle.hide && S.cycle.periods.length > 0;
+  const showCycle = !cycHidden() && S.cycle.periods.length > 0;
   const cmap = showCycle ? Cycle.map() : {};
   const dd = dayData(date, cmap), tdy = today();
   const spent = S.tx.filter(t => t.date === date && t.type === 'exp').reduce((a, t) => a + t.amount, 0);

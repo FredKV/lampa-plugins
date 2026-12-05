@@ -80,7 +80,7 @@ const DEF = {
   tasks: [], events: [], tx: [], shop: [], recipes: [],
   customCats: [], budget: { total: 0, cats: {} },
   cycle: { periods: [], remind: true, remindDays: 2, hide: false },
-  people: [], wishes: [], favs: [], debts: [], goals: [], bills: [], books: [],
+  people: [], wishes: [], favs: [], debts: [], goals: [], bills: [], books: [], movies: [],
   prices: { city: '', stores: null, lastRun: null },
   weather: { mode: 'auto', place: null },
   settings: { model: 'gemini-2.5-flash', theme: 'auto', name: '', pin: '', bio: false, notif: true, avatar: '', tone: 'spicy' }
@@ -147,7 +147,7 @@ function migrate(d) {
   out.cycle = { ...DEF.cycle, ...(d.cycle || {}) };
   out.prices = { ...DEF.prices, ...(d.prices || {}) };
   out.weather = { ...DEF.weather, ...(d.weather || {}) };
-  ['tasks', 'events', 'tx', 'shop', 'recipes', 'customCats', 'people', 'wishes', 'favs', 'debts', 'goals', 'bills', 'books'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+  ['tasks', 'events', 'tx', 'shop', 'recipes', 'customCats', 'people', 'wishes', 'favs', 'debts', 'goals', 'bills', 'books', 'movies'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   out.v = SCHEMA;
   return out;
 }
@@ -194,7 +194,7 @@ function go(tab) {
 const TAB_SUBS = { calendar: 'Календар', finance: 'Твій простір', shop: 'Список і ціни', more: 'Усе важливе' };
 const PAGE_SUBS = { birthdays: 'Памʼятні дати', person: 'День народження', goals: 'Фокус і регулярність', goal: 'Ціль', wishes: 'Бажання й накопичення', wish: 'Хотілка',
   favs: 'Швидкий доступ', fav: 'Улюблений продукт', favNew: 'Новий продукт', weather: 'Прогноз', prices: 'Порівняння цін', recipe: 'Рецепт', priceResults: 'Де купити',
-  books: 'Моя бібліотека', book: 'Книга', week: 'Твій тиждень', cycle: 'Приватне відстеження', debt: 'Борги', bills: 'Фінанси', shopDish: 'Покупки' };
+  books: 'Моя бібліотека', book: 'Книга', movies: 'Моя кінотека', movie: 'Фільм чи серіал', week: 'Твій тиждень', cycle: 'Приватне відстеження', debt: 'Борги', bills: 'Фінанси', shopDish: 'Покупки' };
 function renderHeader(title, actions, page, sub0) {
   const head = $('#top');
   if (title !== undefined) {
