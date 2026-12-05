@@ -54,13 +54,30 @@ async function coverFromPages(urls, direct = '', portrait = false) {
   return cands.find((u, k) => ok[k]) || '';
 }
 
+/** Google Books. Без ключа всі застосунки світу ділять один денний ліміт Google — коли він вичерпаний (429),
+ *  повторюємо з ключем проєкту ЛАД (у ньому має бути увімкнений Books API); на сьогодні запамʼятовуємо, щоб не чекати двічі. */
+async function gBooks(q) {
+  const base = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&maxResults=12&printType=books';
+  const day = today(); let flag = ''; try { flag = localStorage.getItem('lad.gbq') || ''; } catch (e) { }
+  const key = typeof FB !== 'undefined' && FB.key ? FB.key : '';
+  if (flag !== day || !key) {
+    const r = await http('GET', base);
+    if (!(r.status === 429 || r.status === 403) || !key) return r;
+    try { localStorage.setItem('lad.gbq', day); } catch (e) { }
+  }
+  const k = await http('GET', base + '&key=' + key);
+  if (k.status === 200) return k;
+  if (flag === day) { const r = await http('GET', base); if (r.status === 200) { try { localStorage.removeItem('lad.gbq'); } catch (e) { } return r; } }
+  return { status: 429, text: '' };
+}
 const Books = {
   list: st => (S.books || []).filter(b => b.status === st).sort((a, b) => (b.added || 0) - (a.added || 0)),
   /** Google Books first, Open Library when it finds little; returns [{title, authors, year, pages, desc, cover}] */
   async search(q) {
     const out = []; let offline = false;
-    const g = await http('GET', 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&maxResults=12&printType=books');
+    const g = await gBooks(q);
     if (g.status === 0) offline = true;
+    const busy = g.status === 429 || g.status === 403;
     try {
       (JSON.parse(g.text).items || []).forEach(it => {
         const v = it.volumeInfo || {}; if (!v.title) return;
@@ -68,7 +85,7 @@ const Books = {
           pages: +v.pageCount || 0, desc: stripHtml(v.description), cover: httpsUrl(v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)), genre: (v.categories || [])[0] || '' });
       });
     } catch (e) { }
-    if (out.length < 4) {
+    if (out.length < 4 || busy) {
       const o = await http('GET', 'https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median,first_publish_year&q=' + encodeURIComponent(q));
       if (o.status !== 0) offline = false;
       try {
@@ -84,7 +101,7 @@ const Books = {
       if (!prev || score(b) > score(prev)) seen.set(k, b);
     });
     const res = [...seen.values()].sort((a, b) => (b.cover ? 1 : 0) - (a.cover ? 1 : 0)).slice(0, 10);
-    res.offline = offline && !res.length;
+    res.offline = offline && !res.length; res.busy = busy;
     return res;
   },
   /** книга, якої немає в каталогах: ШІ шукає в інтернеті (спершу Gemini з пошуком Google, потім Claude) */
@@ -220,7 +237,7 @@ function bookAddSheet(q = '') {
     <div id="bkRes">${r && r.loading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю книгу…</span></div>`
       : r && r.list ? (r.list.length ? `<div class="list">${r.list.map((b, i) => `<div class="item" data-a="bookPick" data-i="${i}">${bookCover(b, 's')}
           <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(b.title)}</div><div class="meta">${esc([b.authors, b.year, b.pages ? pagesTxt(b.pages) : ''].filter(Boolean).join(' · '))}</div>${b.web ? `<div class="meta bk-web">${lic('globe', 13)}знайдено в інтернеті${b.publisher ? ' · ' + esc(b.publisher) : ''}</div>` : ''}</div></div>`).join('')}</div>`
-        : r.webLoading ? '' : `<div class="small muted" style="margin:6px">${r.list.offline ? 'Немає підключення до інтернету.' : r.webDone ? 'Ні в каталогах, ні в інтернеті нічого не знайшлось.' : 'У каталогах нічого не знайшлось.'}</div>`)
+        : r.webLoading ? '' : `<div class="small muted" style="margin:6px">${r.list.offline ? 'Немає підключення до інтернету.' : r.webDone ? 'Ні в каталогах, ні в інтернеті нічого не знайшлось.' : 'У каталогах нічого не знайшлось.'}${r.list.busy ? ' Каталог Google зараз перевантажений — спробуйте трохи згодом або додайте книгу без пошуку.' : ''}</div>`)
         + (r.webLoading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю в інтернеті…</span></div>`
           : !r.webDone && !r.list.offline && AI.has() ? `<button class="btn ghost card-btn" style="margin-top:10px" data-a="bookWeb">${lic('globe', 18)}Немає потрібної? Шукати в інтернеті</button>` : '')
         + (r.q ? `<button class="btn ghost card-btn" style="margin-top:10px" data-a="bookManual">Додати «${esc(r.q.slice(0, 40))}» без пошуку</button>` : '') : ''}</div>`,
@@ -261,7 +278,7 @@ Object.assign(A, {
     try { found = await Books.webFind(res.q, !!(r0 && r0.q)); } catch (e) { res.webErr = e.message; } // авто — лише Gemini; кнопка — і Claude
     if (U.bookRes !== res) return;
     res.webLoading = false; res.webDone = true; res.webList = found;
-    if (!res.loading) { const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline; }
+    if (!res.loading) { const list = res.list || []; res.list = [...found, ...list]; res.list.offline = list.offline; res.list.busy = list.busy; }
     bookAddSheet(res.q);
   },
   bookPick: d => { const b = U.bookRes && U.bookRes.list && U.bookRes.list[+d.i]; if (b) bookAdd(b); },

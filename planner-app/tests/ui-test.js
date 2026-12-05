@@ -1212,6 +1212,25 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8gq. Книги: ліміт Google вичерпано');
+  {
+    const q = await ctx.newPage(); const eg = []; q.on('pageerror', e => eg.push(e.message));
+    const seen = [];
+    await q.route('**/www.googleapis.com/books/**', r => {
+      const u = r.request().url(); seen.push(/[?&]key=/.test(u) ? 'key' : 'free');
+      if (!/[?&]key=/.test(u)) return r.fulfill({ status: 429, contentType: 'application/json', body: '{"error":{"code":429,"message":"Quota exceeded"}}' });
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ volumeInfo: { title: 'Щось не так з Елайзою', authors: ['Іларіон Павлюк'], imageLinks: { thumbnail: 'http://books.google.com/x.jpg' } } }] }) });
+    });
+    await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r1 = await q.evaluate(async () => (await Books.search('Що не так з елайзою')).map(b => b.title));
+    ok(r1[0] === 'Щось не так з Елайзою' && seen.join() === 'free,key', 'спільний ліміт Google вичерпано — повтор із ключем ЛАД знаходить книгу ' + JSON.stringify(r1) + ' ' + seen.join());
+    seen.length = 0; await q.evaluate(() => Books.search('Моя бабуся просить їй вибачити'));
+    ok(seen.join() === 'key', 'далі сьогодні — одразу з ключем, без зайвого запиту ' + seen.join());
+    ok(eg.length === 0, 'без JS-помилок (ліміт Google) ' + eg.join('; '));
+    await q.close();
+  }
+
   console.log('8sv. Заощадження безкоштовного ліміту ШІ');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
