@@ -1156,7 +1156,7 @@ async function pickDate(p, id, v) {
     ok(await q.evaluate(() => /Йогурт грецький/.test($('#fvRes').textContent)), 'пошук за назвою знаходить товар з картинкою');
     await q.fill('#fvQ', '4820000000017'); await q.click('[data-a=favFind]'); await q.waitForTimeout(500);
     await q.click('#fvRes [data-a=favPick] >> nth=0'); await q.waitForTimeout(300);
-    const fv = await q.evaluate(() => ({ f: S.favs[0], page: (U.stack.at(-1) || {}).page, hero: !!$('.fav-hero img') }));
+    const fv = await q.evaluate(() => ({ f: S.favs[0], page: (U.stack.at(-1) || {}).page, hero: !!$('.fav-hero .fav-th') }));
     ok(fv.f && /Галичина 2,5%/.test(fv.f.name) && fv.f.code === '4820000000017' && fv.f.img && fv.page === 'fav' && fv.hero, 'за штрих-кодом знайдено товар, додано з картинкою ' + JSON.stringify(fv.f && { n: fv.f.name, c: fv.f.code }));
     const ls = await q.evaluate(() => { U.stack = []; navigate('favs'); return { rows: $$('.fav-list .fav-card').length, img: !!$('.fav-list .fav-th img') }; });
     ok(ls.rows === 1 && ls.img, 'список улюблених — у стовпчик, картинка зліва ' + JSON.stringify(ls));
