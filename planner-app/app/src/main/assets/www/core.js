@@ -736,7 +736,10 @@ function syncReminders() {
   if (S.settings.notif) {
     REMINDER_PROVIDERS.forEach(f => { try { list = list.concat(f()); } catch (e) { console.error(e); } });
     const now = Date.now(), horizon = now + 120 * 86400000;
-    list = list.filter(r => r.at > now && r.at < horizon).sort((a, b) => a.at - b.at).slice(0, 300);
+    list = list.filter(r => r.at > now && r.at < horizon).sort((a, b) => a.at - b.at);
+    // місць у телефоні — 300: спершу всі звичайні нагадування, а щогодинні повтори цілей (nag) — лише на вільні місця
+    const main = list.filter(r => !r.nag).slice(0, 300), extra = list.filter(r => r.nag).slice(0, 300 - main.length);
+    list = main.concat(extra).sort((a, b) => a.at - b.at);
   }
   Bridge.setReminders(JSON.stringify(list));
 }

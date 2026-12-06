@@ -11,13 +11,26 @@ const MILESTONES = [[1, '🌱', 'Перший день'], [3, '✨', '3 дні']
   [60, '🥈', '2 місяці'], [90, '🥇', '3 місяці'], [180, '💎', 'Пів року'], [365, '👑', 'Рік']];
 
 const NAG = {
+  /* жорсткий тон: звичка ще не відмічена */
   spicy: [
-    t => `«${t}» досі без галочки. ${G('Незібраний ти долбойоб', 'Незібрана ти долбойобка')} 😂 Давай, ворушись!`,
-    t => `Бубочка пульсує, совість гризе 🫠 «${t}» саме себе не зробить.`,
-    t => `Знову «з понеділка почну»? 😏 «${t}» — сьогодні, а не колись.`,
-    t => `Агов, ледащо! 🦥 «${t}» чекає. Відміть — і я відчеплюсь.`,
-    t => `Ще трохи — і я почну розповідати всім, що ти здуваєшся 😤 «${t}»!`,
-    t => `Диван тебе не похвалить 🛋 А я похвалю — після «${t}».`
+    t => `«${t}» досі без галочки. ${G('Незібраний ти долбойоб', 'Незібрана ти долбойобка')} 😂 Ворушись!`,
+    t => `Ну шо, ${G('герой', 'героїня')} дивана? 🛋 «${t}» саме себе не зробить, бля.`,
+    t => `Знову «з понеділка»? 😏 Хуй там. «${t}» — сьогодні.`,
+    t => `Агов, ${G('ледащо', 'ледащице')}! 🦥 «${t}» чекає. Відміть — і я відчеплюсь. Може.`,
+    t => `Я все бачу 👀 «${t}» не зроблено. Соромно, ${G('засранцю', 'засранко')}.`,
+    t => `Це ж не ракету запустити 🚀 «${t}» — піднімай сраку й роби.`,
+    t => `Твоє майбутнє «я» дивиться на тебе і плаче 😭 «${t}», бля!`,
+    t => `Шо, знову ${G('злився', 'злилась')}? 🫠 «${t}» досі висить.`,
+    t => `Ти ж ${G('обіцяв', 'обіцяла')} собі. Сам${G('', 'а')} собі пиздиш? «${t}» чекає.`,
+    t => `Нагадую вже хтозна-який раз 🤡 «${t}» — ну скільки можна?`,
+    t => `Навіть кіт уже щось зробив сьогодні 🐱 А ти? «${t}».`,
+    t => `${G('Чемпіон', 'Чемпіонка')} світу з відкладання на потім 🏆 «${t}» досі не зроблено.`,
+    t => `Йобаний стид 🙈 «${t}» ще не зроблено. Давай уже.`,
+    t => `Ще одна година в мінус ⏰ «${t}» — зараз, а не «трохи пізніше».`,
+    t => `Скролити телефон ти можеш, а «${t}» — ні? 📱🤦`,
+    t => `Мама б тобою не пишалась. Жартую. Але «${t}» таки зроби 😈`,
+    t => `Слабо? 😏 Доведи, що ти не ${G('ганчірка', 'ганчірка')}: «${t}» — прямо зараз.`,
+    t => `Відмазки приймаються до… ніколи 🙅 «${t}», вперед.`
   ],
   soft: [
     t => `Не забудь сьогодні про «${t}» 🌱`,
@@ -25,6 +38,45 @@ const NAG = {
     t => `Знайди хвилинку для «${t}» — ти молодець ✨`
   ]
 };
+/* жорсткий тон для «кинути»: перше за день — підбадьорити (n — днів без зривів) */
+const QUIT_PUSH = [
+  n => `${n} ${plural(n, 'день', 'дні', 'днів')} без зривів — ти ${G('звір', 'звірюка')} 🐺 Не просри це сьогодні.`,
+  n => `${n} ${plural(n, 'день', 'дні', 'днів')} тримаєшся, ${G('красень', 'красуня')} 💪 Сьогодні теж не будь ${G('слабаком', 'слабачкою')}.`,
+  n => `${n} ${plural(n, 'день', 'дні', 'днів')} — це не жарти, бля 👑 Протримайся — завтра буде ${n + 1}.`,
+  n => `Захочеться зірватись — згадай ці ${n} ${plural(n, 'день', 'дні', 'днів')}. Шкода ж їх проїбати 😤`,
+  n => `${n} ${plural(n, 'день', 'дні', 'днів')} ${G('чистий', 'чиста')}! Голова ясніша, кишеня повніша 🔥 Тримай планку.`
+];
+/* …а на другий день після зриву (0 днів) */
+const QUIT_RESTART = [
+  () => `Вчора ${G('обісрався', 'обісралась')} — сьогодні доведи, що ти не ганчірка 💪`,
+  () => `Новий відлік. Нуль днів — і це твій шанс. Не проїби його 😤`,
+  () => `Зірвався — не здох. Сьогодні тримаєшся, ${G('зрозумів', 'зрозуміла')}? 👊`
+];
+/* …а далі, поки день не відмічено, — тролити */
+const QUIT_TROLL = [
+  t => `Чого не відмічаєш «${t}»? 🤨 Вже ${G('зірвався', 'зірвалась')} і ховаєшся?`,
+  t => `Я чекаю галочку «${t}» 👀 Нема галочки — значить ${G('слабак', 'слабачка')}?`,
+  t => `Тримаєшся чи вже ні? Відміть, не ссикуй 😏`,
+  t => `${G('Зірвався', 'Зірвалась')} — так і скажи. Ні — тисни «✓». Не будь ганчіркою 🙄`,
+  t => `Тиша підозріла 🕵️ «${t}» досі без відмітки. Шо ти там робиш?`,
+  t => `Відміть уже «${t}», бо подумаю, що ти ${G('здувся', 'здулась')} 🎈`
+];
+/* натиснув «Зірвався» (жорсткий тон); n — скільки днів було до зриву */
+const SLIP_ROAST = [
+  n => `Ай бля, ну ти і ${G('слабак', 'слабачка')} 🤦 ${n ? `${n} ${plural(n, 'день', 'дні', 'днів')} коту під хвіст.` : ''} Завтра — з нуля, і без соплів.`,
+  n => `Ну ти й лошара 😑 ${n ? `${n} ${plural(n, 'день', 'дні', 'днів')} тримав${G('ся', 'ась')} — і на тобі.` : ''} Збирайся, завтра тримаєшся.`,
+  n => `Пиздець 🤡 ${G('Зірвався', 'Зірвалась')}. Ну шо, ${G('кайфанув', 'кайфанула')}? Завтра назад у стрій.`,
+  n => `Ех ти… знову ${G('злився', 'злилась')} 🫠 Але ${G('злився', 'злилась')} — не здох. Завтра тримайся.`,
+  n => `Ай бля ну ти і… 🤦 Слів нема. Завтра покажи, що це була випадковість.`
+];
+/* відмітив у жорсткому тоні */
+const SPICY_DONE = [
+  () => `Ну нарешті, бля! 🙌 Не так${G('ий', 'а')} вже ти й безнадійн${G('ий', 'а')}.`,
+  () => `Відмічено ✓ Можеш же, коли захочеш 😏`,
+  () => `О, ${G('ожив', 'ожила')}! ✓ Так тримати.`,
+  () => `Красава ✓ Хоч щось сьогодні ${G('зробив', 'зробила')} 😎`
+];
+const spicy = () => S.settings.tone === 'spicy';
 const PRAISE = [
   n => `Ти ${G('неймовірний', 'неймовірна')}! Уже ${n} ${plural(n, 'день', 'дні', 'днів')} 🏆`,
   n => `${n} ${plural(n, 'день', 'дні', 'днів')} сили волі! Пишаюсь тобою 💚`,
@@ -168,7 +220,7 @@ PAGES.goals = () => {
     ${segUI('goalView', [['today', 'Сьогодні'], ['goals', 'Цілі'], ['habits', 'Звички']])}
     ${list.length ? `<div class="list">${list.map(goalRow).join('')}</div>` : S.goals.length ? emptyCard('trophy', v === 'goals' ? 'Ціль-відмова: «Кинути курити», «Без солодкого».' : 'Звичка: «Читати 30 хв щодня», «Вода зранку».', { label: 'Додати ціль', attrs: 'data-a="goalNew"' }, 'Тут поки порожньо') : emptyCard('trophy', 'Додайте звичку («Читати 30 хв щодня») або ціль-відмову («Кинути курити») — і відмічайте щодня.', { label: 'Додати ціль', attrs: 'data-a="goalNew"' }, 'Цілей ще немає')}
     <div class="card st-card set-card" style="margin-top:12px">
-      <div class="switch"><span class="ic-sq ic-heart">${lic('bell')}</span><div class="grow"><b>Жорсткі нагадування</b><div class="small muted">${S.settings.tone === 'spicy' ? 'Буду соромити, поки не відмітиш 😈' : 'Лагідно нагадаю'}</div></div>${toggleHtml('gTone', S.settings.tone === 'spicy').replace('data-a="toggle"', 'data-a="goalTone"')}</div></div>`
+      <div class="switch"><span class="ic-sq ic-heart">${lic('bell')}</span><div class="grow"><b>Жорсткі нагадування</b><div class="small muted">${S.settings.tone === 'spicy' ? 'Щогодини й без цензури, поки не відмітиш 😈' : 'Лагідно нагадаю раз на день'}</div></div>${toggleHtml('gTone', S.settings.tone === 'spicy').replace('data-a="toggle"', 'data-a="goalTone"')}</div></div>`
   };
 };
 FABS.goals = () => goalSheet();
@@ -275,11 +327,12 @@ function goalText(g) {
   const n = Goals.streak(g); return `🎯 ${g.title}${g.min ? ` (мінімум ${g.min})` : ''}: серія ${n} ${plural(n, 'день', 'дні', 'днів')} поспіль 🔥`;
 }
 
-/* nagging notifications: at the chosen time, then every 2 h until 22:00, until it's checked */
+/* нагадування: лагідно — раз на день о вибраній годині;
+   жорстко — о вибраній годині й далі ЩОГОДИНИ до 23:00, поки день не відмічено (і для «кинути» теж: спершу підбадьорити, потім тролити) */
 REMINDER_PROVIDERS.push(() => {
-  const out = [], tone = S.settings.tone === 'spicy' ? 'spicy' : 'soft';
+  const out = [], hard = spicy(), tone = hard ? 'spicy' : 'soft';
   S.goals.filter(g => g.time).forEach(g => {
-    const [h, m] = g.time.split(':').map(Number);
+    const [h, m] = g.time.split(':').map(Number), quit = g.type === 'quit';
     for (let k = 0; k < 7; k++) {
       const d = addDays(today(), k);
       if (Goals.doneOn(g, d) || Goals.slipOn(g, d) || !Goals.started(g, d)) continue;
@@ -288,16 +341,21 @@ REMINDER_PROVIDERS.push(() => {
         if (Goals.left(g, d) <= 0) continue;
         urgent = Goals.urgent(g, d);
       }
-      for (let hh = h, i = 0; hh <= 22 && i < 5; hh += 2, i++) {
+      const days = Goals.run(g) + k; // днів без зривів на той день
+      for (let hh = h, i = 0; hh <= 23 && i < 10; hh++, i++) {
         const t = parseYmd(d); t.setHours(hh, i ? 0 : m, 0, 0);
         const seed = seedOf(g.id + d + i);
-        const text = g.type === 'quit'
-          ? `Уже ${Goals.run(g) + k} ${plural(Goals.run(g) + k, 'день', 'дні', 'днів')} без зривів! Відміть сьогоднішній день 💚`
+        const text = quit
+          ? (!hard ? (days ? `Уже ${days} ${plural(days, 'день', 'дні', 'днів')} без зривів! Відміть сьогоднішній день 💚` : 'Новий відлік — протримайся сьогодні 💚')
+            : i === 0 ? (days ? pick(QUIT_PUSH, seed)(days) : pick(QUIT_RESTART, seed)()) : pick(QUIT_TROLL, seed)(g.title))
           : Goals.periodic(g) && !urgent ? `${Goals.perThis(g)[0].toUpperCase() + Goals.perThis(g).slice(1)} ще ${timesTxt(Goals.left(g, d))} — може, сьогодні? 💪`
           : pick(NAG[tone], seed)(g.title);
         out.push({ id: `goal-${g.id}-${d}-${i}`, at: t.getTime(), title: `${goalIconTxt(g)} ${g.title}`, text, goal: g.id, date: d,
-          a1: '✓ Відмітити', a2: g.type === 'quit' ? G('Зірвався', 'Зірвалась') : '' });
-        if (g.type === 'quit' || tone === 'soft' || !urgent) break; // only spicy habits that can't wait nag repeatedly
+          a1: '✓ Відмітити', a2: quit ? G('Зірвався', 'Зірвалась') : '',
+          // що сказати після натискання кнопки в самому сповіщенні
+          t1: hard ? (quit ? `${days + 1} ${plural(days + 1, 'день', 'дні', 'днів')}! ` : '') + pick(SPICY_DONE, seed)() : '',
+          t2: hard && quit ? pick(SLIP_ROAST, seed)(days) : '', ...(i ? { nag: 1 } : {}) });
+        if (!hard || !urgent || k > 2) break; // лагідно — раз на день; жорстко — щогодини (повтори — лише на 3 найближчі дні)
       }
     }
   });
@@ -309,7 +367,7 @@ Object.assign(A, {
   goalOpen: d => navigate('goal', { id: d.id }),
   goalEdit: d => goalSheet(d.id),
   goalShare: d => { const g = S.goals.find(x => x.id === d.id); if (g) shareText(goalText(g)); },
-  goalTone: () => { S.settings.tone = S.settings.tone === 'spicy' ? 'soft' : 'spicy'; save(); render(); toast(S.settings.tone === 'spicy' ? 'Окей, буду жорсткою 😈' : 'Буду лагідною 🌸'); },
+  goalTone: () => { S.settings.tone = S.settings.tone === 'spicy' ? 'soft' : 'spicy'; save(); render(); toast(S.settings.tone === 'spicy' ? 'Окей, тепер без жалю 😈 Щогодини, поки не відмітиш' : 'Буду лагідною 🌸'); },
   goalCheck: d => {
     const g = S.goals.find(x => x.id === d.id); if (!g) return;
     g.log = g.log || {}; const t = d.d && d.d <= today() ? d.d : today();
@@ -325,6 +383,7 @@ Object.assign(A, {
     }
     const n = g.type === 'quit' ? Goals.run(g) : Goals.streak(g);
     const m = MILESTONES.find(x => x[0] === n);
+    if (spicy() && !m) { toast(`${pick(SPICY_DONE, seedOf(g.id + t))()} ${g.type === 'quit' ? `${n} ${plural(n, 'день', 'дні', 'днів')} без зривів` : `Серія: ${n} 🔥`}`); return; }
     toast(m ? `${m[1]} Досягнення «${m[2]}»! ${pick(PRAISE, seedOf(g.id + t))(n)}` : g.type === 'quit' ? pick(PRAISE, seedOf(g.id + t))(n) : `Виконано ✓ Серія: ${n} 🔥`);
   },
   goalTimes: d => {
@@ -336,11 +395,12 @@ Object.assign(A, {
     const g = S.goals.find(x => x.id === d.id); if (!g) return;
     const t = today(); g.slips = g.slips || {};
     if (g.slips[t]) { delete g.slips[t]; save(); render(); toast('Зрив прибрано'); return; }
+    const was = Goals.run(g); // днів без зривів до цього зриву
     g.slips[t] = 1; if (g.log) delete g.log[t];
     save(); render(); if (typeof haptic === 'function') haptic('heavy');
     const n = Goals.clean(g);
     openSheet(`<h2>Зрив відмічено</h2>
-      <div class="muted" style="margin:-4px 0 14px">Сьогоднішній день позначено червоним. Буває 💚 ${n ? `Усього ${n} ${plural(n, 'день', 'дні', 'днів')} без зривів — уже твоя перемога.` : ''}</div>
+      <div class="muted" style="margin:-4px 0 14px">${spicy() ? pick(SLIP_ROAST, seedOf(g.id + t))(was) : `Сьогоднішній день позначено червоним. Буває 💚 ${n ? `Усього ${n} ${plural(n, 'день', 'дні', 'днів')} без зривів — уже твоя перемога.` : ''}`}</div>
       <div class="btns two"><button class="btn ghost card-btn" data-a="goalSlipReset" data-id="${g.id}">Почати спочатку</button><button class="btn" data-a="goalSlipKeep">Продовжити</button></div>`);
   },
   goalSlipKeep: () => { closeSheet(); toast('Рахунок продовжується — завтра новий день 💪'); },

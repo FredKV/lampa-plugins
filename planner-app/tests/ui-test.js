@@ -377,7 +377,7 @@ async function pickDate(p, id, v) {
     ok(await q.locator('.goal-row .nag-dot').count() === 1 && await q.locator('#tabbar [data-tab=more].nag').count() === 1, 'час нагадування минув, не відмічено — пульсує бубочка і крапка на «Ще»');
     await q.evaluate(() => { S.goals.at(-1).time = '20:00'; save(); render(); });
     const nags = await q.evaluate(() => REMINDER_PROVIDERS.flatMap(f => f()).filter(r => /^goal-/.test(r.id)));
-    ok(nags.length >= 7 && nags.some(n => /долбойоб|ледащо|Диван|совість|понеділка|здуваєшся/.test(n.text)), `жорсткі нагадування, поки не відмічено (${nags.length})`);
+    ok(nags.length >= 7 && nags.some(n => /долбойоб|ледащ|дивана|бля|понеділка|сраку|Йобаний|ганчірк|засран/.test(n.text)), `жорсткі нагадування, поки не відмічено (${nags.length})`);
     await q.click('[data-a=goalCheck]'); await q.waitForTimeout(150);
     ok(await q.evaluate(() => Goals.streak(S.goals[0]) === 1) && await q.locator('#tabbar [data-tab=more].nag').count() === 0, 'відмічено — серія 1, бубочка зникла');
     await q.evaluate(() => { S.goals.push({ id: 'q1', type: 'quit', title: 'Кинути курити', start: addDays(today(), -7), time: '21:00', log: {}, attempts: [], created: Date.now() }); save(); navigate('goal', { id: 'q1' }); });
@@ -1398,6 +1398,30 @@ async function pickDate(p, id, v) {
     await q.click('[data-a=moreToggle][data-v=books]'); await q.waitForTimeout(200);
     ok(await q.evaluate(() => $$('.tile[data-page]').some(t => t.dataset.page === 'books') && S.settings.moreHide.join() === 'prices'), 'увімкнув назад — «Книги» знову в «Ще»');
     ok(eh.length === 0, 'без JS-помилок (розділ «Ще») ' + eh.join('; '));
+    await q.close();
+  }
+
+  console.log('8sp. Жорсткі нагадування: щогодини, підбадьорити «кинути», тролити, після зриву — «ай бля»');
+  {
+    const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r = await q.evaluate(() => {
+      S.settings.gender = 'm'; S.settings.tone = 'spicy';
+      S.goals.push({ id: 'h', type: 'habit', title: 'Біг', per: 'day', log: {}, time: '20:00', created: 1 },
+        { id: 'q', type: 'quit', title: 'Алкоголь', start: addDays(today(), -6), log: {}, slips: {}, time: '20:00', created: 1 }); save();
+      const tm = addDays(today(), 1), all = REMINDER_PROVIDERS.flatMap(f => f()).filter(x => x.goal && x.date === tm);
+      const h = all.filter(x => x.goal === 'h').map(x => new Date(x.at).getHours()), qq = all.filter(x => x.goal === 'q');
+      S.settings.tone = 'soft'; const soft = REMINDER_PROVIDERS.flatMap(f => f()).filter(x => x.goal && x.date === tm).length;
+      S.settings.tone = 'spicy';
+      A.goalRelapse({ id: 'q' }); const roast = $('#sheetBody').textContent;
+      return { h, qn: qq.length, first: qq[0].text, troll: qq[1].text, t1: qq[0].t1, t2: qq[0].t2, soft, roast };
+    });
+    ok(r.h.join() === '20,21,22,23' && r.qn === 4 && r.soft === 2, 'жорстко — щогодини 20…23 (і для «кинути»), лагідно — раз на день ' + JSON.stringify([r.h, r.qn, r.soft]));
+    ok(/7 днів|7 дні/.test(r.first) && !/долбойоб/.test(r.first), '«кинути»: перше — підбадьорити з кількістю днів: ' + r.first);
+    ok(/відміт|галочк|Тиша|ссикуй|Зірвався/i.test(r.troll), '«кинути»: далі, поки не відмічено, — тролить: ' + r.troll);
+    ok(r.t1 && r.t2 && /бля|лошара|Пиздець|злився|Слів нема/.test(r.t2), 'після кнопки в сповіщенні — свій текст (відмітив / зірвався): ' + r.t2);
+    ok(/бля|лошара|Пиздець|злився|Слів нема/.test(r.roast), 'натиснув «Зірвався» в застосунку — «ай бля, ну ти і…»: ' + r.roast.slice(0, 90));
+    ok(es.length === 0, 'без JS-помилок (жорсткі) ' + es.join('; '));
     await q.close();
   }
 

@@ -48,6 +48,8 @@ final class Reminders {
             i.putExtra("gdate", o.optString("date"));
             i.putExtra("a1", o.optString("a1"));
             i.putExtra("a2", o.optString("a2"));
+            i.putExtra("t1", o.optString("t1"));
+            i.putExtra("t2", o.optString("t2"));
         }
         return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -77,13 +79,16 @@ final class Reminders {
         } catch (Exception ignored) {}
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm != null) nm.cancel(i.getIntExtra("nid", 0));
-        android.widget.Toast.makeText(c, "slip".equals(op) ? "Зрив відмічено. Завтра новий день 💚" : "Відмічено ✓", android.widget.Toast.LENGTH_SHORT).show();
+        String say = i.getStringExtra("say"); // свій текст (жорсткий тон) — або звичайний
+        boolean own = say != null && !say.isEmpty();
+        android.widget.Toast.makeText(c, own ? say : "slip".equals(op) ? "Зрив відмічено. Завтра новий день 💚" : "Відмічено ✓", own ? android.widget.Toast.LENGTH_LONG : android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private static android.app.Notification.Action goalBtn(Context c, int nid, String label, String op, Intent src) {
         Intent a = new Intent(c, ReminderReceiver.class).setAction(ACTION_GOAL);
         a.putExtra("goal", src.getStringExtra("goal")); a.putExtra("gdate", src.getStringExtra("gdate"));
         a.putExtra("op", op); a.putExtra("nid", nid);
+        a.putExtra("say", src.getStringExtra("slip".equals(op) ? "t2" : "t1"));
         PendingIntent p = PendingIntent.getBroadcast(c, nid * 2 + ("slip".equals(op) ? 1 : 0), a, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new android.app.Notification.Action.Builder(null, label, p).build();
     }
