@@ -99,7 +99,7 @@ function vShop() {
       return `<button data-a="shopMode" data-v="${v}" class="${md === v ? 'on' : ''}">${t}${n ? `<span class="seg-n">${n}</span>` : ''}</button>`; }).join('')}</div>`;
   const dishes = md === 'dishes' ? shopDishes() : [];
   if (md === 'dishes' ? !dishes.length : !list.length) {
-    const sh = shopSh(), ic = md === 'other' ? 'spray-can' : sh ? 'users' : 'shopping-cart';
+    const sh = shopSh(), ic = md === 'other' ? 'shopping-basket' : sh ? 'users' : 'shopping-cart';
     const t = sh ? (md === 'other' ? 'У спільному немає іншого' : 'Спільний список порожній') : md === 'other' ? 'Тут побутові речі' : md === 'all' ? 'Продуктів ще немає' : 'Страв ще немає';
     const tx = sh ? 'Додайте товар тут або відправте зі списку «Мої» кнопкою ' + lic('user-plus', 14) + ' — його побачить друга людина.'
       : md === 'other' ? 'Мийні засоби, гігієна, речі для дому — усе, що не їжа.' : md === 'all' ? 'Додайте перший продукт до свого списку.' : 'Складіть список продуктів для страви з реальними цінами магазинів. Продукти без страви — у «Продукти».';
@@ -155,8 +155,8 @@ function shopAddSheet(presetDish) {
       // поки людина не обрала вручну — «Продукти/Інше» підказує назва
       $('#sfName', r).addEventListener('input', e => { if (!U.sf.kindSet) setKind('sfKind', guessKind(e.target.value)); }); });
 }
-const kindSwitch = (k, id) => `<div class="kind-sw" id="${id}" role="group" aria-label="Продукти чи інше"><button class="chip ${k === 'food' ? 'on' : ''}" data-a="shopKind" data-k="food" data-for="${id}" aria-label="Продукти">${lic('apple', 17)}</button><button class="chip ${k === 'other' ? 'on' : ''}" data-a="shopKind" data-k="other" data-for="${id}" aria-label="Інше">${lic('spray-can', 17)}</button></div>`;
-const kindChips = (k, id) => `<div class="chips kind-chips" id="${id}"><button class="chip ${k === 'food' ? 'on' : ''}" data-a="shopKind" data-k="food" data-for="${id}">${lic('apple', 16)}Продукти</button><button class="chip ${k === 'other' ? 'on' : ''}" data-a="shopKind" data-k="other" data-for="${id}">${lic('spray-can', 16)}Інше</button></div>`;
+const kindSwitch = (k, id) => `<div class="kind-sw" id="${id}" role="group" aria-label="Продукти чи інше"><button class="chip ${k === 'food' ? 'on' : ''}" data-a="shopKind" data-k="food" data-for="${id}" aria-label="Продукти">${lic('apple', 17)}</button><button class="chip ${k === 'other' ? 'on' : ''}" data-a="shopKind" data-k="other" data-for="${id}" aria-label="Інше">${lic('shopping-basket', 17)}</button></div>`;
+const kindChips = (k, id) => `<div class="chips kind-chips" id="${id}"><button class="chip ${k === 'food' ? 'on' : ''}" data-a="shopKind" data-k="food" data-for="${id}">${lic('apple', 16)}Продукти</button><button class="chip ${k === 'other' ? 'on' : ''}" data-a="shopKind" data-k="other" data-for="${id}">${lic('shopping-basket', 16)}Інше</button></div>`;
 const setKind = (id, k) => $$(`#${id} .chip`).forEach(c => c.classList.toggle('on', c.dataset.k === k));
 const getKind = id => (($(`#${id} .chip.on`) || {}).dataset || {}).k || 'food';
 function sfResHtml() {
