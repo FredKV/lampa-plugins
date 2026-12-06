@@ -175,7 +175,7 @@ function vFinOverview() {
         <button class="nav-btn sm" data-a="finNav" data-d="1" aria-label="Наступний період" ${U.finOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${lic('chevron-right', 14)}</button>
       </div>
       <div class="fin-tiles">
-        <div class="ft"><span>${lic('wallet', 14)}Баланс</span><b class="${st.bal < 0 ? 'red' : ''}">${money(st.bal)}</b><small>загальний ${money(total)}${savedAll > 0 ? ` · з них відкладено ${money(savedAll)}` : ''}</small></div>
+        <div class="ft bal"><span>${lic('wallet', 14)}${({ day: 'За день', week: 'За тиждень', month: 'За місяць' })[segOf('finPer', 'month')]}</span><b class="${st.bal < 0 ? 'red' : ''}">${money(st.bal, true)}</b><small>Баланс усього: ${money(total)}${savedAll > 0 ? `, з них відкладено ${money(savedAll)}` : ''}</small></div>
         <div class="ft g" data-a="finTile" data-v="inc"><span>${lic('arrow-up', 14)}Доходи</span><b class="green">${money(st.inc)}</b></div>
         <div class="ft r" data-a="finTile" data-v="exp"><span>${lic('arrow-down', 14)}Витрати</span><b>${money(st.exp)}</b></div>
         <div class="ft v" data-a="go" data-page="wishes"><span>${lic('target', 14)}Відкладено</span><b class="violet">${money(st.saved)}</b></div>

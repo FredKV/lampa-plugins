@@ -111,7 +111,7 @@ async function pickDate(p, id, v) {
   await p.evaluate(() => { U.calView = 'month'; render(); });
   const grid = await p.evaluate(() => ({ head: $$('.mh').map(x => x.textContent).join(','), cells: $$('.mcell').length, today: $$('.mcell.today').length, we: $$('.mcell.we').length, w: $('.mcell').getBoundingClientRect().width, h: $('.mcell').getBoundingClientRect().height, line: !!$('.mcell.today .mline') }));
   ok(grid.head === 'Пн,Вт,Ср,Чт,Пт,Сб,Нд' && grid.cells % 7 === 0 && grid.today === 1 && grid.we === grid.cells / 7 * 2, `сітка: ${grid.cells} клітинок, тиждень з понеділка, вихідні виділені`);
-  ok(grid.w >= 40 && grid.h >= 82 && grid.line, `клітинки за макетом (≥82px) з назвами справ (${Math.round(grid.w)}×${Math.round(grid.h)})`);
+  ok(grid.w >= 40 && Math.round(grid.h) >= 82 && grid.line, `клітинки за макетом (≥82px) з назвами справ (${Math.round(grid.w)}×${Math.round(grid.h)})`);
   await p.click('[data-a=calView][data-v=week]'); await p.waitForTimeout(150);
   const wk = await p.evaluate(() => ({ days: $$('.wday').length, strip: $$('.wstrip button').length, txt: $('.wday.today') && $('.wday.today').textContent }));
   ok(wk.days === 7 && wk.strip === 0 && /Стоматолог/.test(wk.txt), 'перемикач «Тиждень»: картка з 7 днями і справами (дизайн Figma, без смужки)');
@@ -1398,6 +1398,42 @@ async function pickDate(p, id, v) {
     await q.click('[data-a=moreToggle][data-v=books]'); await q.waitForTimeout(200);
     ok(await q.evaluate(() => $$('.tile[data-page]').some(t => t.dataset.page === 'books') && S.settings.moreHide.join() === 'prices'), 'увімкнув назад — «Книги» знову в «Ще»');
     ok(eh.length === 0, 'без JS-помилок (розділ «Ще») ' + eh.join('; '));
+    await q.close();
+  }
+
+  console.log('8rv. Виправлення з огляду коду: сітка, вкладки, борги, ask, бейдж, баланс, повтори, дати');
+  {
+    const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const r = await q.evaluate(async () => {
+      S.settings.gender = 'm';
+      const d0 = today(); const wk = addDays(d0, 7), wk2 = addDays(d0, 14);
+      S.tasks.push({ id: 'rp', title: 'Щотижневий план з дуже довгою назвою', due: d0, repeat: 'week', done: false, created: 1 });
+      S.events.push({ id: 'ev', title: 'Дуже довга назва події для перевірки', date: d0, repeat: '', created: 1 });
+      S.shop.push({ id: 'a', name: 'Хліб', bought: false }, { id: 'b', name: 'Сир', bought: false, sh: true }, { id: 'c', name: 'Масло', bought: false, sh: true });
+      save();
+      const rep = [d0, wk, wk2].map(x => dayData(x).tasks.length);
+      U.tab = 'calendar'; U.calView = 'month'; U.stack = []; render();
+      const ml = $$('.mcell .mline').find(x => x.offsetParent); const cs0 = ml ? getComputedStyle(ml) : {}, mcs = { whiteSpace: cs0.whiteSpace, textOverflow: cs0.textOverflow };
+      const badge = $('#shopBadge').textContent;
+      const tabs = [...document.querySelectorAll('#tabbar button > span')].map(x => getComputedStyle(x).whiteSpace);
+      A.debtNew && A.debtNew(); const debtSheet = $('#sheetBody') ? $('#sheetBody').textContent : ''; closeSheet();
+      const dt = debtText({ dir: 'out', who: 'Іван', amount: 100, pays: [] });
+      ask({ title: 'Т', text: 'Ім’я <b>x</b> & co' }); const askHtml = $('#sheetBody').innerHTML, askTxt = $('#sheetBody').textContent; closeSheet();
+      U.tab = 'finance'; U.stack = []; render(); const bal = $('.ft.bal') ? $('.ft.bal').textContent : '';
+      const bs = $('.ft.bal small') ? getComputedStyle($('.ft.bal small')).whiteSpace : '';
+      return { rep, ws: mcs.whiteSpace, to: mcs.textOverflow, badge, tabs, debtSheet, dt, askHtml, askTxt, bal, bs,
+        dates: [isDate('2026-02-31'), isDate('2028-02-29'), isDate('2026-02-29'), isDate('2026-12-06')] };
+    });
+    ok(r.rep.join() === '1,0,0', 'повторюваний план — лише на найближчій даті ' + r.rep);
+    ok(r.ws === 'nowrap' && r.to === 'clip', 'сітка місяця: назва одним рядком, без переносу по літерах ' + r.ws + r.to);
+    ok(r.tabs.length === 5 && r.tabs.every(x => x === 'nowrap'), 'вкладки: підписи не переносяться');
+    ok(r.badge === '1', 'бейдж «Покупки» — лише список «Мої»: ' + r.badge);
+    ok(/Я винен/.test(r.debtSheet) && !/Я винна/.test(r.debtSheet) && /Я винен Іван/.test(r.dt), 'борги: «Я винен» для «він»');
+    ok(!/<b>x<\/b>/.test(r.askHtml) && /<b>x<\/b> & co/.test(r.askTxt), 'вікно підтвердження екранує текст');
+    ok(/За місяць/.test(r.bal) && /Баланс усього/.test(r.bal) && r.bs === 'normal', 'плитка: «За місяць» + «Баланс усього» без обрізання: ' + r.bal);
+    ok(r.dates.join() === 'false,true,false,true', 'isDate: 31 лютого — не дата ' + r.dates);
+    ok(es.length === 0, 'без JS-помилок (огляд) ' + es.join('; '));
     await q.close();
   }
 

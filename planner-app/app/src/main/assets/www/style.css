@@ -1405,3 +1405,27 @@ html.font-eu h1, html.font-eu h2, html.font-eu .tab-title, html.font-eu .page-ti
 
 .st-t-more { background: #edf3ef; color: #5b7d68; }
 [data-theme="dark"] .st-ic.st-more-ic { background: var(--chip); color: #d6dfda; }
+
+/* ---------- Виправлення верстки (огляд коду) ---------- */
+/* сітка місяця: назва події одним рядком з «…», а не стовпчиком по 2–3 літери */
+.mline { display: block; white-space: nowrap; word-break: normal; overflow: hidden; text-overflow: clip; -webkit-line-clamp: unset; padding: 2px 3px; letter-spacing: -.2px; }
+.mcell { padding-left: 4px; padding-right: 4px; }
+/* вкладки: підпис завжди в один рядок */
+.tabbar button { min-width: 0; }
+.tabbar button > span { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 380px) { .tabbar button { font-size: 11px; } }
+/* коли є «+»: повідомлення і «Скасувати» — над ним, липка кнопка — поруч, не під ним */
+body.has-fab .toast, body.has-fab .undo-bar { bottom: calc(var(--sab) + 156px); }
+body.has-fab .sticky-cta { margin-right: 72px; }
+/* плитка підсумку: «Баланс усього …» переноситься, а не обрізається */
+.fin-tiles .ft.bal small { white-space: normal; overflow: visible; line-height: 1.3; margin-top: 2px; }
+/* темна тема: плитки «Ще» мають свої кольори */
+[data-theme="dark"] .ic-sq.t-bd, [data-theme="dark"] .ic-sq.t-cyc { background: rgba(224,86,154,.18); color: #f3a6c8; }
+[data-theme="dark"] .ic-sq.t-goal { background: rgba(214,168,82,.18); color: #e6c486; }
+[data-theme="dark"] .ic-sq.t-fav { background: rgba(229,96,96,.18); color: #f0a3a3; }
+[data-theme="dark"] .ic-sq.t-wish { background: rgba(130,112,214,.2); color: #bdb2f0; }
+[data-theme="dark"] .ic-sq.t-wea { background: rgba(96,150,190,.2); color: #a8cbe3; }
+[data-theme="dark"] .ic-sq.t-price { background: rgba(94,160,118,.2); color: #a3d6b4; }
+[data-theme="dark"] .ic-sq.t-book { background: rgba(96,124,180,.2); color: #aebfe6; }
+[data-theme="dark"] .ic-sq.t-movie { background: rgba(160,100,176,.2); color: #d6b0e0; }
+[data-theme="dark"] .ic-sq.t-week { background: rgba(170,120,100,.2); color: #e0b9a8; }

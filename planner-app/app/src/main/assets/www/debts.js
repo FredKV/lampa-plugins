@@ -37,7 +37,7 @@ function vFinDebts() {
 function debtSheet(id) {
   const d = S.debts.find(x => x.id === id) || { who: '', amount: '', dir: 'in', date: today(), due: '', note: '' };
   openSheet(`<h2>${id ? 'Редагувати борг' : 'Новий борг'}</h2>
-    ${seg('dDir', [['in', 'Мені винні'], ['out', 'Я винна']], d.dir)}
+    ${seg('dDir', [['in', 'Мені винні'], ['out', G('Я винен', 'Я винна')]], d.dir)}
     <div class="field"><input class="input big" id="dAmount" inputmode="decimal" placeholder="0 ₴" value="${d.amount || ''}"></div>
     <div class="field"><input class="input" id="dWho" maxlength="60" placeholder="Хто (імʼя)" value="${esc(d.who)}"></div>
     <div class="row" style="gap:10px">
@@ -70,7 +70,7 @@ PAGES.debt = p => {
 
 function debtText(d) {
   const left = Debts.left(d);
-  return [d.dir === 'in' ? `🫴 ${d.who} винен(-на) мені ${money(left)}` : `🤝 Я винна ${d.who} ${money(left)}`,
+  return [d.dir === 'in' ? `🫴 ${d.who} винен(-на) мені ${money(left)}` : `🤝 ${G('Я винен', 'Я винна')} ${d.who} ${money(left)}`,
     d.amount !== left ? `(з ${money(d.amount)}, вже повернуто ${money(Debts.paid(d))})` : '',
     d.due ? `Повернути до ${dateLabel(d.due)}` : '', d.note ? `За: ${d.note}` : ''].filter(Boolean).join('\n');
 }

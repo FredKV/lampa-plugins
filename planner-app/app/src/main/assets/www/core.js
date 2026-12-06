@@ -13,7 +13,8 @@ const parseYmd = s => { const [y, m, d] = String(s).split('-').map(Number); retu
 const today = () => ymd(new Date());
 const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
 const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000); // b - a
-const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(parseYmd(s));
+const isDate = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false; const [y, m, d] = s.split('-').map(Number), t = parseYmd(s);
+  return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; }; // 2026-02-31 — не дата
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 const num = v => { const n = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.').replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; };
@@ -241,7 +242,7 @@ function render() {
   const fabOn = !!fab && !(fab.visible && !fab.visible());
   /* Figma: на внутрішніх сторінках «+» живе у шапці (та сама дія data-a="fab") */
   $('#fab').classList.toggle('hidden', !fabOn); document.body.classList.toggle('has-fab', fabOn);
-  const n = S.shop.filter(i => !i.bought).length;
+  const n = S.shop.filter(i => !i.bought && !i.sh).length; // лише «Мої», спільний список має свій лічильник
   $('#shopBadge').textContent = n ? String(n) : '';
   hydratePhotos($('#view'));
   AFTER_RENDER.forEach(f => { try { f(); } catch (e) { console.error(e); } });
@@ -629,7 +630,7 @@ function ask({ title, text = '', ok = 'Так', cancel = 'Скасувати', d
   return new Promise(resolve => {
     let done = false;
     const finish = v => { if (done) return; done = true; resolve(v); };
-    openSheet(`<h2>${esc(title)}</h2>${text ? `<div class="muted" style="line-height:1.45;margin-top:-6px">${text}</div>` : ''}
+    openSheet(`<h2>${esc(title)}</h2>${text ? `<div class="muted" style="line-height:1.45;margin-top:-6px">${esc(text)}</div>` : ''}
       <div class="btns two"><button class="btn ghost" data-a="askNo">${esc(cancel)}</button>
       <button class="btn ${danger ? 'danger solid' : ''}" data-a="askYes">${esc(ok)}</button></div>`,
       r => { r.__ask = finish; }, () => finish(false));

@@ -121,7 +121,7 @@ U.cal = { y: now0.getFullYear(), m: now0.getMonth() }; U.calSel = today();
 /** Everything recorded for one date (used by the grid and the day sheet). */
 function dayData(date, cmap) {
   const evs = S.events.filter(e => repeatsOn(e.date, e.repeat, date)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
-  const tasks = S.tasks.filter(t => t.due === date || (t.repeat && !t.done && t.due && date > t.due && repeatsOn(t.due, t.repeat, date)));
+  const tasks = S.tasks.filter(t => t.due === date); // повторюваний план — лише на найближчій даті, як на головній
   const bds = Birthdays.onDate(date);
   const cyc = !cycHidden() && cmap ? cmap[date] : '';
   return { evs, tasks, bds, cyc };
@@ -266,7 +266,10 @@ function dayPopover(date, cell) {
   const h = pop.offsetHeight, roomAbove = r.top - 12, roomBelow = vh - r.bottom - 90;
   if (h <= roomAbove || roomAbove > roomBelow) { pop.style.top = Math.max(12, r.top - h - 10) + 'px'; pop.classList.add('above'); }
   else { pop.style.top = (r.bottom + 10) + 'px'; pop.classList.add('below'); }
-  pop.style.maxHeight = Math.max(200, (pop.classList.contains('above') ? roomAbove : roomBelow) - 10) + 'px';
+  // висота — лише скільки є місця (без примусових 200 px), щоб «+ План / + Подія» не залазили під вкладки
+  const room = Math.max(120, (pop.classList.contains('above') ? roomAbove : roomBelow) - 10);
+  pop.style.maxHeight = room + 'px';
+  if (pop.classList.contains('above')) pop.style.top = Math.max(12, r.top - Math.min(h, room) - 10) + 'px';
 }
 window.addEventListener('scroll', () => closeDayPop(), { passive: true });
 

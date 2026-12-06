@@ -518,7 +518,7 @@ Object.assign(A, {
     if (U.dp.dish.length < 2) { toast('Напишіть назву страви'); if (el) el.focus(); return; }
     if (document.activeElement) document.activeElement.blur();
     const ex = S.recipes.find(r => r.dish.toLowerCase() === U.dp.dish.toLowerCase());
-    if (ex && await ask({ title: 'Рецепт уже збережено', text: `«${esc(ex.dish)}» є серед збережених. Відкрити його чи скласти новий?`, ok: 'Відкрити збережений', cancel: 'Скласти новий' })) { A.dpOpen({ id: ex.id }); return; }
+    if (ex && await ask({ title: 'Рецепт уже збережено', text: `«${ex.dish}» є серед збережених. Відкрити його чи скласти новий?`, ok: 'Відкрити збережений', cancel: 'Скласти новий' })) { A.dpOpen({ id: ex.id }); return; }
     DP.loading = true; DP.err = ''; render();
     const t0 = Date.now(), tick = setInterval(() => { const el = $('#dpSec'); if (el) el.textContent = `${Math.round((Date.now() - t0) / 1000)} с`; }, 1000);
     try { U.dp.recipe = await buildRecipe(U.dp.dish, U.dp.servings); DP.loading = false; navigate('recipe'); }
