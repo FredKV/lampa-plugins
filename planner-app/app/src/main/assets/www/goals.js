@@ -69,6 +69,16 @@ const SLIP_ROAST = [
   n => `Ех ти… знову ${G('злився', 'злилась')} 🫠 Але ${G('злився', 'злилась')} — не здох. Завтра тримайся.`,
   n => `Ай бля ну ти і… 🤦 Слів нема. Завтра покажи, що це була випадковість.`
 ];
+/* звичка: натиснув «Не зробив» (жорсткий тон); t — назва, n — серія, що згоріла */
+const SKIP_ROAST = [
+  (t, n) => `Ай бля, ну ти і ${G('ледащо', 'ледащиця')} 🤦 «${t}» сьогодні — в пролітє.`,
+  (t, n) => n ? `Не ${G('зробив', 'зробила')}? Ну охуєть тепер 🙄 Серія ${n} — в нуль.` : `Не ${G('зробив', 'зробила')}? Ну охуєть тепер 🙄`,
+  (t, n) => `Чудово. Просто чудово 👏 Ще один день у смітник. Завтра без відмазок.`,
+  (t, n) => `Ну ти і ${G('халявщик', 'халявщиця')} 😑 «${t}» не зроблено. Соромно має бути.`,
+  (t, n) => `Ай бля ну ти і… 🤦 Добре, сьогодні ${G('злився', 'злилась')}. Завтра — ні.`,
+  (t, n) => `Диван переміг, ти — ні 🛋 «${t}» завтра, і тільки спробуй знову.`
+];
+const skipSoft = t => `Окей, сьогодні без «${t}». Завтра новий день 🌱`;
 /* відмітив у жорсткому тоні */
 const SPICY_DONE = [
   () => `Ну нарешті, бля! 🙌 Не так${G('ий', 'а')} вже ти й безнадійн${G('ий', 'а')}.`,
@@ -186,7 +196,7 @@ function goalRow(g, day) {
     <div class="goal-num muted" data-a="goalOpen" data-id="${g.id}">—</div></div>`;
   if (Goals.periodic(g)) return goalRowPeriodic(g, done, D);
   const big = g.type === 'quit' ? Goals.run(g) : Goals.streak(g);
-  const sub = slip ? 'зрив — завтра новий день 💚' : g.type === 'quit' ? `${big} ${plural(big, 'день', 'дні', 'днів')} без` : big ? `серія ${big} ${plural(big, 'день', 'дні', 'днів')} 🔥` : 'почни серію сьогодні';
+  const sub = slip ? (g.type === 'quit' ? 'зрив — завтра новий день 💚' : 'сьогодні не зроблено') : g.type === 'quit' ? `${big} ${plural(big, 'день', 'дні', 'днів')} без` : big ? `серія ${big} ${plural(big, 'день', 'дні', 'днів')} 🔥` : 'почни серію сьогодні';
   return `<div class="item goal-row row-ic ${done ? 'checked' : ''}" data-id="${g.id}" ${done ? '' : 'data-swr="goalCheck"'}>
     <span class="ic-sq ic-goal">${goalIconHtml(g)}</span>
     <button class="check round ${done ? 'on' : ''} ${slip ? 'slip' : ''}" data-a="goalCheck" data-id="${g.id}" data-d="${D}" aria-label="Відмітити"></button>
@@ -254,7 +264,7 @@ PAGES.goal = p => {
       <div class="muted">${quit ? `${plural(big, 'день', 'дні', 'днів')} без зривів 💚${!big && Goals.qSlips(g).pop() === addDays(today(), -1) ? '<div class="small" style="margin-top:4px">Останній зрив — учора. Новий відлік почався</div>' : ''}` : per ? `${Goals.perThis(g)} · ціль ${timesTxt(g.times)} на ${Goals.perWord(g)}` : `${plural(big, 'день', 'дні', 'днів')} поспіль`}</div>
       ${per ? `<div style="margin:12px auto 0;max-width:240px">${progressBar(Math.min(100, big / g.times * 100), big >= g.times ? 'var(--green)' : '')}</div>` : ''}
       ${g.min ? `<div class="small muted" style="margin-top:4px">Мінімум: ${esc(g.min)}</div>` : ''}
-      ${slip ? `<button class="btn ghost card-btn red" style="margin-top:16px" data-a="goalRelapse" data-id="${g.id}">Сьогодні зрив · прибрати</button>`
+      ${slip ? `<button class="btn ghost card-btn red" style="margin-top:16px" data-a="${quit ? 'goalRelapse' : 'goalSkip'}" data-id="${g.id}">${quit ? 'Сьогодні зрив' : 'Сьогодні не зроблено'} · прибрати</button>`
         : `<button class="btn ${done ? 'ghost card-btn' : ''}" style="margin-top:16px" data-a="goalCheck" data-id="${g.id}">${done ? 'Сьогодні відмічено ✓' : quit ? 'Сьогодні тримаюсь' : G('Сьогодні виконав', 'Сьогодні виконала')}</button>`}
     </div>
     ${per ? `<h2>${g.per === 'week' ? 'Останні тижні' : 'Останні місяці'}</h2>
@@ -274,9 +284,10 @@ PAGES.goal = p => {
         : `<div class="kv"><span>Найдовша серія</span><b>${quit ? Goals.qBest(g) : Goals.best(g)} ${plural(quit ? Goals.qBest(g) : Goals.best(g), 'день', 'дні', 'днів')}</b></div>`}
       ${g.time ? `<div class="kv"><span>Нагадування</span><b>о ${g.time}</b></div>` : ''}
       ${quit && (g.attempts || []).length ? `<div class="kv"><span>Попередні спроби</span><b>${g.attempts.map(a => a.days).join(', ')} дн.</b></div>` : ''}</div>
-    <div class="btns two">${quit ? `<button class="btn ghost card-btn" data-a="goalRelapse" data-id="${g.id}">${slip ? 'Прибрати зрив' : G('Зірвався', 'Зірвалась')}</button>` : `<button class="btn danger" data-a="goalDel" data-id="${g.id}">Видалити</button>`}
+    <div class="btns two">${quit ? `<button class="btn ghost card-btn" data-a="goalRelapse" data-id="${g.id}">${slip ? 'Прибрати зрив' : G('Зірвався', 'Зірвалась')}</button>`
+      : `<button class="btn ghost card-btn" data-a="goalSkip" data-id="${g.id}">${slip ? 'Прибрати «не зроблено»' : G('Не зробив', 'Не зробила')}</button>`}
       <button class="btn ghost card-btn" data-a="goalEdit" data-id="${g.id}">Редагувати</button></div>
-    ${quit ? `<div class="btns"><button class="btn danger" data-a="goalDel" data-id="${g.id}">Видалити</button></div>` : ''}`
+    <div class="btns"><button class="btn danger" data-a="goalDel" data-id="${g.id}">Видалити</button></div>`
   };
 };
 
@@ -351,10 +362,10 @@ REMINDER_PROVIDERS.push(() => {
           : Goals.periodic(g) && !urgent ? `${Goals.perThis(g)[0].toUpperCase() + Goals.perThis(g).slice(1)} ще ${timesTxt(Goals.left(g, d))} — може, сьогодні? 💪`
           : pick(NAG[tone], seed)(g.title);
         out.push({ id: `goal-${g.id}-${d}-${i}`, at: t.getTime(), title: `${goalIconTxt(g)} ${g.title}`, text, goal: g.id, date: d,
-          a1: '✓ Відмітити', a2: quit ? G('Зірвався', 'Зірвалась') : '',
+          a1: '✓ Відмітити', a2: quit ? G('Зірвався', 'Зірвалась') : G('Не зробив', 'Не зробила'),
           // що сказати після натискання кнопки в самому сповіщенні
           t1: hard ? (quit ? `${days + 1} ${plural(days + 1, 'день', 'дні', 'днів')}! ` : '') + pick(SPICY_DONE, seed)() : '',
-          t2: hard && quit ? pick(SLIP_ROAST, seed)(days) : '', ...(i ? { nag: 1 } : {}) });
+          t2: quit ? (hard ? pick(SLIP_ROAST, seed)(days) : '') : hard ? pick(SKIP_ROAST, seed)(g.title, Goals.streak(g)) : skipSoft(g.title), ...(i ? { nag: 1 } : {}) });
         if (!hard || !urgent || k > 2) break; // лагідно — раз на день; жорстко — щогодини (повтори — лише на 3 найближчі дні)
       }
     }
@@ -389,6 +400,16 @@ Object.assign(A, {
   goalTimes: d => {
     const t = $('#gTimes'), max = (segVal($('#sheetBody'), 'gPer') || 'week') === 'week' ? 7 : 31;
     const v = clamp(+t.dataset.v + +d.d, 1, max); t.dataset.v = v; t.textContent = v;
+  },
+  /* звичка: «Не зробив» — сьогоднішній день червоний, нагадування на сьогодні зупиняються; ще раз — прибрати */
+  goalSkip: d => {
+    const g = S.goals.find(x => x.id === d.id); if (!g) return;
+    const t = today(); g.slips = g.slips || {};
+    if (g.slips[t]) { delete g.slips[t]; save(); render(); toast('Прибрано'); return; }
+    const was = Goals.streak(g);
+    g.slips[t] = 1; if (g.log) delete g.log[t];
+    save(); render(); if (typeof haptic === 'function') haptic('heavy');
+    toast(spicy() ? pick(SKIP_ROAST, seedOf(g.id + t))(g.title, was) : skipSoft(g.title));
   },
   /* «Зірвалась»: today turns red; then choose — keep the count or start over */
   goalRelapse: d => {

@@ -964,7 +964,7 @@ async function pickDate(p, id, v) {
       applyWidgetTicks();
       return { q1: [q1.a1, q1.a2, !!q1.date], h1: [h1.a1, h1.a2], slip: Goals.slipOn(S.goals[0], today()), done: Goals.doneOn(S.goals[1], today()) };
     });
-    ok(r.q1[0] === '✓ Відмітити' && r.q1[1] === 'Зірвався' && r.q1[2] && r.h1[0] === '✓ Відмітити' && !r.h1[1], 'у пуші цілі-відмови — «✓ Відмітити» і «Зірвався», у звички — «✓ Відмітити» ' + JSON.stringify(r));
+    ok(r.q1[0] === '✓ Відмітити' && r.q1[1] === 'Зірвався' && r.q1[2] && r.h1[0] === '✓ Відмітити' && r.h1[1] === 'Не зробив', 'у пуші цілі-відмови — «✓ Відмітити» і «Зірвався», у звички — «✓ Відмітити» і «Не зробив» ' + JSON.stringify(r));
     ok(r.slip && r.done, 'натискання в пуші застосовуються в додатку (зрив — червоний день, відмітка — галочка)');
     ok(e2.length === 0, 'без JS-помилок (кнопки в пуші) ' + e2.join('; '));
     await q.close();
@@ -1421,6 +1421,18 @@ async function pickDate(p, id, v) {
     ok(/відміт|галочк|Тиша|ссикуй|Зірвався/i.test(r.troll), '«кинути»: далі, поки не відмічено, — тролить: ' + r.troll);
     ok(r.t1 && r.t2 && /бля|лошара|Пиздець|злився|Слів нема/.test(r.t2), 'після кнопки в сповіщенні — свій текст (відмітив / зірвався): ' + r.t2);
     ok(/бля|лошара|Пиздець|злився|Слів нема/.test(r.roast), 'натиснув «Зірвався» в застосунку — «ай бля, ну ти і…»: ' + r.roast.slice(0, 90));
+    const sk = await q.evaluate(() => {
+      const g = S.goals.find(x => x.id === 'h'); g.log = { [addDays(today(), -1)]: 1, [addDays(today(), -2)]: 1 }; save();
+      navigate('goal', { id: 'h' }); const btn = !!$('[data-a=goalSkip]');
+      A.goalSkip({ id: 'h' }); const toastTxt = $('#toast') ? $('#toast').textContent : '';
+      const red = Goals.slipOn(g, today()), noNag = !REMINDER_PROVIDERS.flatMap(f => f()).some(x => x.goal === 'h' && x.date === today());
+      const undo = !!$('.goal-hero [data-a=goalSkip]');
+      S.settings.tone = 'soft'; const soft = REMINDER_PROVIDERS.flatMap(f => f()).find(x => x.goal === 'h');
+      return { btn, toastTxt, red, noNag, undo, softT2: soft.t2, softA2: soft.a2 };
+    });
+    ok(sk.btn && sk.red && sk.noNag && sk.undo && /бля|охуєть|Чудово|халявщик|Диван/.test(sk.toastTxt),
+      'звичка: «Не зробив» — червоний день, нагадувань на сьогодні більше нема, жорсткий підкол: ' + sk.toastTxt);
+    ok(sk.softA2 === 'Не зробив' && /Завтра новий день/.test(sk.softT2), 'лагідно — кнопка «Не зробив» теж є, текст спокійний');
     ok(es.length === 0, 'без JS-помилок (жорсткі) ' + es.join('; '));
     await q.close();
   }
