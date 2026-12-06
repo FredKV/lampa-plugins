@@ -130,7 +130,8 @@ async function pickDate(p, id, v) {
   await p.click('.mcell.today'); await p.waitForTimeout(250);
   ok(await p.locator('#dayPop [data-a=popOpen]').count() === 0 && await p.locator('#dayPop [data-a=cycStart]').count() === 0, 'у спливаючій картці немає «Відкрити ›» і кнопок циклу');
   await p.click('#dayPopBg', { position: { x: 10, y: 10 } }); await p.waitForTimeout(100);
-  await p.evaluate(() => { A.calView({ v: 'week' }); }); await p.waitForTimeout(400);
+  // у неділю майбутніх днів у цьому тижні немає — тоді беремо наступний тиждень
+  await p.evaluate(() => { A.calView({ v: 'week' }); if (!$('.wday:not(.today) .wempty')) { U.calWeek = addDays(mondayOf(today()), 7); render(); } }); await p.waitForTimeout(400);
   await p.click('.wday:not(.today) .wempty >> nth=0'); await p.waitForTimeout(250);
   ok(await p.evaluate(() => !!$('#dayPop') && !$('#sheetWrap').classList.contains('open')), 'тиждень: «+ додати» відкриває таку саму спливаючу картку');
   await p.click('#dayPopBg', { position: { x: 10, y: 10 } }); await p.waitForTimeout(100);
@@ -872,7 +873,7 @@ async function pickDate(p, id, v) {
     await q.evaluate(() => $$('#sheetBody .seg button')[1].click());
     await q.fill('#gTitle', 'Алкоголь'); await q.waitForTimeout(100);
     const s1 = await q.evaluate(() => ({ label: $('#gStartL').textContent, ic: $('#gIcons button.on').dataset.v, max: $('#gStart').getAttribute('max') }));
-    ok(s1.label === 'Без зривів з' && s1.ic === '🍷' && !s1.max, 'відмова: без «Не курю», значок за назвою (алкоголь → 🍷), дату можна наперед ' + JSON.stringify(s1));
+    ok(s1.label === 'Почато' && s1.ic === '🍷' && !s1.max, 'відмова: без «Не курю», значок за назвою (алкоголь → 🍷), дату можна наперед ' + JSON.stringify(s1));
     await q.evaluate(() => { $('#gStart').value = addDays(today(), 1); A.goalSave({ id: '' }); });
     await q.waitForTimeout(300);
     const s2 = await q.evaluate(() => { const g = S.goals[0]; return { start: g.start, icon: g.icon, pend: Goals.pending().length, row: $('#view .goal-row').textContent }; });
@@ -1369,10 +1370,15 @@ async function pickDate(p, id, v) {
       S.goals.push(g); save(); go('more'); navigate('goal', { id: 'gq1' });
       const a = { run: Goals.run(g), best: Goals.qBest(g), total: Goals.clean(g), big: $('.goal-big').textContent.trim(), two: !!$('.page-title.two') };
       delete g.slips[today()]; render();
-      return { ...a, run2: Goals.run(g), big2: $('.goal-big').textContent.trim(), best2: Goals.qBest(g) };
+      const kv = $$('#view .kv').map(e => [...e.children].map(c => c.textContent.trim()).join(' '));
+      const b2 = { run2: Goals.run(g), big2: $('.goal-big').textContent.trim(), best2: Goals.qBest(g) };
+      g.slips = { [addDays(today(), -1)]: 1 }; render(); const hint = /Останній зрив — учора/.test($('.goal-hero').textContent);
+      return { ...a, ...b2, kv, hint };
     });
     ok(r.run === 0 && r.big === '0' && r.best === 6 && r.total === 11 && r.run2 === 5 && r.big2 === '5' && r.best2 === 6 && r.two,
       'зрив сьогодні — 0 днів без зривів; без нього — 5 (від останнього зриву); найдовша серія 6; довга назва в два рядки ' + JSON.stringify(r));
+    ok(/^Почато.*12 днів тому$/.test(r.kv[0]) && r.kv[1] === 'Чистих днів 11 з 12 · 92%' && /^Зривів 1 · останній/.test(r.kv[2]) && r.kv[3] === 'Найдовша серія 6 днів' && r.hint,
+      'цифри цілі читаються по порядку: почато → чистих днів → зривів → найдовша серія; «останній зрив — учора» ' + JSON.stringify(r.kv) + ' ' + r.hint);
     await q.screenshot({ path: shots + '60-goal-quit.png' });
     ok(eg.length === 0, 'без JS-помилок (ціль кинути) ' + eg.join('; '));
     await q.close();

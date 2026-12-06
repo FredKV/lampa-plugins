@@ -60,6 +60,8 @@ const Goals = {
     const s = g.start || today(), n = Math.max(0, diffDays(s, today()));
     return Math.max(0, n - Object.keys(g.slips || {}).filter(d => d >= s && d < today()).length);
   },
+  /** «кинути»: дати зривів у цій спробі (від старту до сьогодні), по порядку */
+  qSlips: g => { const s = g.start || today(); return Object.keys(g.slips || {}).filter(d => d >= s && d <= today()).sort(); },
   /** «кинути»: днів поспіль від останнього зриву (сьогодні зрив — 0) */
   run: g => {
     const s = g.start || today(), last = Object.keys(g.slips || {}).filter(d => d >= s && d <= today()).sort().pop();
@@ -197,7 +199,7 @@ PAGES.goal = p => {
     title: g.title, actions: shareBtn('goalShare', g.id), html: `
     <div class="card goal-hero ${done || (per && !Goals.urgent(g)) ? '' : 'pending'}">
       <div class="goal-big">${big}${per ? `<small>/${g.times}</small>` : ''}</div>
-      <div class="muted">${quit ? `${plural(big, 'день', 'дні', 'днів')} без зривів 💚` : per ? `${Goals.perThis(g)} · ціль ${timesTxt(g.times)} на ${Goals.perWord(g)}` : `${plural(big, 'день', 'дні', 'днів')} поспіль`}</div>
+      <div class="muted">${quit ? `${plural(big, 'день', 'дні', 'днів')} без зривів 💚${!big && Goals.qSlips(g).pop() === addDays(today(), -1) ? '<div class="small" style="margin-top:4px">Останній зрив — учора. Новий відлік почався</div>' : ''}` : per ? `${Goals.perThis(g)} · ціль ${timesTxt(g.times)} на ${Goals.perWord(g)}` : `${plural(big, 'день', 'дні', 'днів')} поспіль`}</div>
       ${per ? `<div style="margin:12px auto 0;max-width:240px">${progressBar(Math.min(100, big / g.times * 100), big >= g.times ? 'var(--green)' : '')}</div>` : ''}
       ${g.min ? `<div class="small muted" style="margin-top:4px">Мінімум: ${esc(g.min)}</div>` : ''}
       ${slip ? `<button class="btn ghost card-btn red" style="margin-top:16px" data-a="goalRelapse" data-id="${g.id}">Сьогодні зрив · прибрати</button>`
@@ -210,9 +212,12 @@ PAGES.goal = p => {
     ${(() => { const md = Goals.medals(g), got = md.filter(x => x.got); return `<details class="card fold"><summary><span>Досягнення <span class="gm-row">${got.map(x => x.ic).join('')}</span></span><span class="muted">${got.length} з ${md.length} ›</span></summary>
       <div class="medals" style="margin-top:10px">${md.map(m => `<div class="medal ${m.got ? 'got' : ''}"><span>${m.ic}</span><b>${m.l}</b></div>`).join('')}</div></details>`; })()}
     <div class="card" style="margin-top:12px">
-      <div class="kv"><span>${quit ? 'Без зривів з' : 'Почато'}</span><b>${shortDate(g.start || (g.created ? ymd(new Date(g.created)) : today()))}</b></div>
-      ${quit && Object.keys(g.slips || {}).filter(d => d >= g.start).length ? `<div class="kv"><span>Усього днів без зривів</span><b>${Goals.clean(g)}</b></div>` : ''}
-      ${quit && Object.keys(g.slips || {}).filter(d => d >= g.start).length ? `<div class="kv"><span>Зривів у цій спробі</span><b class="red">${Object.keys(g.slips).filter(d => d >= g.start).length}</b></div>` : ''}
+      ${quit ? (() => {
+        const st = g.start || (g.created ? ymd(new Date(g.created)) : today()), n = Math.max(0, diffDays(st, today())), sl = Goals.qSlips(g), c = Goals.clean(g);
+        return `<div class="kv"><span>Почато</span><b>${shortDate(st)}${n ? ` · ${n} ${plural(n, 'день', 'дні', 'днів')} тому` : ' · сьогодні'}</b></div>
+      ${n ? `<div class="kv"><span>Чистих днів</span><b>${c} з ${n} · ${Math.round(c / n * 100)}%</b></div>` : ''}
+      ${sl.length ? `<div class="kv"><span>Зривів</span><b><span class="red">${sl.length}</span> · останній ${shortDate(sl[sl.length - 1])}</b></div>` : ''}`;
+      })() : `<div class="kv"><span>Почато</span><b>${shortDate(g.start || (g.created ? ymd(new Date(g.created)) : today()))}</b></div>`}
       ${per ? `<div class="kv"><span>Виконано ${g.per === 'week' ? 'тижнів' : 'місяців'} поспіль</span><b>${Goals.pStreak(g)}</b></div><div class="kv"><span>Усього разів</span><b>${Goals.total(g)}</b></div>`
         : `<div class="kv"><span>Найдовша серія</span><b>${quit ? Goals.qBest(g) : Goals.best(g)} ${plural(quit ? Goals.qBest(g) : Goals.best(g), 'день', 'дні', 'днів')}</b></div>`}
       ${g.time ? `<div class="kv"><span>Нагадування</span><b>о ${g.time}</b></div>` : ''}
@@ -248,13 +253,13 @@ function goalSheet(id) {
         <div class="stepper"><button data-a="goalTimes" data-d="-1">−</button><b id="gTimes" data-v="${times}">${times}</b><button data-a="goalTimes" data-d="1">+</button></div></div>
       <div class="field" id="gMinBox"><input class="input" id="gMin" maxlength="40" placeholder="Мінімум (напр. 30 хв)" value="${esc(g.min || '')}"></div></div>
     <div class="row" style="gap:10px">
-      <div class="field grow" id="gStartBox"><label id="gStartL">${g.type === 'quit' ? 'Без зривів з' : 'Початок'}</label><input type="date" class="input" id="gStart" value="${g.start || (g.created ? ymd(new Date(g.created)) : today())}"></div>
+      <div class="field grow" id="gStartBox"><label id="gStartL">${g.type === 'quit' ? 'Почато' : 'Початок'}</label><input type="date" class="input" id="gStart" value="${g.start || (g.created ? ymd(new Date(g.created)) : today())}"></div>
       <div class="field grow"><label>Нагадувати о</label><input type="time" class="input" id="gTime" value="${g.time || ''}"></div></div>
     <div class="btns"><button class="btn" data-a="goalSave" data-id="${id || ''}">Зберегти</button></div>`, r => { if (!id) setTimeout(() => $('#gTitle', r)?.focus(), 300); });
 }
 SEG_HOOKS.gType = v => {
   const q = v === 'quit';
-  $('#gHabitBox').style.display = q ? 'none' : ''; $('#gStartL').textContent = q ? 'Без зривів з' : 'Початок';
+  $('#gHabitBox').style.display = q ? 'none' : ''; $('#gStartL').textContent = q ? 'Почато' : 'Початок';
   $('#gTitle').placeholder = q ? 'Напр. Алкоголь, солодке, куріння' : 'Напр. Читати книжку';
   $('#gIcons').dataset.picked = ''; goalIconSync();
 };
