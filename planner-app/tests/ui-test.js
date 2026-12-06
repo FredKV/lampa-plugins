@@ -266,7 +266,7 @@ async function pickDate(p, id, v) {
   ok(sl && sl.n === 2 && sl.h < 120 && /До сплати/.test(sl.t) && /У кошику/.test(sl.t) && /Для страви/.test(sl.t) && /Сканувати/.test(sl.t), `підсумок покупок — дві плитки (${sl && Math.round(sl.h)}px)`);
   await p.evaluate(() => { S.shop.push({ id: 'v1', name: 'Картопля', qty: '800 г', price: 20, dish: 'Вареники з картоплею', store: 'АТБ', bought: false }, { id: 'v2', name: 'Борошно', qty: '500 г', price: 16, dish: 'Вареники з картоплею', bought: false }); save(); U.shopMode = 'dishes'; render(); });
   const dl = await p.evaluate(() => $$('#view [data-page=shopDish]').map(e => e.textContent.replace(/\s+/g, ' ').trim()));
-  ok(dl.length >= 3 && dl.some(t => /Борщ український/.test(t) && /\/10 куплено/.test(t)) && dl.some(t => /Вареники/.test(t)), 'страви окремими картками з прогресом: ' + dl.length);
+  ok(dl.length >= 2 && !dl.some(t => /Без страви/.test(t)) && dl.some(t => /Борщ український/.test(t) && /\/10 куплено/.test(t)) && dl.some(t => /Вареники/.test(t)), 'страви окремими картками з прогресом: ' + dl.length);
   await p.click('[data-page=shopDish][data-id="Вареники з картоплею"]'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => U.stack.at(-1).page === 'shopDish' && $$('#view .item [data-a=shopToggle]').length === 2), 'картка страви → її список');
   await p.evaluate(() => { back(); U.shopMode = 'all'; render(); });
@@ -1066,6 +1066,7 @@ async function pickDate(p, id, v) {
     let gTools = null;
     await q.route('**/www.googleapis.com/books/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[]}' }));
     await q.route('**/openlibrary.org/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"docs":[]}' }));
+    for (const h of ['**/starylev.com.ua/**', '**/uk.wikipedia.org/**']) await q.route(h, r => r.fulfill({ status: 404, body: '' })); // без справжньої мережі
     await q.route('**/generativelanguage.googleapis.com/**', r => { const body = JSON.parse(r.request().postData()); gTools = body.tools;
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Ось що знайшов: {"books":[{"title":"Книга Еміля","authors":"Ілларіон Павлюк","year":"2025","pages":784,"publisher":"Видавництво Старого Лева","desc":"Роман про Еміля.","url":"https://shop.example.com/emil","cover":""}]}' }] },
         groundingMetadata: { groundingChunks: [{ web: { uri: 'https://other.example.com/x' } }] } }] }) }); });
@@ -1568,8 +1569,10 @@ async function pickDate(p, id, v) {
     const r1 = await p1.evaluate(() => ({ b: (S.shop.find(i => i.id === 'a1') || {}).bought, pw: S.shop.find(i => i.name === 'Пральний порошок'), eg: S.shop.some(i => i.name === 'Яйця') }));
     ok(r1.b === true && r1.pw && r1.pw.sh && r1.pw.kind === 'other' && !r1.eg, 'у першої: молоко куплене, порошок у спільному «Іншому», чужих «Моїх» немає ' + JSON.stringify(r1));
     // усі одразу
-    await p1.evaluate(() => { U.shopList = 'mine'; U.shopMode = 'dishes'; render(); }); await p1.waitForTimeout(150);
-    await p1.click('[data-a=shopSendAll]'); await p1.waitForTimeout(300); await p1.click('[data-a=askYes]'); await p1.waitForTimeout(900);
+    for (const m of ['all', 'other']) { // «Усі в спільний» — для товарів поточної вкладки
+      await p1.evaluate(m => { U.shopList = 'mine'; U.shopMode = m; render(); }, m); await p1.waitForTimeout(150);
+      if (await p1.locator('[data-a=shopSendAll]').count()) { await p1.click('[data-a=shopSendAll]'); await p1.waitForTimeout(300); await p1.click('[data-a=askYes]'); await p1.waitForTimeout(900); }
+    }
     ok(db[id].a2 && db[id].a3 && await p1.evaluate(() => !S.shop.some(i => !i.sh)), '«Відправити все» переносить усі особисті товари');
     // назад у «Мої» — для інших зникає
     await p1.evaluate(() => { A.shopMove({ id: 'a3' }); }); await p1.waitForTimeout(800);
@@ -1595,7 +1598,16 @@ async function pickDate(p, id, v) {
     const t2 = (await q.evaluate(() => $('#view').innerText));
     ok(/Молоко/.test(t1) && !/папір/.test(t1) && /папір/.test(t2) && !/Молоко/.test(t2), 'перемикач «Страви · Продукти · Інше» — побутове окремо від їжі');
     await q.evaluate(() => { U.shopMode = 'dishes'; render(); }); await q.waitForTimeout(150);
-    ok(/Без страви/.test(await q.evaluate(() => $('#view').innerText)), 'у «Стравах» група без страви зветься «Без страви»');
+    const md = await q.evaluate(() => ({ t: $('#view').innerText, seg: $$('.shop-modes button').map(x => x.innerText.replace(/\s+/g, ' ').trim()) }));
+    ok(!/Без страви/.test(md.t) && !/Молоко/.test(md.t), 'у «Стравах» немає групи «Без страви» — ці продукти лише в «Продукти»');
+    ok(md.seg.length === 3 && /^Продукти/.test(md.seg[0]) && /^Інше/.test(md.seg[1]) && /^Страви/.test(md.seg[2]) && /\d/.test(md.seg[0]) && /\d/.test(md.seg[1]),
+      'вкладки: Продукти · Інше · Страви, з лічильником того, що ще купити: ' + md.seg.join(' | '));
+    const sw = await q.evaluate(() => { ShopSync.on = () => true; const it = S.shop.find(x => x.id === 'k1'); it.sh = true; shopSheet('k1');
+      const top = $('#sheetBody .sheet-top'); const r = { sw: !!top.querySelector('.kind-sw'), mv: (top.querySelector('.sh-move-top') || {}).textContent || '', old: !!$('#sheetBody .kind-chips, #sheetBody .sh-move') };
+      return r; });
+    await q.waitForTimeout(500); await q.click('#sheetBody .kind-sw .chip.on'); await q.waitForTimeout(200);
+    sw.k = await q.evaluate(() => { const k = getKind('sKind'); closeSheet(); delete S.shop.find(x => x.id === 'k1').sh; return k; });
+    ok(sw.sw && /в мої/.test(sw.mv) && !sw.old && sw.k === 'other', 'вікно товару: перемикач Продукти/Інше і «в мої» — у шапці, натиск на повзунок перемикає');
     await q.evaluate(() => { S.shop.forEach(i => i.bought = true); save(); A.shopToExpense(); }); await q.waitForTimeout(200);
     const tx = await q.evaluate(() => S.tx.map(t => t.cat + ':' + t.amount).sort().join());
     ok(tx === 'food:40,shopping:120', 'у витрати: продукти → «Продукти», інше → «Покупки» ' + tx);

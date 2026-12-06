@@ -3,7 +3,7 @@
    Покупки: список покупок. Товари з «Вигідних продуктів» мають магазин, упаковку, ціну й посилання.
    item: {id, name, qty, buy, price, dish, store, url, bought, kind?: 'food'|'other', sh?: true (у спільному списку)}
    ===================================================================== */
-U.shopMode = 'dishes'; // 'dishes' | 'all' (продукти) | 'other' (інше)
+U.shopMode = 'all'; // 'all' (продукти) | 'other' (інше) | 'dishes' (страви)
 U.shopList = 'mine';   // 'mine' | 'shared' — лише коли увімкнено спільний список
 /** неїстівне — побут, гігієна, дім: визначаємо за назвою, якщо не вказано вручну */
 const OTHER_RX = /(папір|паперов|серветк|рушник|мил[оа]|шампун|бальзам для волос|гель для душ|зубн|щітк|паст[аи] зубн|порош|кондиціонер для білизн|засіб|миюч|губк|пакет|фольг|плівк|батарейк|лампоч|свічк|дезодор|крем|бритв|прокладк|тампон|підгуз|памперс|вологі серветк|ватн|пластир|ліки|таблетк|вітамін|корм для|наповнювач|ганчір|відро|швабр|рукавичк|мішк для смітт|пакети для смітт|освіжувач|хлор|відбілювач|антисепт|косметик|лак|шкарпетк|колготк|зарядк|кабель|кабел)/i;
@@ -29,10 +29,13 @@ function dishEmoji(name) {
   return m ? m[1] : '🍽';
 }
 const dishOf = i => i.dish || 'Інше';
+/** товари вкладки: «Продукти» — їжа, «Інше» — побутове, «Страви» — лише те, що прив'язане до страви */
+const modeList = (md, cur = curShop()) => md === 'dishes' ? cur.filter(i => kindOf(i) === 'food' && dishOf(i) !== 'Інше')
+  : cur.filter(i => kindOf(i) === (md === 'other' ? 'other' : 'food'));
 /** Shopping items grouped by dish: [{name, items, toBuy, bought, sum, left}] — dishes first, «Інше» last. */
 function shopDishes() {
   const g = {};
-  curShop().filter(i => kindOf(i) === 'food').forEach(i => (g[dishOf(i)] = g[dishOf(i)] || []).push(i));
+  modeList('dishes').forEach(i => (g[dishOf(i)] = g[dishOf(i)] || []).push(i)); // без страви — у «Продукти», не тут
   return Object.entries(g).map(([name, items]) => {
     const bought = items.filter(i => i.bought).length;
     return { name, items, bought, total: items.length, left: round2(items.filter(i => !i.bought).reduce((a, i) => a + num(i.price), 0)) };
@@ -82,7 +85,7 @@ function boughtActions(list = curShop()) {
 function vShop() {
   if (!shopSharedOn()) U.shopList = 'mine';
   const cur = curShop(), md = U.shopMode;
-  const list = md === 'dishes' ? cur : cur.filter(i => kindOf(i) === (md === 'other' ? 'other' : 'food'));
+  const list = modeList(md, cur);
   const toBuy = list.filter(i => !i.bought);
   const merged = mergedItems(toBuy);
   const mergedCount = U.shopMerge && merged.length < toBuy.length ? ` → ${merged.length}` : '';
@@ -91,13 +94,15 @@ function vShop() {
   const sendAll = shopSharedOn() && !shopSh() && toBuy.length ? `<button class="sh-send-all" data-a="shopSendAll">${lic('user-plus', 16)}Усі в спільний</button>` : '';
   const head = `${lists}${shopReceipt(list, md !== 'dishes' ? mergedCount : '')}
       <div class="sum-acts"><button class="btn card-btn" data-a="go" data-page="prices">${lic('utensils-crossed')}Для страви</button><button class="btn card-btn" data-a="scanStart">${lic('scan-line')}Сканувати</button></div>
-    <div class="seg"><button data-a="shopMode" data-v="dishes" class="${U.shopMode === 'dishes' ? 'on' : ''}">Страви</button><button data-a="shopMode" data-v="all" class="${md === 'all' ? 'on' : ''}">Продукти</button><button data-a="shopMode" data-v="other" class="${md === 'other' ? 'on' : ''}">Інше</button></div>`;
+    <div class="seg shop-modes">${[['all', 'Продукти'], ['other', 'Інше'], ['dishes', 'Страви']].map(([v, t]) => {
+      const n = modeList(v, cur).filter(i => !i.bought).length; // індикатор: скільки ще купити на цій вкладці
+      return `<button data-a="shopMode" data-v="${v}" class="${md === v ? 'on' : ''}">${t}${n ? `<span class="seg-n">${n}</span>` : ''}</button>`; }).join('')}</div>`;
   const dishes = md === 'dishes' ? shopDishes() : [];
   if (md === 'dishes' ? !dishes.length : !list.length) {
     const sh = shopSh(), ic = md === 'other' ? 'spray-can' : sh ? 'users' : 'shopping-cart';
-    const t = sh ? (md === 'other' ? 'У спільному немає іншого' : 'Спільний список порожній') : md === 'other' ? 'Тут побутові речі' : md === 'all' ? 'Продуктів ще немає' : 'Список покупок порожній';
+    const t = sh ? (md === 'other' ? 'У спільному немає іншого' : 'Спільний список порожній') : md === 'other' ? 'Тут побутові речі' : md === 'all' ? 'Продуктів ще немає' : 'Страв ще немає';
     const tx = sh ? 'Додайте товар тут або відправте зі списку «Мої» кнопкою ' + lic('user-plus', 14) + ' — його побачить друга людина.'
-      : md === 'other' ? 'Мийні засоби, гігієна, речі для дому — усе, що не їжа.' : md === 'all' ? 'Додайте перший продукт до свого списку.' : 'Додайте товар або складіть список для страви з реальними цінами магазинів.';
+      : md === 'other' ? 'Мийні засоби, гігієна, речі для дому — усе, що не їжа.' : md === 'all' ? 'Додайте перший продукт до свого списку.' : 'Складіть список продуктів для страви з реальними цінами магазинів. Продукти без страви — у «Продукти».';
     return head + `<div class="card empty-state tall"><span class="ic-sq">${lic(ic, 32)}</span><b>${t}</b><div>${tx}</div>
     <button class="btn sm" ${md !== 'dishes' || sh ? 'data-a="fab"' : 'data-a="go" data-page="prices"'}>${md === 'other' ? 'Додати річ' : md === 'all' || sh ? 'Додати товар' : 'Підібрати продукти для страви'}</button></div>${boughtActions(cur)}`;
   }
@@ -138,11 +143,10 @@ U.sf = null; // {dish, loading, done, total, offers, err}
 function shopAddSheet(presetDish) {
   U.sf = { dish: presetDish && presetDish !== 'Інше' ? presetDish : '', loading: false, offers: null, err: '' };
   U.sf.kindSet = false;
-  openSheet(`<h2>Додати товар</h2>
+  openSheet(`<div class="sheet-top"><h2>Додати товар</h2>${kindSwitch(U.shopMode === 'other' ? 'other' : 'food', 'sfKind')}</div>
     <div class="row" style="gap:10px">
       <div class="field grow"><input class="input" id="sfName" maxlength="80" placeholder="Що купити?"></div>
       <div class="field" style="width:34%"><input class="input" id="sfQty" maxlength="30" placeholder="Скільки?"></div></div>
-    ${kindChips(U.shopMode === 'other' ? 'other' : 'food', 'sfKind')}
     ${shopSh() ? `<div class="small muted sh-note">${lic('users', 14)}Додається у спільний список</div>` : ''}
     <button class="btn" data-a="shopAddPlain">Додати</button>
     <button class="link small" style="display:block;margin:12px auto 2px" data-a="shopFind">Знайти, де найдешевше</button>
@@ -151,6 +155,7 @@ function shopAddSheet(presetDish) {
       // поки людина не обрала вручну — «Продукти/Інше» підказує назва
       $('#sfName', r).addEventListener('input', e => { if (!U.sf.kindSet) setKind('sfKind', guessKind(e.target.value)); }); });
 }
+const kindSwitch = (k, id) => `<div class="kind-sw" id="${id}" role="group" aria-label="Продукти чи інше"><button class="chip ${k === 'food' ? 'on' : ''}" data-a="shopKind" data-k="food" data-for="${id}" aria-label="Продукти">${lic('apple', 17)}</button><button class="chip ${k === 'other' ? 'on' : ''}" data-a="shopKind" data-k="other" data-for="${id}" aria-label="Інше">${lic('spray-can', 17)}</button></div>`;
 const kindChips = (k, id) => `<div class="chips kind-chips" id="${id}"><button class="chip ${k === 'food' ? 'on' : ''}" data-a="shopKind" data-k="food" data-for="${id}">${lic('apple', 16)}Продукти</button><button class="chip ${k === 'other' ? 'on' : ''}" data-a="shopKind" data-k="other" data-for="${id}">${lic('spray-can', 16)}Інше</button></div>`;
 const setKind = (id, k) => $$(`#${id} .chip`).forEach(c => c.classList.toggle('on', c.dataset.k === k));
 const getKind = id => (($(`#${id} .chip.on`) || {}).dataset || {}).k || 'food';
@@ -173,7 +178,8 @@ function shopSheet(id, presetDish) {
   if (!id) return shopAddSheet(presetDish);
   const i = S.shop.find(x => x.id === id) || { name: '', qty: '', buy: '', price: '', dish: presetDish && presetDish !== 'Інше' ? presetDish : '', store: '', url: '' };
   openSheet(`
-    <h2>${id ? 'Товар' : 'Додати товар'}</h2>
+    <div class="sheet-top"><h2>Товар</h2>${kindSwitch(kindOf(i), 'sKind')}
+      ${shopSharedOn() ? `<button class="sh-move-top" data-a="shopMove" data-id="${id}" aria-label="${i.sh ? 'Перенести в «Мої»' : 'Перенести у спільний список'}">${lic(i.sh ? 'user' : 'users', 14)}${i.sh ? 'в мої' : 'у спільний'}</button>` : ''}</div>
     <div class="field"><input class="input" id="sName" maxlength="80" placeholder="Назва (напр. Молоко)" value="${esc(i.name)}"></div>
     <div class="row" style="gap:10px">
       <div class="field grow"><label>Кількість</label><input class="input" id="sQty" maxlength="40" placeholder="1 л" value="${esc(i.qty)}"></div>
@@ -184,8 +190,6 @@ function shopSheet(id, presetDish) {
       <div class="field grow"><label>Для чого</label><input class="input" id="sDish" maxlength="60" placeholder="Інше" value="${esc(i.dish)}"></div>
     </div>
     <div class="field"><label>Від кого</label><input class="input" id="sFrom" maxlength="30" placeholder="Напр. мама — хто попросив купити" value="${esc(i.from || '')}"></div>
-    ${kindChips(id ? kindOf(i) : 'food', 'sKind')}
-    ${id && shopSharedOn() ? `<button class="link small sh-move" data-a="shopMove" data-id="${id}">${lic(i.sh ? 'user' : 'send', 15)}${i.sh ? 'Перенести в «Мої»' : 'Перенести у спільний список'}</button>` : ''}
     ${i.buy ? `<div class="small muted" style="margin:-4px 4px 10px">Товар: ${esc(i.buy)}${i.url ? ` · <b class="link" data-a="openLink" data-url="${esc(i.url)}">відкрити ↗</b>` : ''}</div>` : ''}
     <div class="btns ${id ? 'two' : ''}">
       ${id ? `<button class="btn danger" data-a="shopDel" data-id="${id}">Видалити</button>` : ''}
@@ -237,14 +241,14 @@ Object.assign(A, {
   },
   shopMode: d => { U.shopMode = d.v; render(); },
   shopList: d => { U.shopList = d.v; render(); },
-  shopKind: (d, el) => { setKind(d.for, d.k); if (U.sf) U.sf.kindSet = true; },
+  shopKind: (d, el) => { setKind(d.for, el && el.classList.contains('on') ? (d.k === 'food' ? 'other' : 'food') : d.k); if (U.sf) U.sf.kindSet = true; }, // натиск на повзунок — перемикає
   shopSend: d => {
     const ids = d.ids.split(','); S.shop.forEach(i => { if (ids.includes(i.id)) i.sh = true; });
     save(); render(); if (typeof haptic === 'function') haptic('tick');
     toast(ids.length > 1 ? `Відправлено у спільний: ${ids.length}` : 'Відправлено у спільний список');
   },
   shopSendAll: async () => {
-    const md = U.shopMode, items = curShop().filter(i => !i.bought && (md === 'dishes' || kindOf(i) === (md === 'other' ? 'other' : 'food')));
+    const items = modeList(U.shopMode).filter(i => !i.bought);
     if (!items.length) return;
     if (!await ask({ title: 'Відправити у спільний список?', text: `${items.length} ${plural(items.length, 'товар', 'товари', 'товарів')} перейде зі списку «Мої» у «Спільний» — їх побачить друга людина.`, ok: 'Відправити' })) return;
     items.forEach(i => { i.sh = true; }); save(); render(); toast(`Відправлено: ${items.length}`);
