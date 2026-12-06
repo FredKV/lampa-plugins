@@ -1438,6 +1438,22 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8bf. ДН: майбутня дата — це найближчий день народження, а не помилка');
+  {
+    const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { U.stack = []; navigate('birthdays'); A.personNew(); }); await q.waitForTimeout(400);
+    const fut = await q.evaluate(() => addDays(today(), 41));
+    await q.fill('#pName', 'Танічка'); await pickDate(q, 'pDate', fut);
+    const mid = await q.evaluate(() => ({ v: $('#pDate').value, on: $('#pNoYear').classList.contains('on'), toast: $('#toast') ? $('#toast').textContent : '' }));
+    await q.click('[data-a=personSave]'); await q.waitForTimeout(300);
+    const pr = await q.evaluate(() => { const x = S.people.find(p => p.name === 'Танічка'); return x ? { bday: x.bday, noYear: x.noYear, days: Birthdays.upcoming()[0].days } : null; });
+    ok(mid.v === fut && mid.on && /рік невідомий/.test(mid.toast), 'обрала дату в майбутньому — вона приймається, «Рік невідомий» вмикається сам: ' + mid.toast);
+    ok(pr && pr.noYear && pr.bday === '0000' + fut.slice(4) && pr.days === 41, 'збережено як день і місяць, відлік до ДН правильний ' + JSON.stringify(pr));
+    ok(es.length === 0, 'без JS-помилок (ДН у майбутньому) ' + es.join('; '));
+    await q.close();
+  }
+
   console.log('8sp. Жорсткі нагадування: щогодини, підбадьорити «кинути», тролити, після зриву — «ай бля»');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));

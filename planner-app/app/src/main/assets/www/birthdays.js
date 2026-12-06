@@ -117,13 +117,16 @@ function personSheet(id) {
   const p = S.people.find(x => x.id === id) || { name: '', bday: '', noYear: false, photo: '', remind: 3, note: '' };
   openSheet(`<h2>${id ? 'Редагувати' : 'Нова людина'}</h2>
     <div class="field"><input class="input" id="pName" maxlength="60" placeholder="Імʼя" value="${esc(p.name)}"></div>
-    <div class="field"><label>Дата народження</label><input type="date" class="input" id="pDate" max="${today()}" value="${p.noYear ? '2000' + p.bday.slice(4) : p.bday}"></div>
+    <div class="field"><label>Дата народження</label><input type="date" class="input" id="pDate" value="${p.noYear ? '2000' + p.bday.slice(4) : p.bday}"></div>
     <div class="switch" style="padding-top:0"><div><b>Рік невідомий</b><div class="small muted">Вік не показуватиметься</div></div>${toggleHtml('pNoYear', p.noYear)}</div>
     <div class="small muted" style="margin:-2px 4px 12px">🔔 Нагадаю за 2 тижні, за тиждень і в сам день народження</div>
     <div class="field"><input class="input" id="pNote" maxlength="300" placeholder="Нотатка (розмір, вподобання)" value="${esc(p.note || '')}"></div>
     <div class="field"><label>Фото (за бажанням)</label>${photoField(p.photo)}</div>
     <div class="btns ${id ? 'two' : ''}">${id ? `<button class="btn danger" data-a="personDel" data-id="${id}">Видалити</button>` : ''}
-      <button class="btn" data-a="personSave" data-id="${id || ''}">Зберегти</button></div>`, r => { if (!id) setTimeout(() => $('#pName', r)?.focus(), 300); });
+      <button class="btn" data-a="personSave" data-id="${id || ''}">Зберегти</button></div>`, r => { if (!id) setTimeout(() => $('#pName', r)?.focus(), 300);
+      // обрали дату в майбутньому (напр. найближчий ДН) — це не рік народження: беремо лише день і місяць
+      $('#pDate', r).addEventListener('change', e => { const v = e.target.value, t = $('#pNoYear', r);
+        if (isDate(v) && v > today() && !t.classList.contains('on')) { t.classList.add('on'); toast(`Збережу як ${parseYmd(v).getDate()} ${MONTHS_GEN[parseYmd(v).getMonth()]} — рік невідомий`); } }); });
 }
 function giftSheet(pid, id) {
   const pr = S.people.find(x => x.id === pid);
@@ -153,8 +156,7 @@ Object.assign(A, {
     const r = $('#sheetBody'); const name = $('#pName', r).value.trim(); const date = $('#pDate', r).value;
     if (name.length < 1) return invalid('pName', 'Введіть імʼя');
     if (!isDate(date)) return invalid('pDate', 'Вкажіть дату народження');
-    const noYear = $('#pNoYear', r).classList.contains('on');
-    if (!noYear && date > today()) return invalid('pDate', 'Дата народження не може бути в майбутньому');
+    const noYear = $('#pNoYear', r).classList.contains('on') || date > today(); // майбутня дата — лише день і місяць
     const data = { name: name.slice(0, 60), bday: noYear ? '0000' + date.slice(4) : date, noYear, note: $('#pNote', r).value.trim().slice(0, 300), photo: photoVal(r) };
     let p;
     if (d.id) { p = S.people.find(x => x.id === d.id); if (p.photo && p.photo !== data.photo) Photos.del(p.photo); Object.assign(p, data); }
