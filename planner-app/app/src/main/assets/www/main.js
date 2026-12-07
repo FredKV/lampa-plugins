@@ -7,7 +7,7 @@ const MORE_TILES = [
   ['birthdays', 'cake-slice|t-bd', 'Дні народження'], ['goals', 'trophy|t-goal', 'Цілі та звички'], ['favs', 'heart|t-fav', 'Улюблені продукти'],
   ['wishes', 'teddy-bear|t-wish', 'Мої хотілки'], ['weather', 'cloud-sun|t-wea', 'Погода'], ['prices', 'package-search|t-price', 'Вигідні продукти'],
   ['books', 'book-open|t-book', 'Книги'], ['movies', 'clapperboard|t-movie', 'Фільми й серіали'], ['week', 'calendar-check-2|t-week', 'Підсумок тижня'],
-  ['cycle', 'flower-2|t-cyc', 'Мій цикл']
+  ['cycle', 'flower-2|t-cyc', 'Мій цикл'], ['archive', 'archive|t-week', 'Архів планів']
 ];
 const moreTiles = () => MORE_TILES.filter(t => t[0] !== 'cycle' || userGender() === 'f');
 const moreHidden = id => (S.settings.moreHide || []).includes(id);
@@ -27,6 +27,7 @@ VIEWS.more = () => {
     books: () => { const r = Books.list('reading'), l = Books.list('want'); return r.length ? `Читаю: ${r[0].title}` : l.length ? `${l.length} хочу прочитати` : 'Що почитати'; },
     movies: () => { const h = Movies.list('want'); return h.length ? `${h.length} хочу подивитися` : 'Що подивитися'; },
     week: () => 'Витрати, цілі, що далі',
+    archive: () => { const n = archList().length; return n ? `${n} ${plural(n, 'виконаний план', 'виконані плани', 'виконаних планів')}` : 'Виконані плани'; },
     cycle: () => cyc && !S.cycle.hide ? cyc.line : 'Відстеження циклу'
   };
   const tiles = moreTiles().filter(t => !moreHidden(t[0])).map(t => [...t, line[t[0]] ? line[t[0]]() : '']);

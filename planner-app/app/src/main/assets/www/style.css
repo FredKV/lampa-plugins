@@ -1546,3 +1546,13 @@ body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 29; poin
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 70%); mask-image: linear-gradient(to bottom, transparent, #000 70%); }
 body.wk::after { bottom: 0; height: calc(var(--sab) + 64px); }
 .fab { z-index: 31; }
+
+/* виконані: без перекреслення, групи за датою */
+.done-row .title { text-decoration: none !important; color: var(--text) !important; opacity: 1 !important; }
+.done-row .ic-sq { color: var(--green); }
+body.wk .done-row .ic-sq { color: var(--work); }
+.done-day { display: flex; align-items: center; gap: 8px; margin: 16px 6px 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: none; }
+.done-day span { font-weight: 500; font-size: 12px; padding: 1px 7px; border-radius: 99px; background: var(--chip); }
+.done-card { padding-top: 6px !important; padding-bottom: 6px !important; }
+.done-clear { display: block; margin: 14px auto 0; }
+body.wk .wk-sticky + .search-f { margin-top: 2px; }

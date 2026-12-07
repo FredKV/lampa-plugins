@@ -73,7 +73,7 @@ Object.assign(A, {
       t.lastDone = tdy; t.count = (t.count || 0) + 1; t.due = nx;
       save(); render(); toast(`Виконано ✓ Наступного разу — ${dateLabel(nx)}`); return;
     }
-    t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; save(); render(); if (t.done) toast(t.w ? 'Виконано ✓ Перенесено у «Виконані»' : 'Виконано ✓');
+    t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; save(); render(); toast(t.done ? (t.w ? 'Виконано ✓ Перенесено у «Виконані»' : 'Виконано ✓ Перенесено в архів') : 'Повернуто в роботу');
   },
   taskToEvent: d => {
     const t = S.tasks.find(x => x.id === d.id); if (!t) return;
@@ -101,9 +101,10 @@ Object.assign(A, {
   },
   taskDel: d => { S.tasks = S.tasks.filter(x => x.id !== d.id); save(); closeSheet(); render(); toast('Видалено'); },
   clearDone: async () => {
-    const n = S.tasks.filter(t => t.done && inMode(t)).length;
+    const inScope = t => t.done && (isWork() ? t.w : !S.settings.workOn || !t.w);
+    const n = S.tasks.filter(inScope).length; if (!n) return;
     if (!await ask({ title: 'Видалити виконані?', text: isWork() ? `${n} ${plural(n, 'задачу', 'задачі', 'задач')} буде видалено.` : `${n} ${plural(n, 'план', 'плани', 'планів')} буде видалено.`, ok: 'Видалити', danger: true })) return;
-    S.tasks = S.tasks.filter(t => !(t.done && inMode(t))); save(); render();
+    S.tasks = S.tasks.filter(t => !inScope(t)); save(); render();
   }
 });
 
@@ -147,7 +148,7 @@ function homePager() {
   const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-roll" style="transform:translateY(${i === U.hpIdx ? -50 : 0}%)"><span class="hp-l">${name}</span><span class="hp-l">${i === 2 ? name : sub2[i]}</span></span></button>`; // Цілі — без зміни підпису
   const head = n => `<div class="lc-head"><div class="row" style="gap:10px"><h2>${isT ? 'Сьогодні' : esc(dateLabel(D))}</h2><span class="lc-cnt">${n}</span></div>
       <button class="lc-date ${U.hpCal ? 'open' : ''}" data-a="hpCal" aria-label="Обрати дату">${esc(dayLabel)}<i class="hp-chev"></i></button></div>`;
-  const mine = S.tasks.filter(inMode);
+  const mine = S.tasks.filter(t => inMode(t) && !t.done); // виконані — в архіві («Ще»)
   const tasks = !DP ? mine.slice().sort((a, b) => (a.done - b.done) || taskSort(a, b)) : mine.filter(t => t.due === DP).sort((a, b) => (a.done - b.done) || taskSort(a, b));
   const doneN = mine.filter(t => t.done).length;
   const empty = (ic, text, btn) => `<div class="lc-empty"><span class="ic-sq">${lic(ic)}</span><div>${text}</div>${btn || ''}</div>`;
@@ -159,7 +160,7 @@ function homePager() {
     <div class="hpager" id="hpager">
       <section><div class="card list-card">${pickHead(DP ? hpTitle(DP) : 'Усі плани', tasks.filter(t => !t.done).length, DP ? dayShort(DP) : 'Усі дати')}
         ${tasks.length ? `<div class="lc-rows">${tasks.map(taskRow).join('')}</div>` : empty('list-todo', !DP ? 'Планів поки немає' : `На ${dateLabel(DP).toLowerCase()} планів немає`, `<button class="btn sm" data-a="${!DP ? 'taskNew' : 'hpAddTask'}">Додати план</button>`)}
-        ${!DP && doneN ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${doneN})</button>` : ''}</div></section>
+        ${!DP && archList().length ? `<button class="lc-link" data-a="go" data-page="archive">Архів виконаних (${archList().length})</button>` : ''}</div></section>
       <section><div class="card list-card">${pickHead(hpTitle(DE), ev.length + bds.length, dayShort(DE))}
         ${ev.length + bds.length ? `<div class="lc-rows">${bds.map(bdRow).join('')}${ev.map(evRow).join('')}</div>` : empty('calendar-days', 'Подій на цей день немає', `<button class="btn sm" data-a="eventNew">Додати подію</button>`)}</div></section>
       <section><div class="card list-card">${head(S.goals.length)}
@@ -168,21 +169,56 @@ function homePager() {
         : empty('target', 'Цілей поки немає', `<button class="btn sm" data-a="goalNew">Додати ціль</button>`)}</div></section></div>`;
 }
 
-/** Робочий режим: перемикач «Мої задачі» ⇄ «Виконані»; відмічена задача переходить у виконані */
+/* ---------- виконані: згруповані за датою виконання, з часом і пошуком (робочі «Виконані» й архів планів) ---------- */
+const doneDay = t => t.doneAt ? ymd(new Date(t.doneAt)) : '';
+const doneTime = t => { if (!t.doneAt) return ''; const d = new Date(t.doneAt); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const dayHead = ds => { if (!ds) return 'Раніше'; const k = diffDays(ds, today()); if (k === 0) return 'Сьогодні'; if (k === 1) return 'Вчора'; const d = parseYmd(ds);
+  return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}`; };
+/** пошук: за назвою, нотаткою або датою («7 груд», «07.12», «вчора») */
+function doneMatch(t, q) {
+  if (!q) return true; q = q.toLowerCase().trim();
+  const ds = doneDay(t), hay = [t.title, t.note, dayHead(ds), ds ? ds.split('-').reverse().join('.') : '', t.due ? dateLabel(t.due) : ''].join(' ').toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w));
+}
+function doneRow(t) {
+  return `<div class="item row-ic done-row" data-id="${t.id}" data-swr="taskToggle" data-swl="taskDel">
+    <span class="ic-sq ic-task">${lic('circle-check')}</span>
+    <button class="check round on" data-a="taskToggle" data-id="${t.id}" aria-label="Повернути в роботу"></button>
+    <div class="grow" data-a="taskEdit" data-id="${t.id}"><div class="title">${esc(t.title)}</div>
+      <div class="meta">${t.doneAt ? `Виконано ${dayHead(doneDay(t)).toLowerCase() === 'сьогодні' || dayHead(doneDay(t)) === 'Вчора' ? dayHead(doneDay(t)).toLowerCase() : dayHead(doneDay(t))} о ${doneTime(t)}` : 'Виконано'}${t.note ? `<span class="ellipsis" style="max-width:100%">${esc(t.note)}</span>` : ''}</div></div></div>`;
+}
+/** список виконаних з пошуком; qId — id поля пошуку */
+function doneListHtml(list, q, qId, emptyText) {
+  const found = list.filter(t => doneMatch(t, q)).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const groups = []; found.forEach(t => { const k = doneDay(t); const g = groups.find(x => x.k === k); if (g) g.items.push(t); else groups.push({ k, items: [t] }); });
+  return `<label class="field search-f">${lic('search', 20)}<input class="input" id="${qId}" placeholder="Пошук за назвою або датою" value="${esc(q || '')}" autocomplete="off"></label>
+    ${groups.length ? groups.map(g => `<div class="done-day">${esc(dayHead(g.k))}<span>${g.items.length}</span></div><div class="card list-card done-card"><div class="lc-rows">${g.items.map(doneRow).join('')}</div></div>`).join('')
+      + (!q ? `<button class="lc-link done-clear" data-a="clearDone">Видалити всі виконані (${list.length})</button>` : '')
+      : `<div class="card list-card"><div class="lc-empty"><span class="ic-sq">${lic(q ? 'search' : 'circle-check')}</span><div>${q ? 'Нічого не знайдено' : emptyText}</div></div></div>`}`;
+}
+document.addEventListener('input', e => {
+  const id = e.target.id; if (id !== 'wkDoneQ' && id !== 'archQ') return;
+  U[id] = e.target.value; clearTimeout(window.__dq);
+  window.__dq = setTimeout(() => { render(); const el = $('#' + id); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 300);
+});
+
+/** Робочий режим: перемикач «Мої задачі ⇄ Виконані»; відмічена задача переходить у виконані */
 U.wkTab = U.wkTab || 'open';
 function workHome() {
-  const all = S.tasks.filter(t => t.w), open = all.filter(t => !t.done).sort(taskSort), done = all.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-  const tab = U.wkTab === 'done' ? 'done' : 'open', list = tab === 'done' ? done : open;
+  const all = S.tasks.filter(t => t.w), open = all.filter(t => !t.done).sort(taskSort), done = all.filter(t => t.done);
+  const tab = U.wkTab === 'done' ? 'done' : 'open';
   const btn = (v, l, n) => `<button data-a="wkTab" data-v="${v}" class="${tab === v ? 'on' : ''}">${l}${n ? `<span class="seg-n">${n}</span>` : ''}</button>`;
-  return `<div class="wk-sticky"><div class="seg shop-modes wk-tabs">${btn('open', 'Мої задачі', open.length)}${btn('done', 'Виконані', done.length)}</div></div>
-    <div class="card list-card wk-card">
-    ${all.length && tab === 'open' ? `<div class="wk-prog-w">${progressBar(done.length / all.length * 100)}<div class="small muted">${done.length} з ${all.length} виконано</div></div>` : ''}
-    ${list.length ? `<div class="lc-rows">${list.map(taskRow).join('')}</div>`
-      : tab === 'open' ? `<div class="lc-empty"><span class="ic-sq">${lic(all.length ? 'circle-check' : 'briefcase')}</span><div>${all.length ? 'Усе виконано ✓' : 'Робочих задач поки немає'}</div><button class="btn sm" data-a="taskNew">Додати задачу</button></div>`
-      : `<div class="lc-empty"><span class="ic-sq">${lic('circle-check')}</span><div>Виконаних поки немає</div></div>`}
-    ${tab === 'done' && done.length ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${done.length})</button>` : ''}</div>`;
+  return `<div class="wk-sticky"><div class="seg shop-modes wk-tabs">${btn('open', 'Мої задачі', open.length)}${btn('done', 'Виконані', 0)}</div></div>
+    ${tab === 'done' ? doneListHtml(done, U.wkDoneQ, 'wkDoneQ', 'Виконаних поки немає') : `<div class="card list-card wk-card">
+    ${all.length ? `<div class="wk-prog-w">${progressBar(done.length / all.length * 100)}<div class="small muted">${done.length} з ${all.length} виконано</div></div>` : ''}
+    ${open.length ? `<div class="lc-rows">${open.map(taskRow).join('')}</div>`
+      : `<div class="lc-empty"><span class="ic-sq">${lic(all.length ? 'circle-check' : 'briefcase')}</span><div>${all.length ? 'Усе виконано ✓' : 'Робочих задач поки немає'}</div><button class="btn sm" data-a="taskNew">Додати задачу</button></div>`}</div>`}`;
 }
 A.wkTab = d => { if (U.wkTab === d.v) return; U.wkTab = d.v; render(); };
+
+/* ---------- архів планів (у «Ще»): виконані особисті плани ---------- */
+const archList = () => S.tasks.filter(t => t.done && (!S.settings.workOn || !t.w));
+PAGES.archive = () => ({ title: 'Архів планів', html: doneListHtml(archList(), U.archQ, 'archQ', 'Тут будуть виконані плани — на головній вони не заважатимуть') });
 function hpCalHtml(sel) {
   const { y, m } = U.hpCal, first = new Date(y, m, 1), start = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate(), tdy = today();
   let cells = ''; for (let i = 0; i < start; i++) cells += '<span></span>';

@@ -1527,6 +1527,21 @@ async function pickDate(p, id, v) {
     const sk = await q.evaluate(() => ({ h: Math.round($('#top').getBoundingClientRect().bottom), t: Math.round($('.wk-sticky').getBoundingClientRect().top) }));
     ok(sk.h === sk.t, 'перемикач «Мої задачі / Виконані» закріплений під шапкою і після відступів телефона ' + JSON.stringify(sk));
     await q.evaluate(() => { window.__setInsets(0, 0); window.scrollTo(0, 0); });
+    const ar = await q.evaluate(async () => {
+      const now = Date.now(); S.settings.workOn = true; S.settings.mode = 'work'; U.wkTab = 'done'; U.wkDoneQ = '';
+      S.tasks.push({ id: 'dn1', title: 'Акт обстеження', note: '', prio: 2, due: '', done: true, doneAt: now - 26 * 3600e3, w: true }, { id: 'dn2', title: 'Лекція з ОП', note: '', prio: 2, due: '', done: true, doneAt: now - 60e3, w: true });
+      S.tasks.push({ id: 'hp1', title: 'Забрати посилку', note: '', prio: 2, due: '', done: true, doneAt: now - 60e3 }); save(); render();
+      const r = { cnt: $$('.wk-tabs button')[1].querySelector('.seg-n'), days: $$('.done-day').map(x => x.firstChild.textContent), meta: ($$('.done-row').find(x => /Лекція з ОП/.test(x.textContent)) || {}).textContent || '',
+        strike: getComputedStyle($('.done-row .title')).textDecorationLine };
+      U.wkDoneQ = 'вчора'; render(); r.q = $$('.done-row').map(x => x.querySelector('.title').textContent);
+      U.wkDoneQ = ''; S.settings.mode = 'home'; save(); go('home'); r.home = /Забрати посилку/.test($('#view').textContent); r.link = !!$('#view [data-page=archive]');
+      go('more'); r.tile = !!$('.tile[data-page=archive]'); navigate('archive'); r.arch = /Забрати посилку/.test($('#view').textContent) && !/Акт обстеження/.test($('#view').textContent);
+      return { ...r, cnt: !!r.cnt };
+    });
+    ok(!ar.cnt && ar.days.includes('Сьогодні') && ar.days.includes('Вчора') && /Виконано сьогодні о \d\d:\d\d/.test(ar.meta) && ar.strike === 'none', 'виконані: без лічильника, за датами, час виконання, без перекреслення ' + JSON.stringify(ar));
+    ok(ar.q.length === 1 && ar.q[0] === 'Акт обстеження', 'пошук у виконаних за датою («вчора») ' + JSON.stringify(ar.q));
+    ok(!ar.home && ar.link && ar.tile && ar.arch, 'виконані особисті плани — в архіві в «Ще», на головній їх немає');
+    await q.evaluate(() => { U.stack = []; go('home'); });
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

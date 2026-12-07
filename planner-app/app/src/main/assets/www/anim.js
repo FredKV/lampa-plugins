@@ -91,7 +91,13 @@ A.undoSwipe = () => {
       const act = dx > 0 ? el.dataset.swr : el.dataset.swl, id = el.dataset.id;
       el.style.transform = `translateX(${dx > 0 ? '110%' : '-110%'})`;
       haptic(dx > 0 ? 'tick' : 'heavy');
-      setTimeout(() => {
+      setTimeout(async () => {
+        if (act === 'taskToggle' || act === 'taskDel') { // задачі: випадковий свайп не має нічого змінити
+          const t = S.tasks.find(x => x.id === id);
+          const yes = t && await ask(act === 'taskDel' ? { title: `Видалити «${t.title.slice(0, 60)}»?`, ok: 'Видалити', danger: true }
+            : { title: t.done ? 'Повернути в роботу?' : 'Позначити виконаним?', text: t.title.slice(0, 80), ok: t.done ? 'Повернути' : 'Виконано' });
+          if (!yes) { el.style.transform = ''; el.classList.remove('sw-r', 'sw-l', 'sw-go'); return; }
+        }
         if (dx < 0) { undoSnap = JSON.stringify(S); }
         try { A[act]({ id }); } catch (err) { console.error(err); }
         if (dx < 0) showUndo('Видалено');
