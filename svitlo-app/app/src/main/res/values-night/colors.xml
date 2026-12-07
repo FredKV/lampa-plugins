@@ -30,4 +30,10 @@
     <color name="sw_knob_on">#0F1113</color>
     <color name="sw_knob_off">#D5D9DE</color>
     <color name="sw_off_track">#3A3F46</color>
+    <color name="map_idle">#262A30</color>
+    <color name="map_stroke">#3A3F46</color>
+    <color name="alert_fill">#8A2C3C</color>
+    <color name="shell_fill">#5E4592</color>
+    <color name="missile">#D8344C</color>
+    <color name="drone">#E08A2E</color>
 </resources>

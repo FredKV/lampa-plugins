@@ -126,6 +126,10 @@ class SettingsActivity : AppCompatActivity() {
                 })
             }
             addView(divider())
+            addView(row(R.drawable.ic_bell, R.color.text, "Ключ тривог",
+                value = if (store.alertsToken.isBlank()) "не задано" else "задано", chevron = true,
+                onValue = { AlertsPage.promptKey(this@SettingsActivity) { build() } }))
+            addView(divider())
             addView(row(R.drawable.ic_theme, R.color.text, "Тема",
                 value = themeNames[store.theme.coerceIn(0, 2)], onValue = ::pickTheme, chevron = true))
             addView(divider())

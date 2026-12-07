@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private val attached = LinkedHashSet<QueuePage>()
     private var ticker: Job? = null
     private var resumed = false
+    private var alerts: AlertsPage? = null
 
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -86,6 +87,10 @@ class MainActivity : AppCompatActivity() {
         CheckWorker.schedule(this)
         if (store.monitorEnabled) MonitorService.start(this)
 
+        findViewById<View>(R.id.tab_light).setOnClickListener { setTab(0) }
+        findViewById<View>(R.id.tab_alerts).setOnClickListener { setTab(1) }
+        setTab(store.tab)
+
         loadCached()
         adapter.submit(queues())
         pager.setCurrentItem(store.lastPage.coerceIn(0, adapter.itemCount - 1), false)
@@ -105,8 +110,10 @@ class MainActivity : AppCompatActivity() {
                 delay(1000 - System.currentTimeMillis() % 1000)
                 val now = ZonedDateTime.now(KYIV)
                 attached.forEach { it.tick(now) }
+                if (store.tab == 1) alerts?.tick(now)
             }
         }
+        if (store.tab == 1) alerts?.refresh()
         queues().forEach { q -> if (System.currentTimeMillis() - (states[q]?.lastFetch ?: 0) > 5 * 60_000) refresh(q) }
     }
 
@@ -115,6 +122,31 @@ class MainActivity : AppCompatActivity() {
         resumed = false
         ticker?.cancel()
         attached.forEach { it.setAnimationsEnabled(false) }
+    }
+
+    // ---- bottom switch: Світло | Тривоги ----
+
+    private fun setTab(t: Int) {
+        store.tab = t
+        val alertsOn = t == 1
+        findViewById<View>(R.id.light_box).visibility = if (alertsOn) View.GONE else View.VISIBLE
+        val box = findViewById<android.widget.FrameLayout>(R.id.alerts_box)
+        box.visibility = if (alertsOn) View.VISIBLE else View.GONE
+        if (alertsOn) {
+            val page = alerts ?: AlertsPage(this, lifecycleScope).also {
+                alerts = it
+                box.addView(it.root)
+            }
+            page.refresh()
+        }
+        listOf(R.id.tab_light, R.id.tab_alerts).forEachIndexed { i, id ->
+            val v = findViewById<TextView>(id)
+            val on = i == t
+            v.background = if (on) rounded(col(R.color.seg_on), 20f) else null
+            v.setTextColor(col(if (on) R.color.seg_on_text else R.color.text_muted))
+            v.typeface = ResourcesCompat.getFont(this, if (on) R.font.eukraine_medium else R.font.eukraine_regular)
+            v.isSelected = on
+        }
     }
 
     // ---- data (each queue isolated) ----
