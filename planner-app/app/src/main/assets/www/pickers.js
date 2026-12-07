@@ -61,7 +61,6 @@ const Picker = {
       wrap.innerHTML = `<div class="picker-bg" data-a="pickCancel"></div><div class="picker">
         <div class="grab"></div><h2>Дата</h2><div class="pk-sub" id="pkSub"></div>
         <div class="pk-wheels">${wheelHtml('pkD', this.days(), this.st.d - 1)}${wheelHtml('pkM', MONTHS_UA, this.st.m)}${wheelHtml('pkY', years, this.st.y - y0)}</div>
-        <div class="row" style="gap:8px;margin-bottom:12px"><button class="chip grow" data-a="pickQuick" data-v="today">Сьогодні</button><button class="chip grow" data-a="pickQuick" data-v="tomorrow">Завтра</button><button class="chip grow" data-a="pickQuick" data-v="clear">Без дати</button></div>
         <div class="btns two" style="margin:0"><button class="btn ghost" data-a="pickCancel">Скасувати</button><button class="btn" data-a="pickDone">Готово</button></div></div>`;
     } else {
       let [h, m] = (inp.value || `${pad(now.getHours())}:${pad(Math.ceil(now.getMinutes() / 5) * 5 % 60)}`).split(':').map(Number);

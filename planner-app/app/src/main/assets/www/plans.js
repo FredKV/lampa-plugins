@@ -15,7 +15,8 @@ function taskRow(t) {
   let due = '';
   if (t.due) {
     const over = !t.done && t.due < tdy;
-    due = `<span class="${t.w ? 'wk-due' : 'pill'} ${over ? 'red' : t.due === tdy ? 'blue' : ''}">${over ? 'Прострочено · ' : ''}${dateLabel(t.due, false)}${t.time ? ' · ' + esc(t.time) : ''}</span>`;
+    const dl = dateLabel(t.due, false);
+    due = `<span class="${t.w ? 'wk-due' : 'pill'} ${over ? 'red' : t.due === tdy ? 'blue' : ''}">${over ? 'Прострочено · ' : ''}${t.by ? 'до ' + dl.charAt(0).toLowerCase() + dl.slice(1) : dl}${t.time ? ' · ' + esc(t.time) : ''}</span>`;
   }
   const pr = PRIO[t.prio || 1];
   return `<div class="item row-ic ${t.done ? 'done' : ''}" data-id="${t.id}" data-swr="taskToggle" data-swl="taskDel">
@@ -33,8 +34,7 @@ function syncDue() {
   const v = inp.value;
   if (v) { const d = parseYmd(v); btn.innerHTML = `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + String(d.getFullYear()).slice(2) : ''}`; btn.classList.toggle('set', true); btn.setAttribute('aria-label', 'Термін: ' + dateLabel(v)); }
   else { btn.innerHTML = CAL_IC; btn.classList.toggle('set', false); btn.setAttribute('aria-label', 'Обрати дату'); }
-  const t = today();
-  $$('[data-a="setDue"]').forEach(c => c.classList.toggle('on', c.dataset.d === '' ? !v : v === addDays(t, +c.dataset.d)));
+  const k = $('#tDueKind'); if (k) k.style.display = v ? '' : 'none'; // «на дату / до дати» — лише коли дату вибрано
 }
 function taskSheet(id, presetDue) {
   const t = S.tasks.find(x => x.id === id) || { title: '', note: '', prio: 2, due: presetDue || '' };
@@ -45,6 +45,8 @@ function taskSheet(id, presetDue) {
       <button class="cal-btn" id="tDueBtn" data-a="pickDue"></button>
       <input type="date" id="tDue" class="due-hidden" tabindex="-1" aria-hidden="true" value="${t.due || ''}">
     </div>
+    <div class="due-kind" id="tDueKind">${seg('dueKind', [['on', 'На дату'], ['by', 'До дати']], t.by ? 'by' : 'on')}
+      <button class="icon-btn due-x" data-a="dueClear" aria-label="Прибрати дату">${lic('x', 18)}</button></div>
     ${t.w || (!id && isWork()) ? '' : `<div class="field"><label>Пріоритет</label>${seg('prio', [['1', 'Низький'], ['2', 'Середній'], ['3', 'Високий']], String(t.prio || 2))}</div>`}
     <div class="field"><label>Час</label><input type="time" class="input" id="tTime" value="${t.time || ''}"></div>
     ${t.w || (!id && isWork()) ? '' : repeatChips(t.repeat, 'task')}
@@ -57,10 +59,16 @@ function taskSheet(id, presetDue) {
 }
 document.addEventListener('change', e => { if (e.target.id === 'tDue') syncDue(); });
 /* нагадування: з часом — точно в цей час; лише з датою — о 9:00 того дня */
-REMINDER_PROVIDERS.push(() => S.tasks.filter(t => !t.done && t.due && t.due >= today()).map(t => {
+REMINDER_PROVIDERS.push(() => S.tasks.filter(t => !t.done && t.due && t.due >= today()).flatMap(t => {
   const [h, mi] = (t.time || '09:00').split(':').map(Number), d = parseYmd(t.due); d.setHours(h, mi, 0, 0);
-  return { id: 'task-' + t.id, at: d.getTime(), title: (t.w ? '💼 ' : '📝 ') + t.title,
-    text: t.time ? `${dateLabel(t.due)} о ${t.time}${t.note ? ' · ' + t.note : ''}` : `${t.w ? 'Задача' : 'План'} на сьогодні${t.note ? ' · ' + t.note : ''}` };
+  const ic = t.w ? '💼 ' : '📝 ', note = t.note ? ' · ' + t.note : '';
+  if (t.by) { // «до дати»: напередодні о 9:00 і в сам день
+    const pre = parseYmd(addDays(t.due, -1)); pre.setHours(9, 0, 0, 0);
+    return [{ id: 'task-' + t.id + '-pre', at: pre.getTime(), title: ic + t.title, text: `Завтра крайній термін${t.time ? ' (до ' + t.time + ')' : ''}${note}` },
+      { id: 'task-' + t.id, at: d.getTime(), title: ic + t.title, text: `Сьогодні крайній термін${t.time ? ' — до ' + t.time : ''}${note}` }];
+  }
+  return [{ id: 'task-' + t.id, at: d.getTime(), title: ic + t.title,
+    text: t.time ? `${dateLabel(t.due)} о ${t.time}${note}` : `${t.w ? 'Задача' : 'План'} на сьогодні${note}` }];
 }));
 Object.assign(A, {
   planFilter: d => { U.planFilter = d.v; render(); },
@@ -84,6 +92,7 @@ Object.assign(A, {
   },
   taskShare: d => { const t = S.tasks.find(x => x.id === d.id); if (t) shareText(recordText('task', t)); },
   taskEdit: d => taskSheet(d.id),
+  dueClear: () => { $('#tDue').value = ''; syncDue(); },
   setDue: d => { $('#tDue').value = d.d === '' ? '' : addDays(today(), +d.d); syncDue(); },
   pickDue: () => { const inp = $('#tDue'); if (inp) Picker.open(inp); },
 
@@ -95,6 +104,7 @@ Object.assign(A, {
     const repeat = repVal(r);
     const time = /^\d\d:\d\d$/.test($('#tTime', r).value) ? $('#tTime', r).value : '';
     const data = { title: title.slice(0, 200), note: $('#tNote', r).value.trim().slice(0, 1000), prio: +segVal(r, 'prio') || 2, due: (repeat || time) && !due ? today() : due, time, repeat };
+    data.by = !!data.due && segVal(r, 'dueKind') === 'by'; // «до дати» — крайній термін
     if (d.id) Object.assign(S.tasks.find(x => x.id === d.id), data);
     else S.tasks.unshift({ id: uid(), done: false, created: Date.now(), ...data, ...(isWork() ? { w: true } : {}) });
     save(); closeSheet(); render();

@@ -1542,6 +1542,20 @@ async function pickDate(p, id, v) {
     ok(ar.q.length === 1 && ar.q[0] === 'Акт обстеження', 'пошук у виконаних за датою («вчора») ' + JSON.stringify(ar.q));
     ok(!ar.home && ar.link && ar.tile && ar.arch, 'виконані особисті плани — в архіві в «Ще», на головній їх немає');
     await q.evaluate(() => { U.stack = []; go('home'); });
+    const by = await q.evaluate(async () => {
+      S.settings.mode = 'work'; U.wkTab = 'open'; save(); render(); taskSheet();
+      await new Promise(r => setTimeout(r, 350));
+      const r = { hidden: $('#tDueKind').style.display === 'none' };
+      $('#tTitle').value = 'Звіт 1.3.1'; $('#tDue').value = addDays(today(), 3); syncDue(); r.shown = $('#tDueKind').style.display === '';
+      $('#sheetBody [data-group=dueKind][data-val=by]').click(); await new Promise(r => setTimeout(r, 50));
+      $('#sheetBody [data-a=taskSave]').click(); await new Promise(r => setTimeout(r, 300));
+      const t = S.tasks.find(x => x.title === 'Звіт 1.3.1'); r.by = t && t.by;
+      r.row = ($$('#view .item').find(x => /Звіт 1\.3\.1/.test(x.textContent)) || {}).textContent || '';
+      const rem = REMINDER_PROVIDERS.flatMap(f => f()).filter(x => x.id.startsWith('task-' + t.id)); r.rem = rem.map(x => new Date(x.at).getHours() + '|' + x.text);
+      r.quick = typeof Picker !== 'undefined';
+      return r;
+    });
+    ok(by.hidden && by.shown && by.by === true && /до \d+ грудня|до \d+ \S+/.test(by.row) && by.rem.length === 2 && /Завтра крайній термін/.test(by.rem.join()), '«до дати»: вибір у вікні, «до …» у списку, нагадування напередодні й у день ' + JSON.stringify(by));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

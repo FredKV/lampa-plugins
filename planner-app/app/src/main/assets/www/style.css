@@ -1556,3 +1556,8 @@ body.wk .done-row .ic-sq { color: var(--work); }
 .done-card { padding-top: 6px !important; padding-bottom: 6px !important; }
 .done-clear { display: block; margin: 14px auto 0; }
 body.wk .wk-sticky + .search-f { margin-top: 2px; }
+
+/* термін: «на дату / до дати» + прибрати дату */
+.due-kind { display: flex; align-items: center; gap: 8px; margin: -4px 0 14px; }
+.due-kind .seg { flex: 1; margin: 0; }
+.due-kind .due-x { flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--chip); }
