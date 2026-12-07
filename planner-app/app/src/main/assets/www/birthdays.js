@@ -99,15 +99,15 @@ FABS.person = () => { const top = U.stack[U.stack.length - 1]; giftSheet(top.p.i
 
 function personSheet(id) {
   const p = S.people.find(x => x.id === id) || { name: '', bday: '', noYear: false, photo: '', remind: 3, note: '' };
-  openSheet(`<h2>${id ? 'Редагувати' : 'Нова людина'}</h2>
-    <div class="field"><input class="input" id="pName" maxlength="60" placeholder="Імʼя" value="${esc(p.name)}"></div>
+  openSheet(`<div class="sheet-top gift-top"><div class="gift-h"><h2>${id ? 'Редагувати' : 'Нова людина'}</h2></div>
+      <button class="sheet-ic" data-a="giftPhotoPick" aria-label="Додати фото">${lic('camera', 19)}</button></div>
+    <div class="gift-main"><div id="gThumb" data-round="1">${giftThumb(p.photo, true)}</div><input class="input" id="pName" maxlength="60" placeholder="Імʼя" value="${esc(p.name)}"></div>
+    <div class="ph-field" id="phField" data-val="${esc(p.photo || '')}" hidden></div>
     <div class="field"><label>Дата народження</label><input type="date" class="input" id="pDate" value="${p.noYear ? '2000' + p.bday.slice(4) : p.bday}"></div>
     <div class="switch" style="padding-top:0"><div><b>Рік невідомий</b><div class="small muted">Вік не показуватиметься</div></div>${toggleHtml('pNoYear', p.noYear)}</div>
-    <div class="small muted" style="margin:-2px 4px 12px">🔔 Нагадаю за 2 тижні, за тиждень і в сам день народження</div>
     <div class="field"><input class="input" id="pNote" maxlength="300" placeholder="Нотатка (розмір, вподобання)" value="${esc(p.note || '')}"></div>
-    <div class="field"><label>Фото (за бажанням)</label>${photoField(p.photo)}</div>
     <div class="btns ${id ? 'two' : ''}">${id ? `<button class="btn danger" data-a="personDel" data-id="${id}">Видалити</button>` : ''}
-      <button class="btn" data-a="personSave" data-id="${id || ''}">Зберегти</button></div>`, r => { if (!id) setTimeout(() => $('#pName', r)?.focus(), 300);
+      <button class="btn" data-a="personSave" data-id="${id || ''}">Зберегти</button></div>`, r => { hydratePhotos(r); if (!id) setTimeout(() => $('#pName', r)?.focus(), 300);
       // обрали дату в майбутньому (напр. найближчий ДН) — це не рік народження: беремо лише день і місяць
       $('#pDate', r).addEventListener('change', e => { const v = e.target.value, t = $('#pNoYear', r);
         if (isDate(v) && v > today() && !t.classList.contains('on')) { t.classList.add('on'); toast(`Збережу як ${parseYmd(v).getDate()} ${MONTHS_GEN[parseYmd(v).getMonth()]} — рік невідомий`); } }); });
@@ -117,11 +117,11 @@ const firstUrl = t => (String(t || '').match(/https?:\/\/[^\s"'<>]+/i) || [''])[
 const giftLinkHtml = url => url
   ? `<div class="gift-link"><button class="chip" data-a="openLink" data-url="${esc(url)}">${lic('link', 16)}Посилання${lic('arrow-up-right', 14)}</button><button class="gift-link-x" data-a="giftLinkDel" aria-label="Прибрати посилання">${lic('x', 14)}</button></div>`
   : `<button class="chip gift-link-add" data-a="giftLinkAdd">${lic('link', 16)}Посилання</button>`;
-const giftThumb = ph => ph ? `<div class="gift-ph ph-box"><img data-photo="${esc(ph)}" alt=""><button class="gift-ph-x" data-a="giftPhotoDel" aria-label="Прибрати фото">${lic('x', 13)}</button></div>`
-  : `<button class="gift-ph gift-ph-add" data-a="giftPhotoPick" aria-label="Додати фото">${lic('camera', 22)}</button>`;
+const giftThumb = (ph, round = false) => ph ? `<div class="gift-ph ph-box ${round ? 'round' : ''}"><img data-photo="${esc(ph)}" alt=""><button class="gift-ph-x" data-a="giftPhotoDel" aria-label="Прибрати фото">${lic('x', 13)}</button></div>`
+  : `<button class="gift-ph gift-ph-add ${round ? 'round' : ''}" data-a="giftPhotoPick" aria-label="Додати фото">${lic('camera', 22)}</button>`;
 function setGiftPhoto(ph) {
   const f = $('#phField'), t = $('#gThumb'); if (!f || !t) return;
-  f.dataset.val = ph || ''; t.innerHTML = giftThumb(ph); hydratePhotos(t);
+  f.dataset.val = ph || ''; t.innerHTML = giftThumb(ph, t.dataset.round === '1'); hydratePhotos(t);
 }
 const htmlDecode = v => { const t = document.createElement('textarea'); t.innerHTML = v; return t.value; };
 /** картинка за адресою → стиснуте фото в ЛАД (id) або null */
@@ -147,15 +147,32 @@ async function giftFromLink(u) {
   const t = r.text.slice(0, 500000);
   const meta = k => { const m = t.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']*)["']`, 'i')) || t.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${k}["']`, 'i')); return m ? htmlDecode(m[1]).trim() : ''; };
   const title = meta('og:title') || htmlDecode(((t.match(/<title[^>]*>([^<]{2,200})<\/title>/i) || [])[1] || '')).trim();
-  const price = meta('product:price:amount') || meta('og:price:amount');
+  const price = pagePrice(t, meta);
   let img = meta('og:image(?::secure_url)?') || meta('twitter:image');
   try { img = img ? new URL(img, u).href.replace(/^http:\/\//, 'https://') : ''; } catch (e) { img = ''; }
   if (title && !$('#gTitle').value.trim()) $('#gTitle').value = title.replace(/\s*[|–—-]\s*[^|–—-]{2,40}$/, '').slice(0, 120);
-  if (price && num(price) > 0 && !$('#gPrice').value.trim()) $('#gPrice').value = String(round2(num(price)));
+  if (price > 0 && !$('#gPrice').value.trim()) $('#gPrice').value = String(round2(price));
   if (photoVal($('#sheetBody'))) return;
   const ph = img && !/logo|favicon|placeholder/i.test(img) ? await photoFromUrl(img) : null;
   if (!still()) { if (ph) Photos.del(ph); return; }
   if (ph) { setGiftPhoto(ph); toast('Фото підтягнуто з посилання'); } else toast('Фото з посилання не знайшлося — додайте своє 📷');
+}
+/** ціна товару зі сторінки: schema.org Product/Offer (JSON-LD) → itemprop="price" → мета-теги → "price": у вбудованих даних */
+function pagePrice(t, meta) {
+  const ok = v => { const n = num(String(v).replace(/\s/g, '').replace(',', '.')); return n > 0 && n < 1e7 ? n : 0; };
+  const walk = o => { if (!o || typeof o !== 'object') return 0;
+    if (Array.isArray(o)) { for (const x of o) { const v = walk(x); if (v) return v; } return 0; }
+    for (const k of ['price', 'lowPrice']) if (o[k] != null && (o.priceCurrency || o['@type'] === 'Offer' || o['@type'] === 'AggregateOffer') && ok(o[k])) return ok(o[k]);
+    for (const k of ['offers', '@graph', 'mainEntity', 'itemListElement']) { const v = walk(o[k]); if (v) return v; }
+    for (const k in o) if (o[k] && typeof o[k] === 'object' && !['offers', '@graph', 'mainEntity', 'itemListElement'].includes(k)) { const v = walk(o[k]); if (v) return v; }
+    return 0; };
+  for (const m of t.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) { try { const v = walk(JSON.parse(m[1].trim())); if (v) return v; } catch (e) { } }
+  const ip = t.match(/itemprop=["']price["'][^>]*content=["']([\d\s.,]+)["']/i) || t.match(/content=["']([\d\s.,]+)["'][^>]*itemprop=["']price["']/i);
+  if (ip && ok(ip[1])) return ok(ip[1]);
+  const mp = meta('product:price:amount') || meta('og:price:amount') || meta('twitter:data1');
+  if (mp && ok(mp.replace(/[^\d.,\s]/g, ''))) return ok(mp.replace(/[^\d.,\s]/g, ''));
+  const js = t.match(/"(?:price|salePrice|finalPrice|currentPrice)"\s*:\s*"?(\d{2,7}(?:[.,]\d{1,2})?)"?/i);
+  return js ? ok(js[1]) : 0;
 }
 function giftSetLink(u) {
   $('#gUrl').value = u; $('#gLink').innerHTML = giftLinkHtml(u);
@@ -244,19 +261,21 @@ Object.assign(A, {
   giftNew: d => giftSheet(d.pid),
   giftEdit: d => giftSheet(d.pid, d.id),
   openLink: d => openUrl(d.url),
-  giftPhotoPick: async () => { const ph = await pickPhoto(900); if (ph) setGiftPhoto(ph); },
+  giftPhotoPick: async () => { const t = $('#gThumb'); const ph = await pickPhoto(1400, t && t.dataset.round === '1' ? 'round' : 'square'); if (ph) setGiftPhoto(ph); },
   giftPhotoDel: () => setGiftPhoto(''),
   giftLinkAdd: () => {
     const box = $('#gLink'); if (!box) return;
     box.innerHTML = `<input class="input" id="gUrlIn" inputmode="url" placeholder="Вставте посилання">`;
     const i = $('#gUrlIn'); i.focus();
     // вставили посилання (або текст із ним) — одразу стає словом «Посилання», а фото підтягується саме
-    const done = () => { if (!$('#gUrlIn')) return; const v = i.value.trim(), u = firstUrl(v);
-      if (!v) { box.innerHTML = giftLinkHtml(''); return; }
+    let tm = 0, fired = false; // поле зникає → браузер ще раз шле change/blur — спрацьовуємо лише раз
+    const done = () => { if (fired || !$('#gUrlIn')) return; const v = i.value.trim(), u = firstUrl(v);
+      if (!v) { fired = true; box.innerHTML = giftLinkHtml(''); return; }
       if (!u) { toast('Це не схоже на посилання'); return; }
-      giftSetLink(u); };
+      fired = true; clearTimeout(tm); giftSetLink(u); };
     i.addEventListener('paste', () => setTimeout(done, 0)); i.addEventListener('change', done);
-    i.addEventListener('blur', () => setTimeout(() => { if ($('#gUrlIn') && !i.value.trim()) box.innerHTML = giftLinkHtml(''); }, 150));
+    i.addEventListener('input', () => { clearTimeout(tm); if (/https?:\/\/[^\s/]+\.[^\s/]{2,}/i.test(i.value)) tm = setTimeout(done, 700); }); // ввели — за мить спрацьовує саме
+    i.addEventListener('blur', () => setTimeout(() => { if (!fired && $('#gUrlIn') === i && !i.value.trim()) { fired = true; box.innerHTML = giftLinkHtml(''); } }, 150));
   },
   giftLinkDel: () => { $('#gUrl').value = ''; $('#gLink').innerHTML = giftLinkHtml(''); },
   giftShare: async d => {

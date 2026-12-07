@@ -160,15 +160,16 @@ async function pickDate(p, id, v) {
   const pv = await p.evaluate(() => $('#view').textContent);
   ok(!/Бюджет на подарунок/.test(pv) && !/Нагадаю за 2 тижні/.test(pv), 'сторінка людини: без бюджету і рядка про нагадування');
   await p.click('#fab:not(.hidden)'); await p.waitForTimeout(350);
-  await p.route('**/example.com/scarf', r => r.fulfill({ status: 200, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<html><head><meta property="og:title" content="Шарф вовняний | Магазин"><meta property="og:image" content="https://example.com/scarf.jpg"></head></html>' }));
+  await p.route('**/example.com/scarf', r => r.fulfill({ status: 200, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<html><head><meta property="og:title" content="Шарф вовняний | Магазин"><meta property="og:image" content="https://example.com/scarf.jpg"><script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Шарф","offers":{"@type":"Offer","price":"1149.50","priceCurrency":"UAH"}}</script></head></html>' }));
   await p.route('**/example.com/scarf.jpg', r => r.fulfill({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' }, path: path.join(__dirname, 'fixtures', 'product.jpg') }));
   const gtop = await p.evaluate(() => ({ cam: !!$('#sheetBody .sheet-top [data-a=giftPhotoPick]'), sh: !!$('#sheetBody .sheet-top [data-a=giftShare]'), urlField: !!$('#sheetBody input#gUrl:not([type=hidden])') }));
   ok(gtop.cam && gtop.sh && !gtop.urlField, 'подарунок: фото і «поділитися» — значки біля хрестика, посилання не займає поле');
-  await p.fill('#gTitle', 'Шарф'); await p.fill('#gPrice', '1200');
+  await p.fill('#gTitle', 'Шарф');
   await p.click('[data-a=giftLinkAdd]'); await p.fill('#gUrlIn', 'not a url'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => S.people[0].gifts.length === 0), 'валідація посилання');
-  await p.fill('#gUrlIn', 'Дивись: https://example.com/scarf'); await p.press('#gUrlIn', 'Tab'); await p.waitForTimeout(1200);
-  const gl = await p.evaluate(() => ({ chip: ($('#gLink .chip') || {}).textContent || '', url: $('#gUrl').value, ph: photoVal($('#sheetBody')), thumb: !!$('#gThumb img') }));
+  await p.fill('#gUrlIn', 'Дивись: https://example.com/scarf'); await p.waitForTimeout(2000); // без кліку деінде
+  const gl = await p.evaluate(() => ({ chip: ($('#gLink .chip') || {}).textContent || '', url: $('#gUrl').value, ph: photoVal($('#sheetBody')), thumb: !!$('#gThumb img'), price: $('#gPrice').value }));
+  ok(gl.price === '1149.5', 'ціна підтягнулась зі сторінки товару (дані товару): ' + gl.price);
   ok(/Посилання/.test(gl.chip) && gl.url === 'https://example.com/scarf' && !/example/.test(gl.chip), 'вставлене посилання стає словом «Посилання»: ' + gl.chip);
   ok(gl.ph && gl.thumb, 'фото подарунка підтягнулось зі сторінки за посиланням');
   const card = await p.evaluate(async () => { const pr = S.people[0]; const u = await giftCard({ title: 'Шарф вовняний', price: 1200, note: 'сірий', url: 'x', photo: photoVal($('#sheetBody')), who: 'для Мами · ДН 11 грудня' }); return u.slice(0, 23) + u.length; });
@@ -176,7 +177,7 @@ async function pickDate(p, id, v) {
   ok(!(await p.evaluate(() => !!$('#sheetBody [data-group=gStatus]'))), 'у вікні подарунка немає вибору статусу');
   await p.click('[data-a=giftSave]'); await p.waitForTimeout(400);
   const g = await p.evaluate(() => { const gg = S.people[0].gifts[0]; return { t: gg.title, url: gg.url, ph: !!gg.photo, price: gg.price }; });
-  ok(g.t === 'Шарф' && g.url === 'https://example.com/scarf' && g.ph && g.price === 1200, 'подарунок збережено з посиланням і фото ' + JSON.stringify(g));
+  ok(g.t === 'Шарф' && g.url === 'https://example.com/scarf' && g.ph && g.price === 1149.5, 'подарунок збережено з посиланням, фото і ціною ' + JSON.stringify(g));
   await p.screenshot({ path: shots + '06-person.png', fullPage: true });
   await p.evaluate(() => { U.tab = 'calendar'; U.stack = []; U.calSel = Birthdays.next(S.people[0]); const dt = parseYmd(U.calSel); U.cal = { y: dt.getFullYear(), m: dt.getMonth() }; U.calView = 'month'; render(); });
   ok(await p.locator('.mcell .mline.bd:has-text("Мама")').count() > 0, 'ДН видно в календарі (мітка в сітці місяця)');
@@ -1464,6 +1465,27 @@ async function pickDate(p, id, v) {
     ok(mid.v === fut && mid.on && /рік невідомий/.test(mid.toast), 'обрала дату в майбутньому — вона приймається, «Рік невідомий» вмикається сам: ' + mid.toast);
     ok(pr && pr.noYear && pr.bday === '0000' + fut.slice(4) && pr.days === 41, 'збережено як день і місяць, відлік до ДН правильний ' + JSON.stringify(pr));
     ok(es.length === 0, 'без JS-помилок (ДН у майбутньому) ' + es.join('; '));
+    await q.close();
+  }
+
+  console.log('8cr. Фото: редактор «припасувати», кругле фото людини біля імені');
+  {
+    const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    const img = 'data:image/jpeg;base64,' + require('fs').readFileSync(path.join(__dirname, 'fixtures', 'product.jpg')).toString('base64');
+    await q.evaluate(src => { window.__cr = fitPhoto(src, 'round'); }, img); await q.waitForTimeout(300);
+    const ed = await q.evaluate(() => ({ frame: !!$('.fit-frame.round'), rng: !!$('.fit-zoom input') }));
+    const fr = await q.locator('.fit-frame').boundingBox();
+    await q.mouse.move(fr.x + fr.width / 2, fr.y + fr.height / 2); await q.mouse.down(); await q.mouse.move(fr.x + fr.width / 2 + 30, fr.y + fr.height / 2 + 10); await q.mouse.up();
+    await q.evaluate(() => { const r = $('.fit-zoom input'); r.value = 400; r.dispatchEvent(new Event('input')); });
+    await q.click('.fit-box [data-c=ok]'); await q.waitForTimeout(200);
+    const out = await q.evaluate(async () => { const u = await window.__cr; const im = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = u; }); return { w: im.naturalWidth, h: im.naturalHeight, gone: !$('.fit-wrap') }; });
+    ok(ed.frame && ed.rng && out.w === 720 && out.h === 720 && out.gone, 'редактор: рамка, масштаб, тягнути; «Готово» дає квадратне фото ' + JSON.stringify(out));
+    await q.evaluate(() => { U.stack = []; navigate('birthdays'); A.personNew(); }); await q.waitForTimeout(400);
+    const ps = await q.evaluate(() => ({ cam: !!$('#sheetBody .sheet-top [data-a=giftPhotoPick]'), slot: !!$('#sheetBody #gThumb .gift-ph-add.round'), next: $('#gThumb').nextElementSibling.id,
+      t: $('#sheetBody').textContent, big: !!$('#sheetBody .ph-chip') }));
+    ok(ps.cam && ps.slot && ps.next === 'pName' && !/Нагадаю за 2 тижні/.test(ps.t) && !ps.big, 'вікно людини: кругле фото біля імені, кнопка фото біля хрестика, без рядка про нагадування');
+    ok(es.length === 0, 'без JS-помилок (фото) ' + es.join('; '));
     await q.close();
   }
 

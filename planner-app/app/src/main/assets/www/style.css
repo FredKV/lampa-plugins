@@ -1472,3 +1472,18 @@ body.has-fab .sticky-cta { margin-right: 72px; }
 .thumb.gift-th img { object-fit: contain; padding: 6px; box-sizing: border-box; }
 .gift-top { align-items: flex-start; }
 .gift-top .sheet-ic { margin-top: -4px; } /* центр — як у хрестика (top: 24px), незалежно від висоти заголовка */
+
+/* людина: кругле фото поруч з імʼям */
+.gift-ph.round, .gift-ph.round img, .gift-ph-add.round { border-radius: 50%; }
+.gift-ph.round img { object-fit: cover; padding: 0; }
+/* редактор «припасувати фото» */
+.fit-wrap { position: fixed; inset: 0; z-index: 950; background: rgba(0,0,0,.82); display: grid; place-items: center; padding: 16px; }
+.fit-box { box-sizing: border-box; background: var(--card); color: var(--text); border-radius: 24px; padding: 18px; width: min(100%, 368px); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.fit-t { align-self: flex-start; font-size: 18px; font-weight: 500; }
+.fit-frame { position: relative; overflow: hidden; background: #fff; touch-action: none; cursor: grab; border-radius: 18px; }
+.fit-frame.round { border-radius: 50%; }
+.fit-frame img { position: absolute; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.fit-zoom { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--muted); }
+.fit-zoom input { flex: 1; accent-color: var(--green); }
+.fit-hint { text-align: center; }
+.fit-box .btns { width: 100%; margin: 0; }

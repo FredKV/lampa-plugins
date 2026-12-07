@@ -552,7 +552,56 @@ function hydratePhotos(root) {
   });
 }
 /** Opens the system picker (gallery / camera), downscales and stores the image. Resolves to photo id or null. */
-function pickPhoto(maxSide = 900) {
+/** Невеликий редактор: тягнути — зсунути, двома пальцями або повзунком — збільшити.
+ *  shape: 'round' (аватар) | 'square' (товар; можна зменшити, щоб влізло цілим — поля білі). → data:URL або null */
+function fitPhoto(src, shape = 'square') {
+  return new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => {
+      const w = im.naturalWidth, h = im.naturalHeight, F = Math.min(window.innerWidth - 76, 320); // поля екрана + вікна
+      const cover = Math.max(F / w, F / h), contain = Math.min(F / w, F / h);
+      const smin = shape === 'round' ? cover : contain, smax = cover * 4;
+      let s = shape === 'round' ? cover : contain, ox = 0, oy = 0;
+      const el = document.createElement('div'); el.className = 'fit-wrap';
+      el.innerHTML = `<div class="fit-box"><b class="fit-t">Припасуйте фото</b>
+        <div class="fit-frame ${shape}" style="width:${F}px;height:${F}px"><img alt=""></div>
+        <div class="fit-zoom">${lic('zoom-out', 18) || '−'}<input type="range" min="0" max="1000" value="0" aria-label="Масштаб">${lic('zoom-in', 18) || '+'}</div>
+        <div class="small muted fit-hint">Тягніть фото, щоб зсунути${shape === 'square' ? ' · зменшіть, щоб товар влізло цілим' : ''}</div>
+        <div class="btns two"><button class="btn ghost" data-c="no">Скасувати</button><button class="btn" data-c="ok">Готово</button></div></div>`;
+      document.body.appendChild(el);
+      const img = el.querySelector('img'), rng = el.querySelector('input'), frame = el.querySelector('.fit-frame');
+      img.src = src;
+      const clamp2 = () => { const mx = Math.abs(w * s - F) / 2, my = Math.abs(h * s - F) / 2; ox = clamp(ox, -mx, mx); oy = clamp(oy, -my, my); };
+      const paint = () => { clamp2(); img.style.width = w * s + 'px'; img.style.height = h * s + 'px'; img.style.left = (F - w * s) / 2 + ox + 'px'; img.style.top = (F - h * s) / 2 + oy + 'px'; rng.value = Math.round((s - smin) / (smax - smin) * 1000); };
+      const zoomTo = v => { s = clamp(v, smin, smax); paint(); };
+      rng.addEventListener('input', () => zoomTo(smin + (smax - smin) * rng.value / 1000));
+      const pts = new Map(); let last = null;
+      const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+      frame.addEventListener('pointerdown', e => { frame.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); last = pts.size === 2 ? { d: dist(), s } : null; });
+      frame.addEventListener('pointermove', e => {
+        const p = pts.get(e.pointerId); if (!p) return;
+        if (pts.size === 1) { ox += e.clientX - p.x; oy += e.clientY - p.y; }
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size === 2 && last) zoomTo(last.s * dist() / last.d); else paint();
+      });
+      const up = e => { pts.delete(e.pointerId); last = null; };
+      frame.addEventListener('pointerup', up); frame.addEventListener('pointercancel', up);
+      frame.addEventListener('wheel', e => { e.preventDefault(); zoomTo(s * (e.deltaY < 0 ? 1.08 : 0.93)); }, { passive: false });
+      const end = v => { el.remove(); resolve(v); };
+      el.querySelector('[data-c=no]').onclick = () => end(null);
+      el.querySelector('[data-c=ok]').onclick = () => {
+        const O = 720, k = O / F, c = document.createElement('canvas'); c.width = O; c.height = O;
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, O, O);
+        x.drawImage(im, ((F - w * s) / 2 + ox) * k, ((F - h * s) / 2 + oy) * k, w * s * k, h * s * k);
+        end(c.toDataURL('image/jpeg', 0.86));
+      };
+      paint();
+    };
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+function pickPhoto(maxSide = 900, crop = '') {
   return new Promise(resolve => {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
@@ -569,7 +618,9 @@ function pickPhoto(maxSide = 900) {
         c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        try { resolve(await Photos.put(c.toDataURL('image/jpeg', 0.8))); }
+        let data = c.toDataURL('image/jpeg', 0.8);
+        if (crop) { data = await fitPhoto(data, crop); if (!data) return resolve(null); } // одразу припасувати
+        try { resolve(await Photos.put(data)); }
         catch (e) { toast('Не вдалося зберегти фото'); resolve(null); }
       };
       im.onerror = () => { URL.revokeObjectURL(url); toast('Не вдалося відкрити зображення'); resolve(null); };
