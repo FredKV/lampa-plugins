@@ -909,3 +909,15 @@ window.__onResume = () => {
   if (window.__resumeHooks) window.__resumeHooks.forEach(f => f());
 };
 window.__resumeHooks = [];
+
+/* висоти закріпленої шапки й нижньої панелі — стежимо постійно (відступи телефона приходять уже після запуску) */
+(() => {
+  const set = () => {
+    const t = $('#top'), b = $('#tabbar');
+    if (t) document.documentElement.style.setProperty('--top-h', t.offsetHeight + 'px');
+    if (b) document.documentElement.style.setProperty('--tb-h', (b.offsetHeight || 84) + 'px');
+  };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(set); ['#top', '#tabbar'].forEach(s => { const el = $(s); if (el) ro.observe(el); }); }
+  window.addEventListener('resize', set);
+  const si = window.__setInsets; window.__setInsets = (t, b) => { si(t, b); requestAnimationFrame(set); };
+})();

@@ -1522,6 +1522,11 @@ async function pickDate(p, id, v) {
     await q.evaluate(() => { S.settings.workOn = true; S.settings.mode = 'work'; U.tab = 'finance'; render(); }); await q.waitForTimeout(450);
     const lk = await q.evaluate(() => ({ tab: U.tab, bar: $('#tabbar').getBoundingClientRect().top >= window.innerHeight - 2 ? 'none' : 'shown', fab: Math.round(window.innerHeight - $('#fab').getBoundingClientRect().bottom) }));
     ok(lk.tab === 'home' && lk.bar === 'none' && lk.fab < 60, 'у робочому режимі нікуди не перейти: без нижньої панелі, «+» унизу ' + JSON.stringify(lk));
+    await q.evaluate(() => { for (let i = 0; i < 14; i++) S.tasks.push({ id: 'ws' + i, title: 'Задача ' + i, note: '', prio: 2, due: '', done: false, w: true }); U.wkTab = 'open'; save(); render(); window.__setInsets(40, 20); });
+    await q.waitForTimeout(250); await q.evaluate(() => window.scrollTo(0, 700)); await q.waitForTimeout(250);
+    const sk = await q.evaluate(() => ({ h: Math.round($('#top').getBoundingClientRect().bottom), t: Math.round($('.wk-sticky').getBoundingClientRect().top) }));
+    ok(sk.h === sk.t, 'перемикач «Мої задачі / Виконані» закріплений під шапкою і після відступів телефона ' + JSON.stringify(sk));
+    await q.evaluate(() => { window.__setInsets(0, 0); window.scrollTo(0, 0); });
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }
