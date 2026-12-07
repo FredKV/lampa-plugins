@@ -57,6 +57,9 @@ public class MainActivity extends Activity {
     private View cover;
     private long stoppedAt = 0;
     private static final long LOCK_AFTER_MS = 60000;
+    /** Biometric prompt currently on screen — a second request just waits for its result. */
+    private boolean bioActive = false;
+    private volatile boolean winFocus = false;
     private static final String ICON_PKG = "com.fredkv.planner"; // manifest namespace of the aliases
     private static final String[] ICONS = {"black", "olive", "terra", "yellow", "white"};
 
@@ -319,6 +322,13 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (pageReady) web.evaluateJavascript("window.__onResume&&window.__onResume()", null);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        winFocus = hasFocus;
+        if (hasFocus && pageReady) web.evaluateJavascript("window.__onFocus&&window.__onFocus()", null);
     }
 
     @Override
@@ -778,30 +788,44 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** Shows the system biometric prompt; result goes to window.__bioCb(ok, cancelled). */
+        /** Whether the app window has input focus (a system prompt can't be shown reliably without it). */
+        @JavascriptInterface
+        public boolean hasFocus() {
+            return winFocus;
+        }
+
+        /** Shows the system biometric prompt; result goes to window.__bioCb(ok, cancelled, errorCode).
+         *  errorCode: 0 ok, 5 cancelled by the system (app lost focus), 10 user cancelled, 13 «Ввести PIN-код». */
         @JavascriptInterface
         public void biometric(final String title) {
-            if (Build.VERSION.SDK_INT < 28) { js("window.__bioCb&&window.__bioCb(false,true)"); return; }
+            if (Build.VERSION.SDK_INT < 28) { js("window.__bioCb&&window.__bioCb(false,true,-1)"); return; }
             runOnUiThread(() -> {
+                if (bioActive) return; // already on screen — its result will reach the current __bioCb
                 try {
+                    bioActive = true;
                     BiometricPrompt.Builder b = new BiometricPrompt.Builder(MainActivity.this)
                             .setTitle(title == null || title.isEmpty() ? "ЛАД" : title)
                             .setSubtitle("Прикладіть палець або подивіться в камеру")
-                            .setNegativeButton("Ввести PIN-код", getMainExecutor(), (d, w) -> js("window.__bioCb&&window.__bioCb(false,true)"));
+                            .setNegativeButton("Ввести PIN-код", getMainExecutor(), (d, w) -> { bioActive = false; js("window.__bioCb&&window.__bioCb(false,true,13)"); });
+                    if (Build.VERSION.SDK_INT >= 29) b.setConfirmationRequired(false); // face: no extra «Confirm» tap
                     if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK);
                     b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                         @Override
                         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                            js("window.__bioCb&&window.__bioCb(true,false)");
+                            bioActive = false;
+                            // straight to the WebView, no extra hop: the lock must open even if the window is still settling
+                            web.evaluateJavascript("window.__bioCb?window.__bioCb(true,false,0):(window.__bioOk&&window.__bioOk())", null);
                         }
 
                         @Override
                         public void onAuthenticationError(int code, CharSequence msg) {
-                            js("window.__bioCb&&window.__bioCb(false,true)");
+                            bioActive = false;
+                            js("window.__bioCb&&window.__bioCb(false,true," + code + ")");
                         }
                     });
                 } catch (Exception e) {
-                    js("window.__bioCb&&window.__bioCb(false,true)");
+                    bioActive = false;
+                    js("window.__bioCb&&window.__bioCb(false,true,-1)");
                 }
             });
         }

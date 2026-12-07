@@ -825,15 +825,22 @@ const curIcon = () => { try { return (Bridge && Bridge.getIcon && Bridge.getIcon
 
 /* ---------------- Biometrics (fingerprint / face via system prompt) ---------------- */
 const Bio = {
+  code: 0, // код останньої помилки: 5 — система закрила вікно (застосунок втратив фокус), 10/13 — скасував користувач
   available() { try { return !!(Bridge && Bridge.canBiometric && Bridge.canBiometric()); } catch (e) { return false; } },
+  focused() { try { return !Bridge || !Bridge.hasFocus || !!Bridge.hasFocus(); } catch (e) { return true; } },
   ask(title) {
     return new Promise(res => {
       if (!this.available()) return res(false);
-      window.__bioCb = ok => { window.__bioCb = null; res(!!ok); };
+      // запобіжник: якщо відповідь від системи загубилась — не зависаємо назавжди
+      const t = setTimeout(() => { if (window.__bioCb === cb) { window.__bioCb = null; this.code = -2; res(false); } }, 90000);
+      const cb = (ok, cancelled, code) => { clearTimeout(t); window.__bioCb = null; this.code = ok ? 0 : (code == null ? -1 : +code); res(!!ok); };
+      window.__bioCb = cb;
       Bridge.biometric(title || 'ЛАД');
     });
   }
 };
+/* відбиток прийшов, коли JS уже не чекав відповіді — все одно відкриваємо */
+window.__bioOk = () => { if (Lock.locked && Lock.mode === 'unlock') Lock.hide(); };
 
 /* ---------------- PIN lock ---------------- */
 async function hashPin(pin) {
@@ -851,13 +858,23 @@ const Lock = {
   show(mode = 'unlock', resolve = null) {
     this.mode = mode; this.entered = ''; this.first = ''; this.resolve = resolve; this.locked = mode === 'unlock';
     $('#lock').classList.add('show'); this.draw();
-    if (this.locked && this.bioOn()) setTimeout(() => this.bio(), 250);
+    if (this.locked && this.bioOn()) { this.bioRetry = 0; this.bioWant = true; setTimeout(() => this.bio(true), 250); }
   },
   bioOn() { return !!(S.settings.bio && Bio.available()); },
-  bio() {
+  /** auto — сам застосунок показує вікно (а не натиск на кнопку): чекаємо, доки вікно застосунку отримає фокус */
+  bio(auto) {
     if (!this.locked || this.bioBusy) return;
-    this.bioBusy = true;
-    Bio.ask('Розблокувати ЛАД').then(ok => { this.bioBusy = false; if (ok && this.locked) this.hide(); });
+    if (auto && !Bio.focused()) { this.bioWant = true; return; } // покажемо в __onFocus
+    this.bioWant = false; this.bioBusy = true;
+    Bio.ask('Розблокувати ЛАД').then(ok => {
+      this.bioBusy = false;
+      if (ok) { if (this.locked) this.hide(); return; }
+      // система сама закрила вікно (застосунок ще відкривався / втратив фокус) — пробуємо ще раз, без натиску на значок
+      if (this.locked && ![10, 13, 7, 9, 11, 12, -1].includes(Bio.code) && (this.bioRetry || 0) < 2) {
+        this.bioRetry = (this.bioRetry || 0) + 1; this.bioWant = true;
+        setTimeout(() => { if (this.bioWant) this.bio(true); }, 500);
+      }
+    });
   },
   hide() { $('#lock').classList.remove('show'); this.locked = false; if (window.__afterUnlock) { const f = window.__afterUnlock; window.__afterUnlock = null; setTimeout(f, 50); } },
   title() { return this.mode === 'unlock' ? 'Введіть PIN-код' : this.first ? 'Повторіть PIN-код' : 'Новий PIN-код (4 цифри)'; },
@@ -894,7 +911,7 @@ const Lock = {
 };
 Object.assign(A, {
   pinKey: d => Lock.key(d.k),
-  pinBio: () => Lock.bio(),
+  pinBio: () => { Lock.bioRetry = 0; Lock.bio(); },
   pinCancel: () => { Lock.hide(); Lock.resolve && Lock.resolve(false); }
 });
 window.__onPause = () => { Lock.pausedAt = Date.now(); };
@@ -905,10 +922,13 @@ const LockNative = {
 };
 window.__onResume = () => {
   if (S.settings.pin && !Lock.locked && Lock.pausedAt && Date.now() - Lock.pausedAt > 60000) Lock.show('unlock');
+  else if (Lock.locked && Lock.mode === 'unlock' && Lock.bioOn() && !Lock.bioBusy) { Lock.bioRetry = 0; Lock.bioWant = true; setTimeout(() => Lock.bio(true), 250); } // повернулись на екран блокування — знову пропонуємо відбиток
   LockNative.ready();
   if (window.__resumeHooks) window.__resumeHooks.forEach(f => f());
 };
 window.__resumeHooks = [];
+/* вікно застосунку отримало фокус — якщо відбиток чекав на це, показуємо його */
+window.__onFocus = () => { if (Lock.locked && Lock.bioWant && Lock.bioOn() && !Lock.bioBusy) setTimeout(() => Lock.bio(true), 150); };
 
 /* висоти закріпленої шапки й нижньої панелі — стежимо постійно (відступи телефона приходять уже після запуску) */
 (() => {

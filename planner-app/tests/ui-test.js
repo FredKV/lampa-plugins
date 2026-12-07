@@ -331,6 +331,25 @@ async function pickDate(p, id, v) {
     ok(await q.locator('#lock.show .kp-bio').count() === 1, 'на екрані блокування є кнопка відбитка');
     await q.waitForTimeout(700);
     ok(await q.locator('#lock.show').count() === 0, 'розблоковано біометрією автоматично');
+    // система закрила вікно (код 5) — повторюємо сам, без натиску на значок; без фокусу — чекаємо фокусу
+    const rt = await q.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms));
+      let n = 0, focus = false;
+      Bridge.hasFocus = () => focus;
+      Bridge.biometric = () => { n++; const k = n; setTimeout(() => window.__bioCb && (k === 1 ? window.__bioCb(false, true, 5) : window.__bioCb(true, false, 0)), 80); };
+      Lock.show('unlock'); await w(600); const before = n;
+      focus = true; window.__onFocus(); await w(400);
+      const r = { before, after1: n }; await w(800);
+      r.calls = n; r.open = $('#lock').classList.contains('show');
+      // користувач натиснув «Ввести PIN-код» (13) — більше не нав'язуємо
+      n = 0; Bridge.biometric = () => { n++; setTimeout(() => window.__bioCb && window.__bioCb(false, true, 13), 50); };
+      Lock.show('unlock'); await w(1300); r.userCancel = n; r.still = $('#lock').classList.contains('show');
+      // відповідь прийшла, коли JS уже не чекав — все одно відкриваємо
+      window.__bioCb = null; window.__bioOk(); r.late = !$('#lock').classList.contains('show');
+      return r;
+    });
+    ok(rt.before === 0 && rt.after1 === 1 && rt.calls === 2 && !rt.open, 'відбиток: чекає фокусу вікна, після системного скасування пробує ще раз і відкриває ' + JSON.stringify(rt));
+    ok(rt.userCancel === 1 && rt.still && rt.late, 'відбиток: «Ввести PIN-код» не повторюється; пізня відповідь все одно відкриває');
     ok(e2.length === 0, 'без JS-помилок (біометрія) ' + e2.join('; '));
     await q.close();
   }
