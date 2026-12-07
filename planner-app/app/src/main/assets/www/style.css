@@ -1508,3 +1508,7 @@ body.wk .wk-card .progress > div { background: var(--work); }
 .wk-prog-w { padding: 0 2px 8px; } .wk-prog-w .progress { margin-bottom: 6px; }
 .st-t-work { background: var(--work-soft); color: var(--work); }
 .home-head { min-width: 0; }
+
+/* робочі задачі: без рівнів, дата — просто текст */
+.wk-due { font-size: 13px; color: var(--muted); font-weight: 500; }
+.wk-due.red { color: var(--red); } .wk-due.blue { color: var(--work); }

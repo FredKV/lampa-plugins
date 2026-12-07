@@ -1503,6 +1503,16 @@ async function pickDate(p, id, v) {
     await q.click('[data-a=workToggle]'); await q.waitForTimeout(200); await q.evaluate(() => closeSheet()); await q.waitForTimeout(300);
     const off = await q.evaluate(() => ({ sw: !!$('#top .mode-sw'), txt: $('#view').textContent, mode: S.settings.mode }));
     ok(!off.sw && off.mode === 'home' && /Звіт для керівника/.test(off.txt) && /Купити квіти/.test(off.txt), 'вимкнули режим — перемикач зник, видно всі плани');
+    await q.evaluate(() => { S.settings.workOn = true; S.settings.mode = 'work'; save(); render(); A.fab(); }); await q.waitForTimeout(350);
+    ok(await q.evaluate(() => !$('#sheetBody [data-key=prio], #sheetBody .seg [data-v="3"]')), 'у робочій задачі немає вибору рівня');
+    await q.evaluate(() => closeSheet()); await q.waitForTimeout(250);
+    const rw = await q.evaluate(() => { const tm = addDays(today(), 1);
+      S.tasks.push({ id: 'wd', title: 'Дзвінок клієнту', note: '', prio: 3, due: tm, time: '', done: false, w: true }, { id: 'wt', title: 'Нарада', note: '', prio: 2, due: tm, time: '15:30', done: false, w: true }); save(); render();
+      const r = REMINDER_PROVIDERS.flatMap(f => f()); const d1 = r.find(x => x.id === 'task-wd'), d2 = r.find(x => x.id === 'task-wt');
+      const row = $$('#view .item').find(x => /Дзвінок клієнту/.test(x.textContent));
+      return { d1: d1 && new Date(d1.at).getHours(), d2: d2 && new Date(d2.at).getHours() + ':' + new Date(d2.at).getMinutes(), lvl: /Високий|Середній|Низький/.test(row.textContent), pill: !!row.querySelector('.pill'), star: row.innerHTML.includes('star') };
+    });
+    ok(rw.d1 === 9 && rw.d2 === '15:30' && !rw.lvl && !rw.pill && !rw.star, 'робочі задачі: нагадування (з часом — у час, лише з датою — о 9:00), без рівнів і фону під датою ' + JSON.stringify(rw));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

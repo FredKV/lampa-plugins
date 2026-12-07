@@ -15,15 +15,15 @@ function taskRow(t) {
   let due = '';
   if (t.due) {
     const over = !t.done && t.due < tdy;
-    due = `<span class="pill ${over ? 'red' : t.due === tdy ? 'blue' : ''}">${over ? 'Прострочено · ' : ''}${dateLabel(t.due, false)}${t.time ? ' · ' + esc(t.time) : ''}</span>`;
+    due = `<span class="${t.w ? 'wk-due' : 'pill'} ${over ? 'red' : t.due === tdy ? 'blue' : ''}">${over ? 'Прострочено · ' : ''}${dateLabel(t.due, false)}${t.time ? ' · ' + esc(t.time) : ''}</span>`;
   }
   const pr = PRIO[t.prio || 1];
   return `<div class="item row-ic ${t.done ? 'done' : ''}" data-id="${t.id}" data-swr="taskToggle" data-swl="taskDel">
-    <span class="ic-sq ic-task">${lic(t.repeat ? 'repeat-2' : t.prio === 3 ? 'star' : 'list-todo')}</span>
+    <span class="ic-sq ic-task">${lic(t.repeat ? 'repeat-2' : t.prio === 3 && !t.w ? 'star' : 'list-todo')}</span>
     <button class="check round ${t.done ? 'on' : ''}" data-a="taskToggle" data-id="${t.id}" aria-label="Виконано"></button>
     <div class="grow" data-a="taskEdit" data-id="${t.id}">
       <div class="title">${esc(t.title)}</div>
-      <div class="meta"><span class="dot" style="background:${pr[1]}"></span>${pr[0]}${due ? ' ' + due : ''}${t.repeat ? ` <span class="pill">🔁 ${REPEAT_SHORT[t.repeat]}</span>` : ''}${t.note ? `<span class="ellipsis" style="max-width:100%">${esc(t.note)}</span>` : ''}</div>
+      <div class="meta">${t.w ? '' : `<span class="dot" style="background:${pr[1]}"></span>${pr[0]}`}${due ? ' ' + due : ''}${t.repeat ? ` <span class="pill">🔁 ${REPEAT_SHORT[t.repeat]}</span>` : ''}${t.note ? `<span class="ellipsis" style="max-width:100%">${esc(t.note)}</span>` : ''}</div>
     </div></div>`;
 }
 const CAL_IC = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>`;
@@ -45,7 +45,7 @@ function taskSheet(id, presetDue) {
       <button class="cal-btn" id="tDueBtn" data-a="pickDue"></button>
       <input type="date" id="tDue" class="due-hidden" tabindex="-1" aria-hidden="true" value="${t.due || ''}">
     </div>
-    <div class="field"><label>Пріоритет</label>${seg('prio', [['1', 'Низький'], ['2', 'Середній'], ['3', 'Високий']], String(t.prio || 2))}</div>
+    ${t.w || (!id && isWork()) ? '' : `<div class="field"><label>Пріоритет</label>${seg('prio', [['1', 'Низький'], ['2', 'Середній'], ['3', 'Високий']], String(t.prio || 2))}</div>`}
     <div class="field"><label>Термін</label>
       <div class="due-chips"><button class="chip" data-a="setDue" data-d="0">Сьогодні</button><button class="chip" data-a="setDue" data-d="1">Завтра</button><button class="chip" data-a="setDue" data-d="">Без дати</button></div></div>
     <div class="field"><label>Час</label><input type="time" class="input" id="tTime" value="${t.time || ''}"></div>
@@ -58,9 +58,11 @@ function taskSheet(id, presetDue) {
     </div>`, r => { syncDue(); if (!id) setTimeout(() => $('#tTitle', r)?.focus(), 300); });
 }
 document.addEventListener('change', e => { if (e.target.id === 'tDue') syncDue(); });
-REMINDER_PROVIDERS.push(() => S.tasks.filter(t => !t.done && t.due && t.time && t.due >= today()).map(t => {
-  const [h, mi] = t.time.split(':').map(Number), d = parseYmd(t.due); d.setHours(h, mi, 0, 0);
-  return { id: 'task-' + t.id, at: d.getTime(), title: '📝 ' + t.title, text: `${dateLabel(t.due)} о ${t.time}${t.note ? ' · ' + t.note : ''}` };
+/* нагадування: з часом — точно в цей час; лише з датою — о 9:00 того дня */
+REMINDER_PROVIDERS.push(() => S.tasks.filter(t => !t.done && t.due && t.due >= today()).map(t => {
+  const [h, mi] = (t.time || '09:00').split(':').map(Number), d = parseYmd(t.due); d.setHours(h, mi, 0, 0);
+  return { id: 'task-' + t.id, at: d.getTime(), title: (t.w ? '💼 ' : '📝 ') + t.title,
+    text: t.time ? `${dateLabel(t.due)} о ${t.time}${t.note ? ' · ' + t.note : ''}` : `${t.w ? 'Задача' : 'План'} на сьогодні${t.note ? ' · ' + t.note : ''}` };
 }));
 Object.assign(A, {
   planFilter: d => { U.planFilter = d.v; render(); },
