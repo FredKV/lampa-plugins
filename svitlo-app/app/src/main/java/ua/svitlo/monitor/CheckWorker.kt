@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 
 class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching { AirAlert.check(applicationContext) }
         try {
             Sync.run(applicationContext)
             Result.success()

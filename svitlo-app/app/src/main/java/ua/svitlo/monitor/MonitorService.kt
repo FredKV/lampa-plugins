@@ -59,6 +59,7 @@ class MonitorService : Service() {
         val wl = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "svitlo:check")
         wl.acquire(60_000)
+        runCatching { AirAlert.check(applicationContext) }
         try {
             Sync.run(applicationContext)
             lastError = null

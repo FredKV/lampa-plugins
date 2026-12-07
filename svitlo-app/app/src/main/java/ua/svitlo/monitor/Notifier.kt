@@ -24,6 +24,8 @@ object Notifier {
     private const val CH_CHANGES = "changes"
     private const val ID_CHANGES = 1
     private const val ID_ALERT = 2
+    private const val CH_RAID = "air_raid"
+    private const val ID_RAID = 3
 
     private fun sound(ctx: Context, res: Int): Uri =
         Uri.parse("android.resource://${ctx.packageName}/$res")
@@ -51,6 +53,10 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(CH_CHANGES, "Зміни графіка", NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = "Коли обленерго оновило графік для вашої черги" }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_RAID, "Повітряна тривога", NotificationManager.IMPORTANCE_HIGH)
+                .apply { description = "Початок і відбій тривоги в Івано-Франківській області" }
         )
         // v2: default importance so the status-bar icon is shown; still silent (no sound, no vibration)
         runCatching { nm.deleteNotificationChannel("monitor") }
@@ -109,6 +115,13 @@ object Notifier {
 
     fun scheduleChanged(ctx: Context, queue: String, days: List<Day>) =
         post(ctx, CH_CHANGES, ID_CHANGES, "Графік для черги $queue оновлено", Schedule.summary(days))
+
+    fun raidStart(ctx: Context, partial: Boolean) =
+        post(ctx, CH_RAID, ID_RAID, "Повітряна тривога",
+            if (partial) "Тривога в частині Івано-Франківської області" else "Івано-Франківська область: прямуйте в укриття")
+
+    fun raidEnd(ctx: Context) =
+        post(ctx, CH_RAID, ID_RAID, "Відбій тривоги", "Івано-Франківська область: тривогу скасовано")
 
     fun warn(ctx: Context, queue: String, o: Outage, minutes: Int) =
         post(ctx, CH_OFF, ID_ALERT, "Через ${Schedule.duration(Duration.ofMinutes(minutes.toLong()))} вимкнення світла",

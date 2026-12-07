@@ -125,25 +125,20 @@ class Store(ctx: Context) {
             .putLong("last_fetch", System.currentTimeMillis()).apply()
     }
 
+    /** Notify when an air-raid alert starts / ends in Ivano-Frankivsk oblast. */
+    var alertNotify: Boolean
+        get() = p.getBoolean("alert_notify", false)
+        set(v) = p.edit().putBoolean("alert_notify", v).putString("alert_state", "").apply()
+
     /** alerts.in.ua API token entered by the user (never built into the app). */
     var alertsToken: String
         get() = p.getString("alerts_token", "") ?: ""
         set(v) = p.edit().putString("alerts_token", v.trim()).apply()
 
-    /** Bottom switch: 0 = Світло, 1 = Тривоги. */
-    var tab: Int
-        get() = p.getInt("tab", 0)
-        set(v) = p.edit().putInt("tab", v).apply()
-
-    /** Last alerts responses, so the page opens with data. */
-    var alertsActive: String?
-        get() = p.getString("alerts_active", null)
-        set(v) = p.edit().putString("alerts_active", v).putLong("alerts_active_at", System.currentTimeMillis()).apply()
-    val alertsActiveAt: Long get() = p.getLong("alerts_active_at", 0L)
-    var alertsHistory: String?
-        get() = p.getString("alerts_history", null)
-        set(v) = p.edit().putString("alerts_history", v).putLong("alerts_history_at", System.currentTimeMillis()).apply()
-    val alertsHistoryAt: Long get() = p.getLong("alerts_history_at", 0L)
+    /** Last seen state: "A" / "P" / "N", or "" when unknown. */
+    var alertState: String
+        get() = p.getString("alert_state", "") ?: ""
+        set(v) = p.edit().putString("alert_state", v).apply()
 
     var alarmCodes: Set<String>
         get() = p.getStringSet("alarm_codes", emptySet()) ?: emptySet()

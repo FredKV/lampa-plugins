@@ -91,6 +91,13 @@ class SettingsActivity : AppCompatActivity() {
             addView(divider())
             addView(row(R.drawable.ic_calendar, R.color.text, "Графік змінився",
                 checked = store.notifyChanges) { store.notifyChanges = it })
+            addView(divider())
+            addView(row(R.drawable.ic_bell, R.color.red, "Повітряна тривога",
+                value = "початок і відбій · Івано-Франківська обл.", onValue = { askAlertKey(store.alertNotify) },
+                checked = store.alertNotify) { on ->
+                if (on && store.alertsToken.isBlank()) askAlertKey(true)
+                else store.alertNotify = on
+            })
         }
 
         // Card 2: when / how
@@ -125,10 +132,6 @@ class SettingsActivity : AppCompatActivity() {
                     MonitorService.start(this@SettingsActivity)
                 })
             }
-            addView(divider())
-            addView(row(R.drawable.ic_bell, R.color.text, "Ключ тривог",
-                value = if (store.alertsToken.isBlank()) "не задано" else "задано", chevron = true,
-                onValue = { AlertsPage.promptKey(this@SettingsActivity) { build() } }))
             addView(divider())
             addView(row(R.drawable.ic_theme, R.color.text, "Тема",
                 value = themeNames[store.theme.coerceIn(0, 2)], onValue = ::pickTheme, chevron = true))
@@ -206,6 +209,33 @@ class SettingsActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this)) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    /** Key from alerts.in.ua: asked once when the alert switch is turned on (tap the row to change it). */
+    private fun askAlertKey(enable: Boolean) {
+        val input = android.widget.EditText(this).apply {
+            setText(store.alertsToken)
+            hint = "Ключ API alerts.in.ua"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            isSingleLine = true
+        }
+        val box = android.widget.FrameLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input) }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Ключ тривог")
+            .setMessage("Для сповіщень потрібен безкоштовний ключ з alerts.in.ua. Він зберігається лише на цьому телефоні.")
+            .setView(box)
+            .setNegativeButton("Скасувати") { _, _ -> build() }
+            .setPositiveButton("Зберегти") { _, _ ->
+                store.alertsToken = input.text.toString()
+                if (store.alertsToken.isNotBlank() && enable) {
+                    store.alertNotify = true
+                    askNotifications()
+                    Thread { AirAlert.check(applicationContext) }.start()
+                }
+                build()
+            }
+            .setOnCancelListener { build() }
+            .showStyled(this)
     }
 
     private fun leadLabel(m: Int) = if (m >= 60) "${m / 60} год" else "$m хв"
