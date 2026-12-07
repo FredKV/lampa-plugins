@@ -53,6 +53,12 @@ class SvitloApp : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
         ThemeMode.apply(Store(this).theme)
+        // one-time switch of the launcher icon to the graphite background (bulb colour kept)
+        val p = getSharedPreferences("svitlo", MODE_PRIVATE)
+        if (!p.getBoolean("icon_graphite_v1", false)) {
+            runCatching { AppIcons.apply(this, 1, Store(this).iconBulb) }
+            p.edit().putBoolean("icon_graphite_v1", true).apply()
+        }
     }
 }
 

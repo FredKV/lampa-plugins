@@ -10,13 +10,13 @@ object AppIcons {
 
     val BGS = listOf(
         Bg("black", "Чорний", 0xFF0F1113.toInt(), false),
-        Bg("graphite", "Графіт", 0xFF3A3F47.toInt(), false),
+        Bg("graphite", "Графіт", 0xFF1C1C1E.toInt(), false),
         Bg("steel", "Сталевий синій", 0xFF22395C.toInt(), false),
         Bg("slate", "Сланцевий", 0xFF4A5568.toInt(), false),
         Bg("white", "Білий", 0xFFFFFFFF.toInt(), true),
         Bg("lightgrey", "Світло-сірий", 0xFFE6E8EB.toInt(), true),
     )
-    const val DEFAULT_BG = 0          // black
+    const val DEFAULT_BG = 1          // graphite
     const val BULB_YELLOW = 0
     const val BULB_PLAIN = 1          // white on dark backgrounds, black on light ones
     const val DEFAULT_BULB = BULB_PLAIN
