@@ -93,7 +93,7 @@ class SettingsActivity : AppCompatActivity() {
                 checked = store.notifyChanges) { store.notifyChanges = it })
             addView(divider())
             addView(row(R.drawable.ic_bell, R.color.red, "Повітряна тривога",
-                value = "початок і відбій · Івано-Франківська обл.", onValue = { askAlertKey(store.alertNotify) },
+                value = "Івано-Франківська обл.", onValue = { askAlertKey(store.alertNotify) },
                 checked = store.alertNotify) { on ->
                 if (on && store.alertsToken.isBlank()) askAlertKey(true)
                 else store.alertNotify = on
