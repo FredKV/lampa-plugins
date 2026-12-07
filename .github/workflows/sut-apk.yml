@@ -7,6 +7,9 @@ on:
       - ".github/workflows/sut-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,12 +22,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
       - name: Test and build
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Sut.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Sut-apk
-          path: sut-app/app/build/outputs/apk/release/*.apk
+          path: sut-app/Sut.apk
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sut-latest
+          name: "Суть — остання збірка"
+          body: |
+            Завантажте **Sut.apk** на телефон і встановіть.
+            Збірка №${{ github.run_number }}, коміт ${{ github.sha }}.
+          files: sut-app/Sut.apk
+          make_latest: false
