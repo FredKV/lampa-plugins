@@ -46,10 +46,8 @@ function taskSheet(id, presetDue) {
       <input type="date" id="tDue" class="due-hidden" tabindex="-1" aria-hidden="true" value="${t.due || ''}">
     </div>
     ${t.w || (!id && isWork()) ? '' : `<div class="field"><label>Пріоритет</label>${seg('prio', [['1', 'Низький'], ['2', 'Середній'], ['3', 'Високий']], String(t.prio || 2))}</div>`}
-    <div class="field"><label>Термін</label>
-      <div class="due-chips"><button class="chip" data-a="setDue" data-d="0">Сьогодні</button><button class="chip" data-a="setDue" data-d="1">Завтра</button><button class="chip" data-a="setDue" data-d="">Без дати</button></div></div>
     <div class="field"><label>Час</label><input type="time" class="input" id="tTime" value="${t.time || ''}"></div>
-    ${repeatChips(t.repeat, 'task')}
+    ${t.w || (!id && isWork()) ? '' : repeatChips(t.repeat, 'task')}
     <div class="field"><textarea class="input" id="tNote" maxlength="1000" placeholder="Нотатка (необовʼязково)">${esc(t.note)}</textarea></div>
     ${id ? `<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn ghost grow" data-a="taskToEvent" data-id="${id}">У події</button><button class="btn ghost grow" data-a="taskShare" data-id="${id}">${ICONS.share} Поділитися</button></div>` : ''}
     <div class="btns ${id ? 'two' : ''}">
