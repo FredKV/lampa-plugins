@@ -157,14 +157,26 @@ async function pickDate(p, id, v) {
   await p.click('[data-a=personSave]'); await p.waitForTimeout(200);
   const per = await p.evaluate(() => { const x = S.people[0]; return { age: Birthdays.currentAge(x), next: Birthdays.next(x), up: Birthdays.upcoming()[0].days }; });
   ok(per.up === 5, 'зворотний відлік 5 днів'); ok(per.age === new Date().getFullYear() - 1968 - 1 || per.age === new Date().getFullYear() - 1968, 'вік ' + per.age);
-  await p.click('[data-a=personBudget]'); await p.fill('#askNum', '3000'); await p.click('[data-a=askNumOk]'); await p.waitForTimeout(350);
+  const pv = await p.evaluate(() => $('#view').textContent);
+  ok(!/Бюджет на подарунок/.test(pv) && !/Нагадаю за 2 тижні/.test(pv), 'сторінка людини: без бюджету і рядка про нагадування');
   await p.click('#fab:not(.hidden)'); await p.waitForTimeout(350);
-  await p.fill('#gTitle', 'Шарф'); await p.fill('#gPrice', '1200'); await p.fill('#gUrl', 'not a url'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(100);
+  await p.route('**/example.com/scarf', r => r.fulfill({ status: 200, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<html><head><meta property="og:title" content="Шарф вовняний | Магазин"><meta property="og:image" content="https://example.com/scarf.jpg"></head></html>' }));
+  await p.route('**/example.com/scarf.jpg', r => r.fulfill({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' }, path: path.join(__dirname, 'fixtures', 'product.jpg') }));
+  const gtop = await p.evaluate(() => ({ cam: !!$('#sheetBody .sheet-top [data-a=giftPhotoPick]'), sh: !!$('#sheetBody .sheet-top [data-a=giftShare]'), urlField: !!$('#sheetBody input#gUrl:not([type=hidden])') }));
+  ok(gtop.cam && gtop.sh && !gtop.urlField, 'подарунок: фото і «поділитися» — значки біля хрестика, посилання не займає поле');
+  await p.fill('#gTitle', 'Шарф'); await p.fill('#gPrice', '1200');
+  await p.click('[data-a=giftLinkAdd]'); await p.fill('#gUrlIn', 'not a url'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => S.people[0].gifts.length === 0), 'валідація посилання');
-  await p.fill('#gUrl', 'https://example.com/scarf'); await p.click('[data-a=seg][data-group=gStatus][data-val=bought]'); await p.click('[data-a=giftSave]'); await p.waitForTimeout(400);
-  await p.click('[data-a=askYes]'); await p.waitForTimeout(300);
-  const g = await p.evaluate(() => { const gg = S.people[0].gifts[0]; return { tx: S.tx.find(t => t.id === gg.txId) }; });
-  ok(g.tx && g.tx.cat === 'gift' && g.tx.amount === 1200, 'придбаний подарунок → витрата «Подарунки»');
+  await p.fill('#gUrlIn', 'Дивись: https://example.com/scarf'); await p.press('#gUrlIn', 'Tab'); await p.waitForTimeout(1200);
+  const gl = await p.evaluate(() => ({ chip: ($('#gLink .chip') || {}).textContent || '', url: $('#gUrl').value, ph: photoVal($('#sheetBody')), thumb: !!$('#gThumb img') }));
+  ok(/Посилання/.test(gl.chip) && gl.url === 'https://example.com/scarf' && !/example/.test(gl.chip), 'вставлене посилання стає словом «Посилання»: ' + gl.chip);
+  ok(gl.ph && gl.thumb, 'фото подарунка підтягнулось зі сторінки за посиланням');
+  const card = await p.evaluate(async () => { const pr = S.people[0]; const u = await giftCard({ title: 'Шарф вовняний', price: 1200, note: 'сірий', url: 'x', photo: photoVal($('#sheetBody')), who: 'для Мами · ДН 11 грудня' }); return u.slice(0, 23) + u.length; });
+  ok(/^data:image\/jpeg/.test(card) && +card.slice(23) > 20000, 'картка «поділитися»: картинка з фото, назвою, ціною ' + card.slice(0, 30));
+  ok(!(await p.evaluate(() => !!$('#sheetBody [data-group=gStatus]'))), 'у вікні подарунка немає вибору статусу');
+  await p.click('[data-a=giftSave]'); await p.waitForTimeout(400);
+  const g = await p.evaluate(() => { const gg = S.people[0].gifts[0]; return { t: gg.title, url: gg.url, ph: !!gg.photo, price: gg.price }; });
+  ok(g.t === 'Шарф' && g.url === 'https://example.com/scarf' && g.ph && g.price === 1200, 'подарунок збережено з посиланням і фото ' + JSON.stringify(g));
   await p.screenshot({ path: shots + '06-person.png', fullPage: true });
   await p.evaluate(() => { U.tab = 'calendar'; U.stack = []; U.calSel = Birthdays.next(S.people[0]); const dt = parseYmd(U.calSel); U.cal = { y: dt.getFullYear(), m: dt.getMonth() }; U.calView = 'month'; render(); });
   ok(await p.locator('.mcell .mline.bd:has-text("Мама")').count() > 0, 'ДН видно в календарі (мітка в сітці місяця)');
@@ -210,7 +222,7 @@ async function pickDate(p, id, v) {
   const wb = await p.evaluate(() => ({ s: S.wishes[0].status, saved: Wishes.saved(S.wishes[0]), st: Fin.stats(today(), today()), bal: Fin.totalBalance() }));
   ok(wb.s === 'bought' && wb.saved === 0, 'ціль закрито, накопичення використано');
   ok(wb.st.exp - exBefore === 29500, 'покупка у витратах «Покупки»');
-  ok(Math.abs(wb.bal - (32000 - 1450.5 - 500 - 1700 - 1200 - 29500)) < 0.01, 'єдиний баланс коректний: ' + wb.bal);
+  ok(Math.abs(wb.bal - (32000 - 1450.5 - 500 - 1700 - 29500)) < 0.01, 'єдиний баланс коректний: ' + wb.bal);
 
   console.log('7. Вигідні продукти: страва → інгредієнти → магазини (записані реальні відповіді)');
   ok(await p.evaluate(() => priceCity() === 'lviv'), 'місто цін за замовчуванням — з погоди (Львів)');
@@ -1168,6 +1180,7 @@ async function pickDate(p, id, v) {
   console.log('8fv. Улюблені: пошук за назвою і штрих-кодом');
   {
     const q = await ctx.newPage(); const ef = []; q.on('pageerror', e => ef.push(e.message));
+    await q.route(u => /^https?:/.test(u.href), r => r.fulfill({ status: 404, body: '' })); // без справжньої мережі: лише заглушки нижче
     await q.route('**/world.openfoodfacts.org/api/v2/product/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ product: { code: '4820000000017', product_name: 'Молоко', product_name_uk: 'Молоко Галичина 2,5%', brands: 'Галичина', quantity: '870 г', image_front_url: 'https://images.openfoodfacts.org/x.jpg' } }) }));
     await q.route('**/world.openfoodfacts.org/cgi/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ products: [{ code: '1', product_name: 'Йогурт грецький', brands: 'Danone', image_front_url: 'https://images.openfoodfacts.org/y.jpg' }] }) }));
     await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();

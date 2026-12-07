@@ -1442,3 +1442,25 @@ body.has-fab .sticky-cta { margin-right: 72px; }
 .kind-sw .chip.on { color: var(--green); }
 [data-theme="dark"] .kind-sw::before { background: #3c4245; }
 .sh-move-top { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 12px; border-radius: 999px; background: var(--chip); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; }
+
+/* ---------- Подарунок: компактне вікно ---------- */
+.gift-top { margin-bottom: 14px; }
+.gift-h { flex: 1; min-width: 0; }
+.sheet .gift-top h2 { margin: 0; min-height: 0; }
+.sheet-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--chip); color: var(--text); display: grid; place-items: center; }
+.sheet-ic svg { width: 19px; height: 19px; }
+.gift-main { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.gift-main .input { flex: 1; min-width: 0; }
+.gift-ph { position: relative; width: 56px; height: 56px; border-radius: 16px; overflow: visible; flex: none; }
+.gift-ph img { width: 56px; height: 56px; border-radius: 16px; object-fit: cover; display: block; background: #fff; }
+.gift-ph-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--card); display: grid; place-items: center; }
+.gift-seg { margin-bottom: 10px; }
+.gift-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: stretch; }
+.gift-row > .input, .gift-row > #gLink { flex: 1; min-width: 0; }
+#gLink .chip { width: 100%; height: 100%; min-height: 48px; justify-content: center; display: flex; align-items: center; gap: 6px; border-radius: 16px; }
+#gLink .input { width: 100%; }
+.gift-link { position: relative; height: 100%; }
+.gift-link .chip { color: var(--blue, #3b6cff); font-weight: 500; }
+.gift-link-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--card); display: grid; place-items: center; }
+.gift-link-add { color: var(--muted); }
+.gift-note { min-height: 0; height: auto; resize: none; margin-bottom: 12px; }

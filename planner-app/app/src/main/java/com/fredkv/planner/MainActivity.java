@@ -436,6 +436,33 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** Картинка за адресою → data:URL (фото подарунка з посилання). До 6 МБ, лише https. */
+        @JavascriptInterface
+        public void imageData(final String url, final String id) {
+            new Thread(() -> {
+                int code = 0; String out = "";
+                java.net.HttpURLConnection c = null;
+                try {
+                    if (url != null && url.startsWith("https://")) {
+                        c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                        c.setConnectTimeout(8000); c.setReadTimeout(15000); c.setInstanceFollowRedirects(true);
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36");
+                        code = c.getResponseCode();
+                        String type = c.getContentType() == null ? "image/jpeg" : c.getContentType().split(";")[0].trim();
+                        if (code == 200 && type.startsWith("image/")) {
+                            try (java.io.InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream()) {
+                                byte[] buf = new byte[16384]; int n, total = 0;
+                                while ((n = in.read(buf)) > 0) { total += n; if (total > 6 * 1024 * 1024) throw new java.io.IOException("too big"); bo.write(buf, 0, n); }
+                                out = "data:" + type + ";base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
+                            }
+                        } else code = code == 200 ? 415 : code;
+                    }
+                } catch (Exception e) { code = 0; out = ""; }
+                finally { if (c != null) c.disconnect(); }
+                js("window.__httpCb(" + JSONObject.quote(id) + "," + code + "," + JSONObject.quote(out) + ")");
+            }).start();
+        }
+
         private JSONObject geminiHeaders(String key) {
             JSONObject h = new JSONObject();
             try { h.put("x-goog-api-key", key); } catch (Exception ignored) {}
