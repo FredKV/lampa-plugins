@@ -1,0 +1,84 @@
+package ua.sut.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class LogicTest {
+    private val cats = Categories.all
+
+    @Test fun parsesItems() {
+        val json = """{"items":[
+          {"chat":"5-Б Батьки","category":"money","title":"Здати 350 грн","details":"На картку Олені","deadline":"2026-12-11","update_of":null},
+          {"chat":"5-Б Клас","category":"weird","title":"Канікули з 24.12","details":"","deadline":null,"update_of":7},
+          {"chat":"x","category":"bring","title":"","details":"порожній заголовок — пропустити"}
+        ]}"""
+        val r = Prompt.parse(json, cats)
+        assertEquals(2, r.size)
+        assertEquals("money", r[0].category)
+        assertEquals("2026-12-11", r[0].deadline)
+        assertNull(r[0].updateOf)
+        assertEquals("info", r[1].category)
+        assertEquals(7L, r[1].updateOf)
+        assertNull(r[1].deadline)
+    }
+
+    @Test fun parsesFencedAndBadJson() {
+        assertEquals(1, Prompt.parse("```json\n[{\"title\":\"A\",\"category\":\"bring\"}]\n```", cats).size)
+        assertTrue(Prompt.parse("not json", cats).isEmpty())
+        assertTrue(Prompt.parse("{\"items\":[]}", cats).isEmpty())
+        assertTrue(Prompt.parse("[{\"title\":\"A\",\"category\":\"money\"}]", listOf("bring")).isEmpty())
+    }
+
+    @Test fun badDeadlineBecomesNull() {
+        val r = Prompt.parse("""[{"title":"A","category":"event","deadline":"пятниця"}]""", cats)
+        assertNull(r[0].deadline)
+    }
+
+    @Test fun choosesNewestStableFlash() {
+        val names = listOf(
+            "gemini-2.5-flash", "gemini-3.0-flash-preview", "gemini-3.0-flash", "gemini-3.0-flash-lite",
+            "gemini-3.0-flash-image", "gemini-3.0-pro", "gemini-3.0-flash-tts", "text-embedding-004",
+        )
+        assertEquals("gemini-3.0-flash", Gemini.chooseModel(names))
+        assertEquals("gemini-flash-latest", Gemini.chooseModel(listOf("gemini-flash-latest", "gemini-pro-latest")))
+        assertNull(Gemini.chooseModel(listOf("gemini-3.0-pro")))
+    }
+
+    @Test fun deadlineChips() {
+        val t = LocalDate.of(2026, 12, 7) // понеділок
+        assertEquals("сьогодні", Dates.chip(t, t))
+        assertEquals("завтра", Dates.chip(t.plusDays(1), t))
+        assertEquals("до пт, 11.12", Dates.chip(t.plusDays(4), t))
+        assertTrue(Dates.urgent(t.plusDays(1), t))
+        assertFalse(Dates.urgent(t.plusDays(2), t))
+    }
+
+    @Test fun quietHoursAcrossMidnight() {
+        assertTrue(Prefs.inRange(23 * 60, 22 * 60, 7 * 60))
+        assertTrue(Prefs.inRange(3 * 60, 22 * 60, 7 * 60))
+        assertFalse(Prefs.inRange(12 * 60, 22 * 60, 7 * 60))
+        assertTrue(Prefs.inRange(13 * 60, 12 * 60, 14 * 60))
+    }
+
+    @Test fun titlesAndSenders() {
+        assertEquals("5-Б Батьки", Extract.cleanTitle("5-Б Батьки (12 повідомлень)"))
+        assertEquals("Батьки 5-Б", Extract.groupFromTitle("Олена @ Батьки 5-Б"))
+        assertEquals("Олена" to "Здаємо по 350", Extract.splitSender("Олена: Здаємо по 350"))
+        assertTrue(Extract.isService("5 нових повідомлень"))
+        assertTrue(Extract.isService("12 messages from 3 chats"))
+        assertFalse(Extract.isService("Завтра принести фарби"))
+    }
+
+    @Test fun promptContainsChatsAndKnownItems() {
+        val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350 до пʼятниці", 1_765_000_000_000))
+        val open = listOf(Item(5, "viber:A", "A", "viber", "money", "Здати 300 грн", "", "2026-12-11", 0, false))
+        val p = Prompt.build(LocalDate.of(2026, 12, 7), listOf("A" to msgs), open, cats)
+        assertTrue(p.contains("=== Чат: A ==="))
+        assertTrue(p.contains("Олена: Здаємо по 350"))
+        assertTrue(p.contains("id=5"))
+    }
+}

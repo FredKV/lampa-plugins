@@ -1,0 +1,467 @@
+package ua.sut.app
+
+import android.Manifest
+import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var ui: Ui
+    private lateinit var db: Db
+    private lateinit var prefs: Prefs
+    private lateinit var content: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var refresh: SwipeRefreshLayout
+    private lateinit var nav: LinearLayout
+    private var tab = 0
+    private var groupFilter: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ui = Ui(this)
+        db = Db.get(this)
+        prefs = Prefs(this)
+        Notifier.channels(this)
+        Sched.ensure(this)
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ui.bg) }
+        content = ui.vbox()
+        scroll = ScrollView(this).apply { addView(content); isFillViewport = true }
+        refresh = SwipeRefreshLayout(this).apply {
+            addView(scroll)
+            setColorSchemeColors(ui.ink)
+            setOnRefreshListener { checkNow() }
+        }
+        nav = ui.hbox().apply {
+            setBackgroundColor(ui.card)
+            elevation = ui.dp(6).toFloat()
+        }
+        root.addView(refresh, ui.lp(h = 0, weight = 1f))
+        root.addView(nav, ui.lp())
+        setContentView(root)
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, ins ->
+            val bars = ins.getInsets(WindowInsetsCompat.Type.systemBars())
+            content.setPadding(0, 0, 0, ui.dp(16))
+            content.tag = bars.top
+            nav.setPadding(0, ui.dp(6), 0, bars.bottom + ui.dp(6))
+            render()
+            ins
+        }
+        WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars =
+            resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK !=
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        if (intent?.getIntExtra("tab", -1)?.let { it >= 0 } == true) tab = intent.getIntExtra("tab", 0)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    private fun listenerOn() = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+
+    private fun checkNow() {
+        refresh.isRefreshing = true
+        lifecycleScope.launch {
+            val msg = Digest.run(applicationContext, true)
+            refresh.isRefreshing = false
+            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+            render()
+        }
+    }
+
+    // ------------------------------------------------------------------ спільне
+
+    private fun render() {
+        content.removeAllViews()
+        when (tab) {
+            0 -> renderItems()
+            1 -> renderGroups()
+            else -> renderSettings()
+        }
+        renderNav()
+    }
+
+    private fun header(title: String, sub: String, extra: View? = null) {
+        val top = (content.tag as? Int) ?: ui.dp(24)
+        val h = ui.vbox().apply {
+            setBackgroundColor(ui.card)
+            setPadding(ui.dp(18), top + ui.dp(12), ui.dp(18), ui.dp(14))
+            addView(ui.text(title, 26, ui.ink, ui.head))
+            addView(ui.text(sub, 12.5, ui.ink3).apply { setPadding(0, ui.dp(4), 0, 0) })
+            if (extra != null) addView(extra, ui.lp(ui.WRAP, ui.WRAP, t = 9))
+        }
+        content.addView(h)
+        content.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = ui.dp(1)))
+    }
+
+    private fun renderNav() {
+        nav.removeAllViews()
+        val tabs = listOf("✦" to "Важливе", "☰" to "Групи", "⚙" to "Налаштування")
+        tabs.forEachIndexed { i, (ic, label) ->
+            val on = i == tab
+            val b = ui.vbox().apply {
+                gravity = Gravity.CENTER
+                setPadding(0, ui.dp(4), 0, ui.dp(4))
+                addView(ui.text(ic, 19, if (on) ui.ink else ui.ink3).apply { gravity = Gravity.CENTER })
+                addView(ui.text(label, 11, if (on) ui.ink else ui.ink3, if (on) ui.bold else ui.regular).apply {
+                    gravity = Gravity.CENTER; setPadding(0, ui.dp(3), 0, 0)
+                })
+                setOnClickListener { tab = i; scroll.scrollTo(0, 0); render() }
+            }
+            nav.addView(b, ui.lp(0, ui.WRAP, weight = 1f))
+        }
+        refresh.isEnabled = tab == 0
+    }
+
+    private fun banner(title: String, body: String, button: String?, onClick: (() -> Unit)?) {
+        val b = ui.vbox().apply {
+            background = ui.round(ui.card, 16, ui.ink, 1.5)
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+            addView(ui.text(title, 14, ui.ink, ui.bold))
+            addView(ui.text(body, 12.5, ui.ink2).apply { setPadding(0, ui.dp(4), 0, 0) })
+            if (button != null && onClick != null) {
+                addView(ui.text(button, 13, ui.c(R.color.on_ink), ui.bold).apply {
+                    background = ui.round(ui.ink, 10)
+                    setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9))
+                    setOnClickListener { onClick() }
+                }, ui.lp(ui.WRAP, ui.WRAP, t = 10))
+            }
+        }
+        content.addView(b, ui.lp(l = 12, t = 10, r = 12))
+    }
+
+    private fun note(s: String) {
+        content.addView(ui.text(s, 12, ui.ink2, lineMult = 1.35f).apply {
+            background = ui.round(ui.c(R.color.note), 12)
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+        }, ui.lp(l = 12, t = 10, r = 12))
+    }
+
+    private fun plural(n: Int, one: String, few: String, many: String): String {
+        val m10 = n % 10; val m100 = n % 100
+        return "$n " + when {
+            m10 == 1 && m100 != 11 -> one
+            m10 in 2..4 && m100 !in 12..14 -> few
+            else -> many
+        }
+    }
+
+    // ------------------------------------------------------------------ Важливе
+
+    private fun renderItems() {
+        val items = db.items()
+        val today = Dates.today()
+        val open = items.filter { !it.done }
+        val soon = open.count { i -> Dates.parse(i.deadline)?.let { Dates.urgent(it, today) } == true }
+        val pillText = if (open.isEmpty()) "Усе зроблено"
+        else plural(open.size, "справа", "справи", "справ") + (if (soon > 0) " · $soon до завтра" else "")
+        header("Суть", Dates.long(today), ui.pill(pillText, ui.c(R.color.on_ink), ui.ink, size = 11).apply {
+            background = ui.round(ui.ink, 20); setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
+        })
+
+        // Підказки, якщо щось не налаштовано
+        if (!listenerOn()) {
+            banner("Дайте доступ до сповіщень",
+                "Так програма бачитиме повідомлення з Viber, Telegram і WhatsApp. Якщо перемикач сірий і не вмикається — " +
+                    "відкрийте «Про застосунок» → ⋮ (угорі праворуч) → «Дозволити обмежені налаштування», і спробуйте ще раз.",
+                "Відкрити налаштування") { openListenerSettings() }
+        } else if (prefs.apiKey.isBlank()) {
+            banner("Додайте ключ Gemini", "Безкоштовний ключ: aistudio.google.com → Get API key. Він зберігається тільки на телефоні.",
+                "Вписати ключ") { askKey() }
+        } else if (db.chats().none { it.enabled }) {
+            banner("Оберіть групи", "Групи зʼявляться у вкладці «Групи», щойно з них прийде сповіщення. Увімкніть потрібні.",
+                "До груп") { tab = 1; render() }
+        }
+        if (prefs.lastError.isNotBlank() && prefs.apiKey.isNotBlank()) note("⚠️ " + prefs.lastError)
+
+        if (items.isEmpty()) {
+            content.addView(ui.text("Поки нічого важливого.\nЯк тільки в чатах вирішать щось про гроші, речі чи збори — воно зʼявиться тут.",
+                14, ui.ink3, lineMult = 1.4f).apply {
+                gravity = Gravity.CENTER; setPadding(ui.dp(30), ui.dp(50), ui.dp(30), ui.dp(30))
+            })
+        }
+
+        var lastDay: java.time.LocalDate? = null
+        for (it in items) {
+            val day = Instant.ofEpochMilli(it.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
+            if (day != lastDay) {
+                lastDay = day
+                content.addView(ui.section(when (day) {
+                    today -> "Сьогодні"
+                    today.minusDays(1) -> "Вчора"
+                    else -> Dates.dayMonth(day)
+                }))
+            }
+            content.addView(itemCard(it, today), ui.lp(l = 12, r = 12, b = 8))
+        }
+
+        if (prefs.statDay == today.toString() && prefs.statMsgs > 0) {
+            note("🤫 За сьогодні оброблено " + plural(prefs.statMsgs, "повідомлення", "повідомлення", "повідомлень") +
+                " — важливого: ${prefs.statItems}.")
+        }
+        val pend = db.pendingCount()
+        if (pend > 0 && listenerOn() && prefs.apiKey.isNotBlank()) {
+            content.addView(ui.text("Чекають аналізу: $pend · потягніть вниз, щоб перевірити зараз", 11.5, ui.ink3).apply {
+                gravity = Gravity.CENTER; setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0)
+            })
+        }
+    }
+
+    private fun itemCard(it: Item, today: java.time.LocalDate): View {
+        val card = ui.hbox().apply {
+            gravity = Gravity.TOP
+            background = ui.round(ui.card, 16)
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        }
+        val box = ui.checkbox(it.done).apply {
+            setOnClickListener { _ -> db.setDone(it.id, !it.done); Notifier.cancel(this@MainActivity, it.id); render() }
+        }
+        card.addView(box, LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)).apply { marginEnd = ui.dp(11); topMargin = ui.dp(1) })
+
+        val col = ui.vbox()
+        val t = ui.text(Categories.emoji(it.category) + " " + it.title, 14.5, if (it.done) ui.ink3 else ui.ink, ui.bold)
+        col.addView(t)
+        if (it.details.isNotBlank()) {
+            val d = ui.text(it.details, 12.5, if (it.done) ui.ink3 else ui.ink2, lineMult = 1.35f).apply { setPadding(0, ui.dp(3), 0, 0) }
+            if (it.done) ui.strike(d)
+            col.addView(d)
+        }
+        if (it.done) ui.strike(t)
+
+        val meta = ui.hbox().apply { setPadding(0, ui.dp(8), 0, 0) }
+        val dl = Dates.parse(it.deadline)
+        if (dl != null && !it.done) {
+            val urgent = Dates.urgent(dl, today)
+            meta.addView(ui.pill(Dates.chip(dl, today), if (urgent) ui.red else ui.ink2, if (urgent) ui.redBg else ui.chip),
+                ui.lp(ui.WRAP, ui.WRAP, r = 8))
+        }
+        meta.addView(ui.dot(Apps.color(it.app)))
+        meta.addView(ui.text(it.chatTitle, 11, ui.ink3).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        col.addView(meta)
+        card.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
+
+        card.setOnLongClickListener { _ ->
+            MaterialAlertDialogBuilder(this)
+                .setTitle(it.title)
+                .setItems(arrayOf("Копіювати текст", "Видалити")) { _, w ->
+                    if (w == 0) {
+                        getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText("Суть", it.title + "\n" + it.details))
+                        Toast.makeText(this, "Скопійовано", Toast.LENGTH_SHORT).show()
+                    } else {
+                        db.deleteItem(it.id); Notifier.cancel(this, it.id); render()
+                    }
+                }.show()
+            true
+        }
+        return card
+    }
+
+    // ------------------------------------------------------------------ Групи
+
+    private fun renderGroups() {
+        header("Групи", "Увімкніть ті, з яких брати важливе")
+        val chips = ui.hbox().apply { setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(2)) }
+        listOf(null to "Усі", Apps.VIBER to "Viber", Apps.TELEGRAM to "Telegram", Apps.WHATSAPP to "WhatsApp").forEach { (app, label) ->
+            val on = groupFilter == app
+            chips.addView(ui.text(label, 12, if (on) ui.c(R.color.on_ink) else ui.ink2, ui.medium).apply {
+                background = ui.round(if (on) ui.ink else ui.card, 16)
+                setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7))
+                setOnClickListener { groupFilter = app; render() }
+            }, ui.lp(ui.WRAP, ui.WRAP, r = 6))
+        }
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; addView(chips)
+        })
+
+        val all = db.chats().filter { groupFilter == null || it.app == groupFilter }
+        val on = all.filter { it.enabled }
+        val off = all.filter { !it.enabled }
+
+        if (!listenerOn()) {
+            banner("Немає доступу до сповіщень", "Без нього програма не бачить груп.", "Дати доступ") { openListenerSettings() }
+        }
+        if (on.isNotEmpty()) {
+            content.addView(ui.section("Відстежуються · ${on.size}"))
+            on.forEach { content.addView(chatRow(it)) }
+        }
+        if (off.isNotEmpty()) {
+            content.addView(ui.section(if (on.isEmpty()) "Знайдені чати" else "Інші знайдені чати"))
+            off.forEach { content.addView(chatRow(it)) }
+        }
+        if (all.isEmpty()) {
+            content.addView(ui.text("Тут ще порожньо", 14, ui.ink3).apply {
+                gravity = Gravity.CENTER; setPadding(0, ui.dp(30), 0, ui.dp(6))
+            })
+        }
+        note("Чати зʼявляються тут автоматично, щойно з них прийде перше сповіщення. " +
+            "Звук у месенджері можна вимкнути, але самі сповіщення з потрібних груп мають лишатися увімкненими — " +
+            "і з показом тексту повідомлення. Утримуйте рядок, щоб прибрати чат зі списку.")
+    }
+
+    private fun chatRow(ch: Chat): View {
+        val row = ui.hbox().apply {
+            setBackgroundColor(ui.card)
+            setPadding(ui.dp(16), ui.dp(11), ui.dp(14), ui.dp(11))
+        }
+        val initials = ch.title.split(' ', '-', '_').filter { it.isNotBlank() }.take(2)
+            .joinToString("") { it.take(1) }.uppercase().ifBlank { "?" }
+        row.addView(ui.text(initials, 14, 0xFFFFFFFF.toInt(), ui.bold).apply {
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Apps.color(ch.app))
+            }
+        }, LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)).apply { marginEnd = ui.dp(12) })
+        val col = ui.vbox()
+        col.addView(ui.text(ch.title, 14.5, ui.ink, ui.medium).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        col.addView(ui.text(Apps.label(ch.app) + " · " + plural(ch.today, "повідомлення", "повідомлення", "повідомлень") + " сьогодні",
+            11.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
+        row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
+        row.addView(ui.switch(ch.enabled) { b -> db.setEnabled(ch.key, b); render() })
+        row.setOnLongClickListener {
+            MaterialAlertDialogBuilder(this).setTitle(ch.title)
+                .setMessage("Прибрати чат зі списку? Він зʼявиться знову з наступним сповіщенням.")
+                .setPositiveButton("Прибрати") { _, _ -> db.deleteChat(ch.key); render() }
+                .setNegativeButton("Скасувати", null).show()
+            true
+        }
+        val wrap = ui.vbox()
+        wrap.addView(row)
+        wrap.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = 1))
+        return wrap
+    }
+
+    // ------------------------------------------------------------------ Налаштування
+
+    private fun setRow(title: String, sub: String?, right: View?, onClick: (() -> Unit)?) {
+        val row = ui.hbox().apply {
+            setBackgroundColor(ui.card)
+            setPadding(ui.dp(16), ui.dp(12), ui.dp(14), ui.dp(12))
+            minimumHeight = ui.dp(52)
+        }
+        val col = ui.vbox()
+        col.addView(ui.text(title, 14.5, ui.ink))
+        if (sub != null) col.addView(ui.text(sub, 11.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
+        row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
+        if (right != null) row.addView(right, ui.lp(ui.WRAP, ui.WRAP, l = 10))
+        if (onClick != null) row.setOnClickListener { onClick() }
+        content.addView(row)
+        content.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = 1))
+    }
+
+    private fun value(s: String) = ui.text(s, 13.5, ui.ink2)
+
+    private fun renderSettings() {
+        header("Налаштування", "Що, звідки і коли")
+
+        content.addView(ui.section("Доступ"))
+        setRow("Читання сповіщень", if (listenerOn()) "Увімкнено ✓" else "Вимкнено — натисніть, щоб дозволити", null) { openListenerSettings() }
+        val k = prefs.apiKey
+        setRow("Ключ Gemini", if (k.isBlank()) "Не вказано" else k.take(4) + "•••••••••" + k.takeLast(2),
+            value(if (k.isBlank()) "Додати" else "Змінити")) { askKey() }
+        if (prefs.model.isNotBlank()) setRow("Модель", prefs.model + " (обрано автоматично)", null) {
+            prefs.model = ""; Toast.makeText(this, "Модель буде обрано заново", Toast.LENGTH_SHORT).show(); render()
+        }
+
+        content.addView(ui.section("Аналіз"))
+        val intervals = listOf(30, 60, 120, 180)
+        val iLabel = { m: Int -> if (m < 60) "$m хв" else if (m == 60) "щогодини" else "кожні ${m / 60} год" }
+        setRow("Як часто перевіряти", "Після затишшя в чаті", value(iLabel(prefs.intervalMin))) {
+            MaterialAlertDialogBuilder(this).setTitle("Як часто перевіряти")
+                .setSingleChoiceItems(intervals.map(iLabel).toTypedArray(), intervals.indexOf(prefs.intervalMin)) { d, w ->
+                    prefs.intervalMin = intervals[w]; Sched.ensure(this, replace = true); d.dismiss(); render()
+                }.show()
+        }
+        setRow("Перевірити зараз", "Проаналізувати нові повідомлення негайно", null) { tab = 0; render(); checkNow() }
+        setRow("Не турбувати вночі", "Зібране прийде зранку · " + Prefs.hm(prefs.quietFrom) + "–" + Prefs.hm(prefs.quietTo),
+            ui.switch(prefs.quietOn) { prefs.quietOn = it }) {
+            pickTime(prefs.quietFrom) { from ->
+                pickTime(prefs.quietTo) { to -> prefs.quietFrom = from; prefs.quietTo = to; render() }
+            }
+        }
+        setRow("Нагадування про дедлайн", "Напередодні ввечері · " + Prefs.hm(prefs.remindAt),
+            ui.switch(prefs.remindOn) { prefs.remindOn = it }) {
+            pickTime(prefs.remindAt) { prefs.remindAt = it; prefs.lastRemindDay = ""; render() }
+        }
+
+        content.addView(ui.section("Що вважати важливим"))
+        for (c in Categories.all) {
+            setRow(Categories.emoji(c) + "  " + Categories.label(c), null, ui.switch(prefs.category(c)) { prefs.setCategory(c, it) }, null)
+        }
+
+        content.addView(ui.section("Приватність"))
+        note("Тексти з увімкнених груп надсилаються в Google Gemini лише для аналізу. На безкоштовному ключі Google може " +
+            "використовувати їх для покращення своїх моделей. Повідомлення з вимкнених груп нікуди не надсилаються і не зберігаються.")
+
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+        content.addView(ui.text("Суть $ver\nАвтор: Федір Кавінський · створено з ✳ Claude\nШрифт e-Ukraine (CC BY 4.0)",
+            11, ui.ink3, lineMult = 1.5f).apply {
+            gravity = Gravity.CENTER; setPadding(ui.dp(16), ui.dp(22), ui.dp(16), ui.dp(10))
+        })
+    }
+
+    private fun pickTime(min: Int, done: (Int) -> Unit) {
+        TimePickerDialog(this, { _, h, m -> done(h * 60 + m) }, min / 60, min % 60, true).show()
+    }
+
+    private fun askKey() {
+        val input = EditText(this).apply {
+            setText(prefs.apiKey)
+            hint = "AIza..."
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            typeface = ui.regular
+        }
+        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Ключ Gemini")
+            .setMessage("Отримати безкоштовно: aistudio.google.com → Get API key")
+            .setView(box)
+            .setPositiveButton("Зберегти") { _, _ ->
+                prefs.apiKey = input.text.toString(); prefs.model = ""; prefs.lastError = ""; render()
+            }
+            .setNeutralButton("Відкрити сайт") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
+    private fun openListenerSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+}

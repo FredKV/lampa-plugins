@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F4F4F6</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#16171A</color>
+    <color name="ink2">#4A4B50</color>
+    <color name="ink3">#8A8B91</color>
+    <color name="on_ink">#FFFFFF</color>
+    <color name="line">#ECECEF</color>
+    <color name="box">#C8C8CE</color>
+    <color name="chip">#EEEEF1</color>
+    <color name="note">#E9E9EC</color>
+    <color name="red">#C62828</color>
+    <color name="red_bg">#FDECEC</color>
+    <color name="icon_bg">#16171A</color>
+</resources>
