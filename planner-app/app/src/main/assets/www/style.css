@@ -1487,3 +1487,8 @@ body.has-fab .sticky-cta { margin-right: 72px; }
 .fit-zoom input { flex: 1; accent-color: var(--green); }
 .fit-hint { text-align: center; }
 .fit-box .btns { width: 100%; margin: 0; }
+
+/* сторінка людини: відлік без фону; «через N днів» у списку — без фону */
+.countdown-box { background: none !important; padding: 0; margin-top: 10px; }
+.pill.bd-left { background: none !important; padding: 0; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.pill.bd-left.red { color: var(--red); }
