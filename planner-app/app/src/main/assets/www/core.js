@@ -828,14 +828,19 @@ const Bio = {
   code: 0, // код останньої помилки: 5 — система закрила вікно (застосунок втратив фокус), 10/13 — скасував користувач
   available() { try { return !!(Bridge && Bridge.canBiometric && Bridge.canBiometric()); } catch (e) { return false; } },
   focused() { try { return !Bridge || !Bridge.hasFocus || !!Bridge.hasFocus(); } catch (e) { return true; } },
-  ask(title) {
+  /** «лише відбиток» можливий (Android 11+, сильна біометрія налаштована) */
+  fingerOnly() { try { return !!(Bridge && Bridge.canBiometricStrong && Bridge.canBiometricStrong()); } catch (e) { return false; } },
+  kindLabel() { return S.settings.bioKind === 'finger' && this.fingerOnly() ? 'Лише відбиток' : 'Відбиток або обличчя'; },
+  ask(title, kind) {
     return new Promise(res => {
       if (!this.available()) return res(false);
       // запобіжник: якщо відповідь від системи загубилась — не зависаємо назавжди
       const t = setTimeout(() => { if (window.__bioCb === cb) { window.__bioCb = null; this.code = -2; res(false); } }, 90000);
       const cb = (ok, cancelled, code) => { clearTimeout(t); window.__bioCb = null; this.code = ok ? 0 : (code == null ? -1 : +code); res(!!ok); };
       window.__bioCb = cb;
-      Bridge.biometric(title || 'ЛАД');
+      if (kind == null) kind = S.settings.bioKind;
+      if (kind === 'finger' && Bridge.biometricKind && this.fingerOnly()) Bridge.biometricKind(title || 'ЛАД', 'finger');
+      else Bridge.biometric(title || 'ЛАД');
     });
   }
 };
@@ -889,7 +894,7 @@ const Lock = {
     $('#lock').innerHTML = `<div class="lock-in">
       ${head}
       <div class="lock-title">${unlock ? (name ? `Привіт, ${esc(name)}` : 'Привіт!') : this.title()}</div>
-      <div class="lock-sub">${unlock ? (this.bioOn() ? 'Введіть PIN-код або відбиток пальця' : 'Введіть PIN-код') : this.first ? 'Ще раз для підтвердження' : 'Його запитуватимемо при вході'}</div>
+      <div class="lock-sub">${unlock ? (this.bioOn() ? (S.settings.bioKind === 'finger' && Bio.fingerOnly() ? 'Введіть PIN-код або прикладіть палець' : 'Введіть PIN-код, палець або обличчя') : 'Введіть PIN-код') : this.first ? 'Ще раз для підтвердження' : 'Його запитуватимемо при вході'}</div>
       <div class="pin-dots ${err ? 'err' : ''}">${[0, 1, 2, 3].map(i => `<i class="${i < this.entered.length ? 'on' : ''}"></i>`).join('')}</div>
       <div class="lock-err">${err}</div>
       <div class="keypad">${keys}${left}

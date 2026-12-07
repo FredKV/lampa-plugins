@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     /** Biometric prompt currently on screen — a second request just waits for its result. */
     private boolean bioActive = false;
     private volatile boolean winFocus = false;
+    private volatile boolean bioStrong = false;
     private static final String ICON_PKG = "com.fredkv.planner"; // manifest namespace of the aliases
     private static final String[] ICONS = {"black", "olive", "terra", "yellow", "white"};
 
@@ -788,6 +789,25 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Fingerprint-only is possible: strong (class 3) biometrics — on most phones that's the fingerprint, face unlock is weak. */
+        @JavascriptInterface
+        public boolean canBiometricStrong() {
+            try {
+                if (Build.VERSION.SDK_INT < 30) return false;
+                BiometricManager bm = getSystemService(BiometricManager.class);
+                return bm != null && bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** kind: "finger" — strong biometrics only (fingerprint), otherwise fingerprint or face. */
+        @JavascriptInterface
+        public void biometricKind(final String title, final String kind) {
+            bioStrong = "finger".equals(kind);
+            biometric(title);
+        }
+
         /** Whether the app window has input focus (a system prompt can't be shown reliably without it). */
         @JavascriptInterface
         public boolean hasFocus() {
@@ -808,7 +828,9 @@ public class MainActivity extends Activity {
                             .setSubtitle("Прикладіть палець або подивіться в камеру")
                             .setNegativeButton("Ввести PIN-код", getMainExecutor(), (d, w) -> { bioActive = false; js("window.__bioCb&&window.__bioCb(false,true,13)"); });
                     if (Build.VERSION.SDK_INT >= 29) b.setConfirmationRequired(false); // face: no extra «Confirm» tap
-                    if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                    if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(bioStrong ? BiometricManager.Authenticators.BIOMETRIC_STRONG : BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                    if (bioStrong) b.setSubtitle("Прикладіть палець");
+                    bioStrong = false;
                     b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                         @Override
                         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
