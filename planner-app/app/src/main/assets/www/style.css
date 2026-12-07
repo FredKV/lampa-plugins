@@ -1519,7 +1519,30 @@ body.wk .wk-card .progress > div { background: var(--work); }
 body.wk .wk-tabs .seg-n { background: var(--work); }
 
 /* робочий режим: без нижньої панелі, «+» опускається вниз */
-body.wk #tabbar { display: none; }
+body.wk #tabbar { transform: translateY(calc(100% + 8px)); pointer-events: none; }
 body.wk .fab { bottom: calc(var(--sab) + 24px); }
 body.wk #app, body.wk.has-fab #app { padding-bottom: calc(var(--sab) + 100px); }
 body.wk.has-fab .toast, body.wk.has-fab .undo-bar { bottom: calc(var(--sab) + 96px); }
+
+/* нижня панель плавно ховається/зʼявляється; «+» плавно опускається */
+#tabbar { transition: transform .32s cubic-bezier(.3,.7,.4,1); will-change: transform; }
+.fab { transition: transform .15s, bottom .32s cubic-bezier(.3,.7,.4,1), background-color .25s; }
+/* шапка закріплена зверху: фон — той самий градієнт, що й у застосунку */
+#app { padding-top: 0; }
+.top { position: sticky; top: 0; z-index: 25; margin: 0 -16px; padding: calc(var(--sat) + 20px) 20px 16px;
+  background: var(--app-bg) 0 0 / 100vw 100vh no-repeat; background-color: var(--solid-bg); }
+/* робочий режим: перемикач «Мої задачі / Виконані» теж закріплений під шапкою */
+.wk-sticky { position: sticky; top: var(--top-h, 120px); z-index: 24; margin: 0 -16px; padding: 0 16px 12px;
+  background: var(--app-bg) 0 calc(-1 * var(--top-h, 120px)) / 100vw 100vh no-repeat; background-color: var(--solid-bg); }
+.wk-sticky .wk-tabs { margin-bottom: 0; }
+
+/* список плавно «заходить» під нижню панель (або за край екрана в робочому режимі): м'яке зникнення з розмиттям */
+:root, [data-theme="light"] { --fade-c: rgba(245,244,241,.96); }
+[data-theme="dark"] { --fade-c: rgba(32,35,37,.96); }
+body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 29; pointer-events: none; height: 56px;
+  bottom: var(--tb-h, 84px); transition: bottom .32s cubic-bezier(.3,.7,.4,1);
+  background: linear-gradient(to bottom, transparent, var(--fade-c));
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 70%); mask-image: linear-gradient(to bottom, transparent, #000 70%); }
+body.wk::after { bottom: 0; height: calc(var(--sab) + 64px); }
+.fab { z-index: 31; }

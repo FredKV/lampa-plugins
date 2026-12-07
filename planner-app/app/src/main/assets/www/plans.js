@@ -174,7 +174,7 @@ function workHome() {
   const all = S.tasks.filter(t => t.w), open = all.filter(t => !t.done).sort(taskSort), done = all.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const tab = U.wkTab === 'done' ? 'done' : 'open', list = tab === 'done' ? done : open;
   const btn = (v, l, n) => `<button data-a="wkTab" data-v="${v}" class="${tab === v ? 'on' : ''}">${l}${n ? `<span class="seg-n">${n}</span>` : ''}</button>`;
-  return `<div class="seg shop-modes wk-tabs">${btn('open', 'Мої задачі', open.length)}${btn('done', 'Виконані', done.length)}</div>
+  return `<div class="wk-sticky"><div class="seg shop-modes wk-tabs">${btn('open', 'Мої задачі', open.length)}${btn('done', 'Виконані', done.length)}</div></div>
     <div class="card list-card wk-card">
     ${all.length && tab === 'open' ? `<div class="wk-prog-w">${progressBar(done.length / all.length * 100)}<div class="small muted">${done.length} з ${all.length} виконано</div></div>` : ''}
     ${list.length ? `<div class="lc-rows">${list.map(taskRow).join('')}</div>`

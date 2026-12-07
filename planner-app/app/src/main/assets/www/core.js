@@ -256,6 +256,8 @@ function render() {
   const n = S.shop.filter(i => !i.bought && !i.sh).length; // лише «Мої», спільний список має свій лічильник
   $('#shopBadge').textContent = n ? String(n) : '';
   hydratePhotos($('#view'));
+  document.documentElement.style.setProperty('--top-h', $('#top').offsetHeight + 'px'); // висота закріпленої шапки
+  document.documentElement.style.setProperty('--tb-h', ($('#tabbar').offsetHeight || 84) + 'px'); // над панеллю — м'яке зникнення списку
   AFTER_RENDER.forEach(f => { try { f(); } catch (e) { console.error(e); } });
 }
 /* ---------- switcher animation: the dark pill slides to the new option, content slides in ---------- */
