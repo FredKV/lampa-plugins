@@ -1519,6 +1519,9 @@ async function pickDate(p, id, v) {
     await q.click('.wk-tabs [data-v=done]'); await q.waitForTimeout(400);
     const dn = await q.evaluate(() => /Дзвінок клієнту/.test($('#view').textContent));
     ok(!mv.open && dn && /Мої задачі/.test(mv.tabs[0]) && /Виконані/.test(mv.tabs[1]), 'перемикач «Мої задачі / Виконані»: відмічена задача переходить у виконані ' + JSON.stringify(mv.tabs));
+    await q.evaluate(() => { S.settings.workOn = true; S.settings.mode = 'work'; U.tab = 'finance'; render(); });
+    const lk = await q.evaluate(() => ({ tab: U.tab, bar: getComputedStyle($('#tabbar')).display, fab: Math.round(window.innerHeight - $('#fab').getBoundingClientRect().bottom) }));
+    ok(lk.tab === 'home' && lk.bar === 'none' && lk.fab < 60, 'у робочому режимі нікуди не перейти: без нижньої панелі, «+» унизу ' + JSON.stringify(lk));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

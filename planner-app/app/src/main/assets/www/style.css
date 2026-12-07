@@ -1517,3 +1517,9 @@ body.wk .wk-card .progress > div { background: var(--work); }
 .wk-card .wk-prog-w { padding-top: 6px; }
 .wk-card { padding-top: 18px !important; } .wk-card .wk-prog-w { padding-top: 0; }
 body.wk .wk-tabs .seg-n { background: var(--work); }
+
+/* робочий режим: без нижньої панелі, «+» опускається вниз */
+body.wk #tabbar { display: none; }
+body.wk .fab { bottom: calc(var(--sab) + 24px); }
+body.wk #app, body.wk.has-fab #app { padding-bottom: calc(var(--sab) + 100px); }
+body.wk.has-fab .toast, body.wk.has-fab .undo-bar { bottom: calc(var(--sab) + 96px); }

@@ -228,6 +228,7 @@ function renderHeader(title, actions, page, sub0) {
 }
 function render() {
   if (typeof closeDayPop === 'function') closeDayPop();
+  if (isWork() && (U.tab !== 'home' || U.stack.length)) { U.tab = 'home'; U.stack = []; } // робочий режим — лише задачі, нікуди більше
   const top = U.stack[U.stack.length - 1];
   let html;
   try {
