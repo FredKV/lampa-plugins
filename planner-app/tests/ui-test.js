@@ -1476,6 +1476,37 @@ async function pickDate(p, id, v) {
     await q.close();
   }
 
+  console.log('8wk. Робочий режим: перемикач у налаштуваннях, окремі задачі й фото');
+  {
+    const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));
+    await q.goto(URL); await q.evaluate(() => { localStorage.clear(); }); await q.reload();
+    await q.evaluate(() => { S.tasks.push({ id: 'pt', title: 'Купити квіти', note: '', prio: 2, due: '', done: false }); save(); U.stack = []; go('home'); });
+    ok(await q.locator('#top .mode-sw').count() === 0, 'без робочого режиму перемикача в шапці немає');
+    await q.evaluate(() => settingsSheet('')); await q.waitForTimeout(350);
+    await q.click('[data-a=workToggle]'); await q.waitForTimeout(200);
+    await q.evaluate(() => closeSheet()); await q.waitForTimeout(350);
+    ok(await q.evaluate(() => S.settings.workOn && !!$('#top .mode-sw')), 'увімкнули в налаштуваннях — на головній зʼявився перемикач 🏠/💼');
+    await q.click('#top [data-a=modeSet][data-v=work]'); await q.waitForTimeout(500);
+    const w = await q.evaluate(() => ({ g: $('#top .ttl-sub').textContent, card: !!$('.wk-card'), weather: !!$('.wx-mini, .weather-mini'), personal: /Купити квіти/.test($('#view').textContent), wk: document.body.classList.contains('wk') }));
+    ok(/Робочий день/.test(w.g) && w.card && !w.personal && w.wk, 'робочий екран: «Робочий день», лише «Мої задачі», без особистих ' + JSON.stringify(w));
+    await q.evaluate(() => A.fab()); await q.waitForTimeout(350);
+    await q.fill('#tTitle', 'Звіт для керівника'); await q.click('[data-a=taskSave]'); await q.waitForTimeout(300);
+    const t = await q.evaluate(() => ({ w: (S.tasks.find(x => x.title === 'Звіт для керівника') || {}).w, shown: /Звіт для керівника/.test($('#view').textContent) }));
+    ok(t.w === true && t.shown, 'задача з робочого режиму — робоча і видна на робочому екрані');
+    await q.click('#top [data-a=modeSet][data-v=home]'); await q.waitForTimeout(500);
+    const h = await q.evaluate(() => ({ txt: $('#view').textContent, g: $('#top .ttl-sub').textContent }));
+    ok(!/Звіт для керівника/.test(h.txt) && /Купити квіти/.test(h.txt) && !/Робочий/.test(h.g), 'удома робочих задач не видно, особисті — на місці');
+    await q.evaluate(() => { S.settings.avatar = 'ph_home'; S.settings.avatarWork = 'ph_work'; S.settings.mode = 'work'; render(); });
+    const av = await q.evaluate(() => $('#top .head-ava img').dataset.photo);
+    ok(av === 'ph_work', 'у робочому режимі в шапці — фото для роботи');
+    await q.evaluate(() => { S.settings.avatarWork = ''; S.settings.avatar = ''; save(); settingsSheet(''); }); await q.waitForTimeout(300);
+    await q.click('[data-a=workToggle]'); await q.waitForTimeout(200); await q.evaluate(() => closeSheet()); await q.waitForTimeout(300);
+    const off = await q.evaluate(() => ({ sw: !!$('#top .mode-sw'), txt: $('#view').textContent, mode: S.settings.mode }));
+    ok(!off.sw && off.mode === 'home' && /Звіт для керівника/.test(off.txt) && /Купити квіти/.test(off.txt), 'вимкнули режим — перемикач зник, видно всі плани');
+    ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
+    await q.close();
+  }
+
   console.log('8cr. Фото: редактор «припасувати», кругле фото людини біля імені');
   {
     const q = await ctx.newPage(); const es = []; q.on('pageerror', e => es.push(e.message));

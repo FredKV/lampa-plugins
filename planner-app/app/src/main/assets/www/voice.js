@@ -218,7 +218,7 @@ Object.assign(A, {
     if (r.kind === 'shop' && !r.items.length) return invalid('vcTitle', 'Які товари?');
     if ((r.kind === 'expense' || r.kind === 'income') && !(r.amount > 0)) return invalid('vcAmount', 'Вкажіть суму');
     if (r.kind === 'event') { S.events.push({ id: uid(), title: r.title, date: r.date || today(), time: r.time, note: '', important: false, remind: r.time ? 'hour' : 'day' }); msg = `📅 Подію додано: ${dateLabel(r.date || today())}`; }
-    else if (r.kind === 'task') { S.tasks.unshift({ id: uid(), title: r.title, note: '', prio: 2, due: r.time && !r.date ? today() : r.date, time: r.time || '', done: false, created: Date.now() }); msg = '📝 План додано'; }
+    else if (r.kind === 'task') { S.tasks.unshift({ id: uid(), title: r.title, note: '', prio: 2, due: r.time && !r.date ? today() : r.date, time: r.time || '', done: false, created: Date.now(), ...(isWork() ? { w: true } : {}) }); msg = isWork() ? '💼 Задачу додано' : '📝 План додано'; }
     else if (r.kind === 'expense' || r.kind === 'income') {
       Fin.add({ type: r.kind === 'expense' ? 'exp' : 'inc', amount: r.amount, cat: r.kind === 'expense' ? (r.cat || 'other') : 'other', note: r.title, date: r.date || today() });
       msg = `${r.kind === 'expense' ? '💸 Витрату' : '💰 Дохід'} ${money(r.amount)} записано`;

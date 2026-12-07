@@ -121,7 +121,7 @@ U.cal = { y: now0.getFullYear(), m: now0.getMonth() }; U.calSel = today();
 /** Everything recorded for one date (used by the grid and the day sheet). */
 function dayData(date, cmap) {
   const evs = S.events.filter(e => repeatsOn(e.date, e.repeat, date)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
-  const tasks = S.tasks.filter(t => t.due === date); // повторюваний план — лише на найближчій даті, як на головній
+  const tasks = S.tasks.filter(t => t.due === date && inMode(t)); // повторюваний план — лише на найближчій даті, як на головній
   const bds = Birthdays.onDate(date);
   const cyc = !cycHidden() && cmap ? cmap[date] : '';
   return { evs, tasks, bds, cyc };

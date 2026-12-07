@@ -106,6 +106,7 @@ function settingsSheet(sub) {
     <div class="st-group">
       ${stRow(stTone('theme', 'palette'), 'Тема', stChev(THEMES.find(t => t[0] === s.theme)[1]), 'data-a="stOpen" data-v="theme"')}
       ${stRow(stTone('more', 'eye'), 'Розділ «Ще»', stChev((() => { const n = moreTiles().filter(t => moreHidden(t[0])).length; return n ? `${n} ${plural(n, 'сховано', 'сховано', 'сховано')}` : 'Усе'; })()), 'data-a="stOpen" data-v="more"')}
+      ${stRow(stTone('work', 'briefcase'), '<span class="grow"><b class="st-name">Робочий режим</b><span class="st-note">Перемикач 🏠/💼 на головній</span></span>', toggleHtml('stWork', !!s.workOn).replace('data-a="toggle"', 'data-a="workToggle"'))}
       ${stRow(stTone('font', 'type'), 'Шрифт', stChev(s.font === 'eu' ? 'e-Ukraine' : 'Системний'), 'data-a="stOpen" data-v="font"')}
       ${Bridge && Bridge.setIcon ? stRow(stTone('icon', 'app-window'), 'Ярлик', stChev(), 'data-a="stOpen" data-v="icon"') : ''}</div>
     <div class="st-group">
@@ -125,6 +126,9 @@ const ST_SUB = {
   profile: { title: 'Профіль', html: s => `<div class="prof-card">
       <button class="st-ava-btn" data-a="avatarMenu" aria-label="Фото профілю">${avatarHtml(64)}<span class="st-cam">${ICONS.camera.replace('<svg', '<svg width="14" height="14"')}</span></button>
       <div class="grow" style="min-width:0"><input class="name-input" id="stName" maxlength="30" placeholder="Ваше імʼя" value="${esc(s.name)}"></div></div>
+    ${s.workOn ? `<div class="st-group" style="margin-top:14px">${stRow(`<span class="st-avawrap">${s.avatarWork ? `<div class="st-ava ph-box" style="width:40px;height:40px"><img data-photo="${esc(s.avatarWork)}" alt=""></div>` : `<div class="st-ava" style="width:40px;height:40px;font-size:18px">${lic('briefcase', 18)}</div>`}</span>`,
+      '<span class="grow"><b class="st-name">Фото для роботи</b><span class="st-note">У робочому режимі в шапці</span></span>',
+      s.avatarWork ? `<button class="del-btn" data-a="avatarWorkDel" aria-label="Прибрати фото для роботи">${ICONS.trash}</button>` : stChev('Додати'), 'data-a="avatarWorkPick"')}</div>` : ''}
     <div class="field" style="margin-top:14px"><label>Звертатися до мене</label>${seg('stGender', [['m', 'Він'], ['f', 'Вона']], userGender())}</div>` },
   font: { title: 'Шрифт', html: s => `<div class="st-group">${[['sys', 'Системний', 'font-pv-sys', 'Як зараз — шрифт телефона'], ['eu', 'e-Ukraine', 'font-pv-eu', 'Шрифт Дії від Мінцифри']].map(([v, l, cls, note]) =>
       stRow('', `<span class="grow"><b class="st-name ${cls}">${l}</b><span class="st-note ${cls}">${note} · Аа Бб Її 123</span></span>`, (s.font === 'eu' ? 'eu' : 'sys') === v ? `<span class="st-ok">${lic('check', 18)}</span>` : '', `data-a="fontSet" data-v="${v}"`)).join('')}</div>
@@ -245,6 +249,24 @@ Object.assign(A, {
     if (key.length < 20 || key.length > 300 || /[<>"'\\]/.test(key)) return invalid('stKey', 'Схоже, це не ключ — скопіюйте його повністю');
     Keys.set(key); toast('Ключ збережено'); settingsSheet();
   },
+  workToggle: (d, el) => {
+    S.settings.workOn = !S.settings.workOn; el.classList.toggle('on', S.settings.workOn);
+    if (!S.settings.workOn) S.settings.mode = 'home';
+    save(); render(); toast(S.settings.workOn ? 'На головній зʼявився перемикач 🏠/💼' : 'Робочий режим вимкнено');
+  },
+  modeSet: (d, el) => {
+    if ((S.settings.mode || 'home') === d.v) return;
+    const sw = el && el.closest('.mode-sw'); if (sw) { sw.classList.toggle('work', d.v === 'work'); $$('button', sw).forEach(b => b.classList.toggle('on', b.dataset.v === d.v)); }
+    if (typeof haptic === 'function') haptic('tick');
+    setTimeout(() => { S.settings.mode = d.v; save(); U.hpCal = null; render(); }, 200);
+  },
+  avatarWorkPick: async (d, el) => {
+    if (el && el.closest && el.closest('[data-a=avatarWorkDel]')) return;
+    const id = await pickPhoto(900, 'round'); if (!id) return settingsSheet('profile');
+    if (S.settings.avatarWork) Photos.del(S.settings.avatarWork);
+    S.settings.avatarWork = id; save(); render(); toast('Фото для роботи оновлено'); settingsSheet('profile');
+  },
+  avatarWorkDel: () => { Photos.del(S.settings.avatarWork); S.settings.avatarWork = ''; save(); render(); settingsSheet('profile'); },
   avatarMenu: () => {
     if (!S.settings.avatar) return A.avatarPick();
     openSheet(`<h2>Фото профілю</h2><div style="display:flex;justify-content:center;margin-bottom:14px">${avatarHtml(110)}</div>

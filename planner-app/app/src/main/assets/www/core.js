@@ -193,7 +193,16 @@ const TAB_SUBS = { calendar: 'Календар', finance: 'Твій прості
 const PAGE_SUBS = { birthdays: 'Памʼятні дати', person: 'День народження', goals: 'Фокус і регулярність', goal: 'Ціль', wishes: 'Бажання й накопичення', wish: 'Хотілка',
   favs: 'Швидкий доступ', fav: 'Швидкий доступ', favNew: 'Новий продукт', weather: 'Прогноз', prices: 'Порівняння цін', recipe: 'Рецепт', priceResults: 'Де купити',
   books: 'Моя бібліотека', book: 'Книга', movies: 'Моя кінотека', movie: 'Фільм чи серіал', week: 'Твій тиждень', cycle: 'Приватне відстеження', debt: 'Борги', bills: 'Фінанси', shopDish: 'Покупки' };
+/* ---------- робочий режим: увімкнений у налаштуваннях → у шапці головної перемикач 🏠/💼 ---------- */
+const isWork = () => !!(S.settings.workOn && S.settings.mode === 'work');
+/** план належить до відкритого режиму (без робочого режиму — усі плани) */
+const inMode = t => !S.settings.workOn || !!t.w === isWork();
+const modeAvatar = () => isWork() && S.settings.avatarWork ? S.settings.avatarWork : S.settings.avatar;
+const modeSwHtml = () => S.settings.workOn ? `<div class="mode-sw ${isWork() ? 'work' : ''}" role="group" aria-label="Режим">
+    <button class="${isWork() ? '' : 'on'}" data-a="modeSet" data-v="home" aria-label="Особисте">${lic('house', 19)}</button>
+    <button class="${isWork() ? 'on' : ''}" data-a="modeSet" data-v="work" aria-label="Робота">${lic('briefcase', 19)}</button></div>` : '';
 function renderHeader(title, actions, page, sub0) {
+  document.body.classList.toggle('wk', isWork());
   const head = $('#top');
   if (title !== undefined) {
     const sub = sub0 || PAGE_SUBS[page] || '';
@@ -207,14 +216,14 @@ function renderHeader(title, actions, page, sub0) {
     return;
   }
   const h = new Date().getHours();
-  const g = h < 5 ? 'Доброї ночі' : h < 12 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
+  const g = isWork() ? 'Робочий день' : h < 5 ? 'Доброї ночі' : h < 12 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
   const d = new Date();
   const wd = WD_FULL[d.getDay()];
   head.innerHTML = `<div class="grow home-head">
       <div class="ttl-sub">${esc(S.settings.name ? g + ',' : g)}</div>${S.settings.name ? `<div class="hello">${esc(S.settings.name)}</div>` : ''}
       <div class="sub">${wd[0].toUpperCase() + wd.slice(1)}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]}</div></div>
-    <div class="head-actions"><button class="icon-btn" data-a="voiceStart" aria-label="Додати голосом">${ICONS.mic}</button>
-    ${S.settings.avatar ? `<button class="head-ava ph-box" data-a="settings" aria-label="Налаштування"><img data-photo="${esc(S.settings.avatar)}" alt=""></button>` : `<button class="icon-btn" data-a="settings" aria-label="Налаштування">${ICONS.gear}</button>`}</div>`;
+    <div class="head-actions"><button class="icon-btn" data-a="voiceStart" aria-label="Додати голосом">${ICONS.mic}</button>${modeSwHtml()}
+    ${modeAvatar() ? `<button class="head-ava ph-box" data-a="settings" aria-label="Налаштування"><img data-photo="${esc(modeAvatar())}" alt=""></button>` : `<button class="icon-btn" data-a="settings" aria-label="Налаштування">${ICONS.gear}</button>`}</div>`;
   hydratePhotos(head); // шапка оновлюється і сама (щохвилини) — фото має підвантажитись знову
 }
 function render() {

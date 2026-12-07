@@ -1492,3 +1492,19 @@ body.has-fab .sticky-cta { margin-right: 72px; }
 .countdown-box { background: none !important; padding: 0; margin-top: 10px; }
 .pill.bd-left { background: none !important; padding: 0; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .pill.bd-left.red { color: var(--red); }
+
+/* ---------- робочий режим ---------- */
+.mode-sw { position: relative; display: flex; flex: none; padding: 3px; border-radius: 999px; background: var(--chip); }
+.mode-sw::before { content: ""; position: absolute; top: 3px; left: 3px; width: 40px; height: 40px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px rgba(0,0,0,.18); transition: transform .22s cubic-bezier(.3,.7,.4,1), background .22s; }
+.mode-sw.work::before { transform: translateX(40px); background: var(--work); }
+.mode-sw button { position: relative; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; color: var(--muted); transition: color .22s; }
+.mode-sw button.on { color: var(--green); }
+.mode-sw.work button.on { color: #fff; }
+:root { --work: #2f4bb8; --work-soft: #e3e9fb; }
+[data-theme="dark"] { --work: #5b78e6; --work-soft: rgba(91,120,230,.18); }
+body.wk #top .home-head .ttl-sub { color: var(--work); }
+body.wk #fab { background: var(--work); color: #fff; }
+body.wk .wk-card .progress > div { background: var(--work); }
+.wk-prog-w { padding: 0 2px 8px; } .wk-prog-w .progress { margin-bottom: 6px; }
+.st-t-work { background: var(--work-soft); color: var(--work); }
+.home-head { min-width: 0; }

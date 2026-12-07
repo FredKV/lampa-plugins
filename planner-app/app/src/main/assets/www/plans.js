@@ -39,7 +39,7 @@ function syncDue() {
 function taskSheet(id, presetDue) {
   const t = S.tasks.find(x => x.id === id) || { title: '', note: '', prio: 2, due: presetDue || '' };
   openSheet(`
-    <h2>${id ? 'Редагувати план' : 'Новий план'}</h2>
+    <h2>${id ? (t.w ? 'Редагувати задачу' : 'Редагувати план') : isWork() ? 'Робоча задача' : 'Новий план'}</h2>
     <div class="title-row">
       <input class="input grow" id="tTitle" maxlength="200" placeholder="Що потрібно зробити?" value="${esc(t.title)}">
       <button class="cal-btn" id="tDueBtn" data-a="pickDue"></button>
@@ -96,25 +96,25 @@ Object.assign(A, {
     const time = /^\d\d:\d\d$/.test($('#tTime', r).value) ? $('#tTime', r).value : '';
     const data = { title: title.slice(0, 200), note: $('#tNote', r).value.trim().slice(0, 1000), prio: +segVal(r, 'prio') || 2, due: (repeat || time) && !due ? today() : due, time, repeat };
     if (d.id) Object.assign(S.tasks.find(x => x.id === d.id), data);
-    else S.tasks.unshift({ id: uid(), done: false, created: Date.now(), ...data });
+    else S.tasks.unshift({ id: uid(), done: false, created: Date.now(), ...data, ...(isWork() ? { w: true } : {}) });
     save(); closeSheet(); render();
   },
   taskDel: d => { S.tasks = S.tasks.filter(x => x.id !== d.id); save(); closeSheet(); render(); toast('Видалено'); },
   clearDone: async () => {
-    const n = S.tasks.filter(t => t.done).length;
-    if (!await ask({ title: 'Видалити виконані?', text: `${n} ${plural(n, 'план', 'плани', 'планів')} буде видалено.`, ok: 'Видалити', danger: true })) return;
-    S.tasks = S.tasks.filter(t => !t.done); save(); render();
+    const n = S.tasks.filter(t => t.done && inMode(t)).length;
+    if (!await ask({ title: 'Видалити виконані?', text: isWork() ? `${n} ${plural(n, 'задачу', 'задачі', 'задач')} буде видалено.` : `${n} ${plural(n, 'план', 'плани', 'планів')} буде видалено.`, ok: 'Видалити', danger: true })) return;
+    S.tasks = S.tasks.filter(t => !(t.done && inMode(t))); save(); render();
   }
 });
 
 /* =====================================================================
    Головна: погода (компактно), сьогодні, швидкі дії, плани
    ===================================================================== */
-VIEWS.home = () => `
+VIEWS.home = () => isWork() ? workHome() : `
     ${typeof Weather !== 'undefined' ? Weather.mini() : ''}
     ${homePager()}`;
 /* «+» adds what the open tab shows: plan, goal or event (for the chosen date) */
-FABS.home = () => { const i = $('#hpager') ? U.hpIdx : 0; if (i === 2) goalSheet(); else if (i === 1) eventSheet(null, U.evDate || today()); else taskSheet(null, U.planDate); };
+FABS.home = () => { if (isWork()) return taskSheet(null, ''); const i = $('#hpager') ? U.hpIdx : 0; if (i === 2) goalSheet(); else if (i === 1) eventSheet(null, U.evDate || today()); else taskSheet(null, U.planDate); };
 
 /* Home: «Цілі на сьогодні» ⇄ «Мої плани» — swipe pager; the tab strip slides with the pages, dots below */
 U.hpIdx = U.hpIdx || 0;
@@ -147,8 +147,9 @@ function homePager() {
   const slot = (i, name) => `<button class="hp-slot ${i === U.hpIdx ? 'on' : ''}" data-a="hpSlot" data-i="${i}"><span class="hp-roll" style="transform:translateY(${i === U.hpIdx ? -50 : 0}%)"><span class="hp-l">${name}</span><span class="hp-l">${i === 2 ? name : sub2[i]}</span></span></button>`; // Цілі — без зміни підпису
   const head = n => `<div class="lc-head"><div class="row" style="gap:10px"><h2>${isT ? 'Сьогодні' : esc(dateLabel(D))}</h2><span class="lc-cnt">${n}</span></div>
       <button class="lc-date ${U.hpCal ? 'open' : ''}" data-a="hpCal" aria-label="Обрати дату">${esc(dayLabel)}<i class="hp-chev"></i></button></div>`;
-  const tasks = !DP ? S.tasks.slice().sort((a, b) => (a.done - b.done) || taskSort(a, b)) : S.tasks.filter(t => t.due === DP).sort((a, b) => (a.done - b.done) || taskSort(a, b));
-  const doneN = S.tasks.filter(t => t.done).length;
+  const mine = S.tasks.filter(inMode);
+  const tasks = !DP ? mine.slice().sort((a, b) => (a.done - b.done) || taskSort(a, b)) : mine.filter(t => t.due === DP).sort((a, b) => (a.done - b.done) || taskSort(a, b));
+  const doneN = mine.filter(t => t.done).length;
   const empty = (ic, text, btn) => `<div class="lc-empty"><span class="ic-sq">${lic(ic)}</span><div>${text}</div>${btn || ''}</div>`;
   return `<div class="hp-row"><div class="hp-strip ${U.hpCal ? 'cal-open' : ''}" id="hpStrip"><span class="hp-pill" id="hpPill" style="width:calc((100% - 8px) / ${N});transform:translateX(${U.hpIdx * 100}%)"></span>
       ${slot(0, 'Плани')}${slot(1, `Події${ev.length + bds.length ? ` <i class="hp-badge blue">${ev.length + bds.length}</i>` : ''}`)}${slot(2, `Цілі${pend ? ` <i class="hp-badge">${pend}</i>` : ''}`)}</div>
@@ -167,6 +168,16 @@ function homePager() {
         : empty('target', 'Цілей поки немає', `<button class="btn sm" data-a="goalNew">Додати ціль</button>`)}</div></section></div>`;
 }
 
+/** Робочий режим: лише «Мої задачі» */
+function workHome() {
+  const mine = S.tasks.filter(t => t.w).sort((a, b) => (a.done - b.done) || taskSort(a, b));
+  const doneN = mine.filter(t => t.done).length, left = mine.length - doneN;
+  return `<div class="card list-card wk-card"><div class="lc-head"><div class="row" style="gap:10px"><h2>Мої задачі</h2><span class="lc-cnt">${left}</span></div></div>
+    ${mine.length ? `<div class="wk-prog-w">${progressBar(doneN / mine.length * 100)}<div class="small muted">${doneN} з ${mine.length} виконано</div></div>
+      <div class="lc-rows">${mine.map(taskRow).join('')}</div>`
+      : `<div class="lc-empty"><span class="ic-sq">${lic('briefcase')}</span><div>Робочих задач поки немає</div><button class="btn sm" data-a="taskNew">Додати задачу</button></div>`}
+    ${doneN ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${doneN})</button>` : ''}</div>`;
+}
 function hpCalHtml(sel) {
   const { y, m } = U.hpCal, first = new Date(y, m, 1), start = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate(), tdy = today();
   let cells = ''; for (let i = 0; i < start; i++) cells += '<span></span>';
