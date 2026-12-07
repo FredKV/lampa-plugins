@@ -76,6 +76,7 @@ object Digest {
     private const val QUIET_MS = 10 * 60_000L
     private const val MAX_WAIT_MS = 2 * 60 * 60_000L
     private const val MAX_MSGS = 600
+    private const val MAX_CHARS = 60_000
 
     suspend fun run(ctx: Context, force: Boolean): String = lock.withLock {
         withContext(Dispatchers.IO) { runLocked(ctx, force) }
@@ -92,7 +93,11 @@ object Digest {
         if (!quiet) reminders(ctx, p, db)
         if (quiet && !force) return "Тихі години"
 
-        if (p.apiKey.isBlank()) {
+        if (!p.cloudConsent) {
+            p.lastError = "Хмарний аналіз не дозволено — увімкніть його в налаштуваннях"
+            return p.lastError
+        }
+        if (p.apiKey.isBlank() && !Server.configured) {
             p.lastError = "Додайте ключ Gemini у налаштуваннях"
             return p.lastError
         }
@@ -110,29 +115,37 @@ object Digest {
 
         // Обмежуємо розмір одного запиту: беремо найстаріші
         var budget = MAX_MSGS
+        var chars = MAX_CHARS
         val batch = ArrayList<Pair<Chat, List<Msg>>>()
-        for ((chat, msgs) in ready) {
-            if (budget <= 0) break
-            val part = msgs.take(budget)
-            budget -= part.size
-            batch += chat to part
+        for ((chat, msgs) in ready.entries.take(30)) {
+            if (budget <= 0 || chars <= 0) break
+            val part = ArrayList<Msg>()
+            for (m in msgs) {
+                val len = minOf(m.text.length, 1500) + m.sender.length + 20
+                if (budget <= 0 || chars - len < 0) break
+                part += m; budget--; chars -= len
+            }
+            if (part.isNotEmpty()) batch += chat to part
         }
+        if (batch.isEmpty()) return "Нічого надсилати"
 
         val cats = Categories.all.filter { p.category(it) }
         if (cats.isEmpty()) {
             db.markProcessed(batch.flatMap { it.second.map(Msg::id) })
             return "Усі категорії вимкнено"
         }
-        val prompt = Prompt.build(Dates.today(), batch.map { it.first.title to it.second }, db.openItems(), cats)
+        val chatsIn = batch.map { it.first.title to it.second }
+        val open = db.openItems()
 
         val answer = try {
-            ask(p, prompt)
+            if (p.apiKey.isNotBlank()) ask(p, Prompt.build(Dates.today(), chatsIn, open, cats))
+            else Server.ask(p.deviceId, Server.body(Dates.today(), chatsIn, open, cats))
         } catch (e: GeminiException) {
             p.lastError = e.message ?: "Помилка Gemini"
             p.lastRunAt = now
             return p.lastError
         } catch (e: Exception) {
-            p.lastError = "Немає звʼязку з Gemini"
+            p.lastError = "Немає інтернету або сервер аналізу недоступний"
             return p.lastError
         }
 

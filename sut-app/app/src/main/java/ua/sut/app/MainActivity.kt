@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         render()
+        if (listenerOn() && !prefs.consentAsked) askConsent()
     }
 
     private fun listenerOn() = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
@@ -196,14 +197,19 @@ class MainActivity : AppCompatActivity() {
                 "Так програма бачитиме повідомлення з Viber, Telegram і WhatsApp. Якщо перемикач сірий і не вмикається — " +
                     "відкрийте «Про застосунок» → ⋮ (угорі праворуч) → «Дозволити обмежені налаштування», і спробуйте ще раз.",
                 "Відкрити налаштування") { openListenerSettings() }
-        } else if (prefs.apiKey.isBlank()) {
+        } else if (!prefs.cloudConsent) {
+            banner("Дозвольте аналіз", "Щоб знаходити важливе, тексти з вибраних груп надсилаються на аналіз у Google Gemini. " +
+                "Без вашого дозволу нічого не надсилається.", "Докладніше") { askConsent() }
+        } else if (prefs.apiKey.isBlank() && !Server.configured) {
             banner("Додайте ключ Gemini", "Безкоштовний ключ: aistudio.google.com → Get API key. Він зберігається тільки на телефоні.",
                 "Вписати ключ") { askKey() }
         } else if (db.chats().none { it.enabled }) {
             banner("Оберіть групи", "Групи зʼявляться у вкладці «Групи», щойно з них прийде сповіщення. Увімкніть потрібні.",
                 "До груп") { tab = 1; render() }
         }
-        if (prefs.lastError.isNotBlank() && prefs.apiKey.isNotBlank()) note("⚠️ " + prefs.lastError)
+        if (prefs.lastError.isNotBlank() && prefs.cloudConsent && (prefs.apiKey.isNotBlank() || Server.configured)) {
+            note("⚠️ " + prefs.lastError)
+        }
 
         if (items.isEmpty()) {
             content.addView(ui.text("Поки нічого важливого.\nЯк тільки в чатах вирішать щось про гроші, речі чи збори — воно зʼявиться тут.",
@@ -231,7 +237,7 @@ class MainActivity : AppCompatActivity() {
                 " — важливого: ${prefs.statItems}.")
         }
         val pend = db.pendingCount()
-        if (pend > 0 && listenerOn() && prefs.apiKey.isNotBlank()) {
+        if (pend > 0 && listenerOn() && prefs.cloudConsent) {
             content.addView(ui.text("Чекають аналізу: $pend · потягніть вниз, щоб перевірити зараз", 11.5, ui.ink3).apply {
                 gravity = Gravity.CENTER; setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0)
             })
@@ -387,8 +393,16 @@ class MainActivity : AppCompatActivity() {
 
         content.addView(ui.section("Доступ"))
         setRow("Читання сповіщень", if (listenerOn()) "Увімкнено ✓" else "Вимкнено — натисніть, щоб дозволити", null) { openListenerSettings() }
+        setRow("Хмарний аналіз", if (prefs.cloudConsent) "Дозволено · тексти вибраних груп аналізує Google Gemini"
+            else "Вимкнено — нічого не надсилається",
+            ui.switch(prefs.cloudConsent) { on -> if (on) askConsent() else { prefs.cloudConsent = false; render() } }, null)
         val k = prefs.apiKey
-        setRow("Ключ Gemini", if (k.isBlank()) "Не вказано" else k.take(4) + "•••••••••" + k.takeLast(2),
+        val keySub = when {
+            k.isNotBlank() -> k.take(4) + "•••••••••" + k.takeLast(2) + " · запити йдуть напряму з вашим ключем"
+            Server.configured -> "Необовʼязково — зараз аналіз іде через сервер Суті"
+            else -> "Не вказано"
+        }
+        setRow(if (Server.configured) "Власний ключ Gemini" else "Ключ Gemini", keySub,
             value(if (k.isBlank()) "Додати" else "Змінити")) { askKey() }
         if (prefs.model.isNotBlank()) setRow("Модель", prefs.model + " (обрано автоматично)", null) {
             prefs.model = ""; Toast.makeText(this, "Модель буде обрано заново", Toast.LENGTH_SHORT).show(); render()
@@ -421,14 +435,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         content.addView(ui.section("Приватність"))
-        note("Тексти з увімкнених груп надсилаються в Google Gemini лише для аналізу. На безкоштовному ключі Google може " +
-            "використовувати їх для покращення своїх моделей. Повідомлення з вимкнених груп нікуди не надсилаються і не зберігаються.")
+        note(PRIVACY)
 
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
         content.addView(ui.text("Суть $ver\nАвтор: Федір Кавінський · створено з ✳ Claude\nШрифт e-Ukraine (CC BY 4.0)",
             11, ui.ink3, lineMult = 1.5f).apply {
             gravity = Gravity.CENTER; setPadding(ui.dp(16), ui.dp(22), ui.dp(16), ui.dp(10))
         })
+    }
+
+    private val PRIVACY = "Тексти тільки з увімкнених вами груп надсилаються на аналіз у Google Gemini " +
+        "(через сервер Суті або напряму з вашим ключем) і ніде не зберігаються на сервері. На безкоштовному тарифі Google " +
+        "може використовувати їх для покращення своїх моделей. Повідомлення з вимкнених груп нікуди не надсилаються і не зберігаються."
+
+    private fun askConsent() {
+        prefs.consentAsked = true
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Дозволити хмарний аналіз?")
+            .setMessage(PRIVACY + "\n\nДозвіл можна будь-коли вимкнути в налаштуваннях.")
+            .setPositiveButton("Дозволяю") { _, _ -> prefs.cloudConsent = true; prefs.lastError = ""; render() }
+            .setNegativeButton("Не зараз") { _, _ -> prefs.cloudConsent = false; render() }
+            .setOnCancelListener { render() }
+            .show()
     }
 
     private fun pickTime(min: Int, done: (Int) -> Unit) {

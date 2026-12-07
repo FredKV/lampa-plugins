@@ -42,6 +42,20 @@ class Prefs(ctx: Context) {
         get() = p.getString("last_remind", "") ?: ""
         set(v) = p.edit().putString("last_remind", v).apply()
 
+    /** Згода на хмарний аналіз (вимкнено, доки користувач явно не дозволить). */
+    var cloudConsent: Boolean
+        get() = p.getBoolean("cloud_consent", false)
+        set(v) = p.edit().putBoolean("cloud_consent", v).apply()
+    var consentAsked: Boolean
+        get() = p.getBoolean("consent_asked", false)
+        set(v) = p.edit().putBoolean("consent_asked", v).apply()
+
+    /** Випадковий ідентифікатор встановлення — тільки для денного ліміту на сервері. */
+    val deviceId: String
+        get() = p.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also {
+            p.edit().putString("device_id", it).apply()
+        }
+
     fun category(c: String) = p.getBoolean("cat_$c", true)
     fun setCategory(c: String, on: Boolean) = p.edit().putBoolean("cat_$c", on).apply()
 

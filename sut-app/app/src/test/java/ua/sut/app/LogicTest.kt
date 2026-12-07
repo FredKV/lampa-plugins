@@ -73,6 +73,16 @@ class LogicTest {
         assertFalse(Extract.isService("Завтра принести фарби"))
     }
 
+    @Test fun serverBodyIsStructured() {
+        val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350", 1_765_000_000_000))
+        val b = Server.body(LocalDate.of(2026, 12, 7), listOf("A" to msgs), emptyList(), listOf("money"), java.time.ZoneOffset.UTC)
+        assertEquals("2026-12-07", b.getString("today"))
+        assertEquals("money", b.getJSONArray("categories").getString(0))
+        val m = b.getJSONArray("chats").getJSONObject(0).getJSONArray("messages").getJSONObject(0)
+        assertEquals("Олена", m.getString("sender"))
+        assertEquals("06.12 05:46", m.getString("time"))
+    }
+
     @Test fun promptContainsChatsAndKnownItems() {
         val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350 до пʼятниці", 1_765_000_000_000))
         val open = listOf(Item(5, "viber:A", "A", "viber", "money", "Здати 300 грн", "", "2026-12-11", 0, false))
