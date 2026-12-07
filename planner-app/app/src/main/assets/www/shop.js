@@ -342,7 +342,7 @@ const Cat = {
       requestAnimationFrame(place);
     };
     place();
-    setTimeout(() => { img.remove(); URL.revokeObjectURL(url); this.busy = false; }, 54 * 40 + 150);
+    setTimeout(() => { img.remove(); URL.revokeObjectURL(url); this.busy = false; }, 1500); // 54 кадри × 25 мс + виїзд/заїзд
   }
 };
 /* у вікні товару: щойно назва — щось для кота, кіт визирає (раз на кожне нове слово) */
