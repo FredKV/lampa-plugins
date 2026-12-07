@@ -1500,8 +1500,8 @@ body.has-fab .sticky-cta { margin-right: 72px; }
 .mode-sw button { position: relative; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; color: var(--muted); transition: color .22s; }
 .mode-sw button.on { color: var(--green); }
 .mode-sw.work button.on { color: #fff; }
-:root { --work: #2f4bb8; --work-soft: #e3e9fb; }
-[data-theme="dark"] { --work: #5b78e6; --work-soft: rgba(91,120,230,.18); }
+:root { --work: #1e746d; --work-soft: #dcefec; }
+[data-theme="dark"] { --work: #3fa89f; --work-soft: rgba(63,168,159,.18); }
 body.wk #top .home-head .ttl-sub { color: var(--work); }
 body.wk #fab { background: var(--work); color: #fff; }
 body.wk .wk-card .progress > div { background: var(--work); }
