@@ -16,20 +16,22 @@ object Server {
 
     fun body(
         today: LocalDate,
-        chats: List<Pair<String, List<Msg>>>,
+        chats: List<ChatIn>,
         open: List<Item>,
         categories: List<String>,
+        history: Boolean = false,
         zone: ZoneId = ZoneId.systemDefault(),
     ): JSONObject {
-        val fmt = DateTimeFormatter.ofPattern("dd.MM HH:mm")
+        val fmt = DateTimeFormatter.ofPattern(if (history) "dd.MM.yy HH:mm" else "dd.MM HH:mm")
         val jChats = JSONArray()
-        for ((title, msgs) in chats) {
+        for (c in chats) {
             val jm = JSONArray()
-            for (m in msgs) jm.put(JSONObject()
+            for (m in c.msgs) jm.put(JSONObject()
                 .put("sender", m.sender)
                 .put("text", m.text.take(1500))
                 .put("time", Instant.ofEpochMilli(m.ts).atZone(zone).format(fmt)))
-            jChats.put(JSONObject().put("title", title).put("messages", jm))
+            jChats.put(JSONObject().put("title", c.title).put("profile", c.profile).put("note", c.note.take(600))
+                .put("messages", jm))
         }
         val jOpen = JSONArray()
         for (it in open) jOpen.put(JSONObject()
@@ -39,6 +41,7 @@ object Server {
             .put("today", today.toString())
             .put("weekday", today.dayOfWeek.toString())
             .put("categories", JSONArray(categories))
+            .put("history", history)
             .put("open", jOpen)
             .put("chats", jChats)
     }

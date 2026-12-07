@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         if (intent?.getIntExtra("tab", -1)?.let { it >= 0 } == true) tab = intent.getIntExtra("tab", 0)
+        handleShare(intent)
     }
 
     override fun onResume() {
@@ -337,9 +338,15 @@ class MainActivity : AppCompatActivity() {
             setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13))
             setOnClickListener { addGroupDialog() }
         }, ui.lp(l = 12, t = 14, r = 12))
-        note("Месенджери не дають іншим програмам список своїх груп, тому «Суть» бачить групу, " +
-            "щойно з неї прийде сповіщення. Щоб не чекати — додайте групу за назвою: вона відстежуватиметься з першого ж повідомлення.\n\n" +
-            "Чати зʼявляються тут автоматично, щойно з них прийде перше сповіщення. " +
+        content.addView(ui.text("📥  Завантажити історію чату", 14, ui.ink, ui.bold).apply {
+            gravity = Gravity.CENTER
+            background = ui.round(ui.card, 14, ui.ink, 1.5)
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+            setOnClickListener { importIntro() }
+        }, ui.lp(l = 12, t = 8, r = 12))
+        note("Натисніть на групу, щоб вибрати, що в ній шукати: школа, техніка й транспорт, аварії та ДТП або свої правила.\n\n" +
+            "Месенджери не дають іншим програмам список своїх груп, тому «Суть» бачить групу, " +
+            "щойно з неї прийде сповіщення. Щоб не чекати — додайте групу за назвою.\n\n" +
             "Звук у месенджері можна вимкнути, але самі сповіщення з потрібних груп мають лишатися увімкненими — " +
             "і з показом тексту повідомлення. Утримуйте рядок, щоб прибрати чат зі списку.")
     }
@@ -375,10 +382,262 @@ class MainActivity : AppCompatActivity() {
             .setView(box)
             .setPositiveButton("Додати") { _, _ ->
                 val t = input.text.toString().trim()
-                if (t.isNotEmpty()) { db.addManual(chosen, t); render() }
+                if (t.isNotEmpty()) {
+                    val key = db.addManual(chosen, t)
+                    render()
+                    key?.let { k -> db.chat(k)?.let { profileDialog(it) } }
+                }
             }
             .setNegativeButton("Скасувати", null)
             .show()
+    }
+
+    // ------------------------------------------------------------------ Тип групи
+
+    /** Список типів груп з вибором; повертає view і функцію, що віддає вибраний тип. */
+    private fun profilePicker(initial: String): Pair<View, () -> String> {
+        var chosen = initial
+        val box = ui.vbox()
+        fun draw() {
+            box.removeAllViews()
+            for (pf in Profiles.all) {
+                val on = pf == chosen
+                val r = ui.vbox().apply {
+                    background = if (on) ui.round(ui.chip, 12, ui.ink, 1.5) else ui.round(ui.chip, 12)
+                    setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
+                    addView(ui.text(Profiles.label(pf), 14, ui.ink, if (on) ui.bold else ui.medium))
+                    addView(ui.text(Profiles.hint(pf), 11.5, ui.ink3, lineMult = 1.3f).apply { setPadding(0, ui.dp(3), 0, 0) })
+                    setOnClickListener { chosen = pf; draw() }
+                }
+                box.addView(r, ui.lp(b = 6))
+            }
+        }
+        draw()
+        return box to { chosen }
+    }
+
+    private fun profileDialog(ch: Chat) {
+        val box = ui.vbox().apply { setPadding(ui.dp(22), ui.dp(6), ui.dp(22), 0) }
+        val (picker, get) = profilePicker(ch.profile)
+        box.addView(picker)
+        val note = EditText(this).apply {
+            setText(ch.note)
+            hint = "Додатково (необовʼязково): напр. «тільки про бригаду Петренка», «ігноруй графіки чергувань»"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 2
+            typeface = ui.regular
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+        }
+        box.addView(note, ui.lp(t = 6))
+        MaterialAlertDialogBuilder(this)
+            .setTitle(ch.title)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Зберегти") { _, _ ->
+                val pf = get()
+                if (pf == Profiles.CUSTOM && note.text.isBlank()) {
+                    Toast.makeText(this, "Для «Свої правила» опишіть, що шукати", Toast.LENGTH_LONG).show()
+                }
+                db.setProfile(ch.key, pf, note.text.toString())
+                render()
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
+    // ------------------------------------------------------------------ Імпорт історії
+
+    private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importUri(uri)
+    }
+
+    private fun importIntro() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Завантажити історію чату")
+            .setMessage(
+                "• WhatsApp: відкрийте групу → ⋮ → Ще → Експортувати чат → «Без медіафайлів» → виберіть «Суть».\n\n" +
+                "• Telegram: на компʼютері в Telegram Desktop → ⋮ у групі → Експорт історії чату → формат «JSON», " +
+                "без фото. Файл result.json перекиньте на телефон і виберіть тут.\n\n" +
+                "• Viber не дає експортувати текст групи. Можна виділити й скопіювати повідомлення та вставити їх сюди.\n\n" +
+                "Історія надсилається на аналіз так само, як нові повідомлення, і не зберігається — зберігаються лише знайдені події."
+            )
+            .setPositiveButton("Вибрати файл") { _, _ -> pickFile.launch(arrayOf("*/*")) }
+            .setNeutralButton("Вставити текст") { _, _ -> pasteDialog() }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
+    private fun pasteDialog() {
+        val input = EditText(this).apply {
+            hint = "Вставте сюди скопійовані повідомлення"
+            minLines = 6
+            maxLines = 12
+            gravity = Gravity.TOP
+            typeface = ui.regular
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+            getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)
+                ?.toString()?.takeIf { it.length > 20 }?.let { setText(it) }
+        }
+        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Вставити текст")
+            .setView(box)
+            .setPositiveButton("Далі") { _, _ ->
+                val t = input.text.toString()
+                if (t.isNotBlank()) importParsed(Importer.parseText("", t))
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
+    private fun importUri(uri: Uri) {
+        lifecycleScope.launch {
+            val parsed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    var name = ""
+                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) name = c.getString(0) ?: ""
+                    }
+                    contentResolver.openInputStream(uri)?.use { Importer.read(name, it) }
+                } catch (_: Exception) { null }
+            }
+            if (parsed == null) Toast.makeText(this@MainActivity, "Не вдалося прочитати файл", Toast.LENGTH_LONG).show()
+            else importParsed(parsed)
+        }
+    }
+
+    private fun handleShare(i: Intent?) {
+        if (i == null || (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE)) return
+        tab = 1
+        @Suppress("DEPRECATION")
+        val uris: List<Uri> = when (i.action) {
+            Intent.ACTION_SEND -> listOfNotNull(i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            else -> i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
+        }
+        // WhatsApp ділиться .txt або .zip; беремо перший текстовий / архів
+        val uri = uris.firstOrNull { u ->
+            val t = contentResolver.getType(u) ?: ""
+            t.startsWith("text") || t.contains("zip") || t.contains("json") || u.toString().endsWith(".txt")
+        } ?: uris.firstOrNull()
+        if (uri != null) importUri(uri)
+        else i.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { text ->
+            val subj = i.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""
+            importParsed(Importer.parseText(subj, text))
+        }
+        setIntent(Intent(this, MainActivity::class.java))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    private fun importParsed(parsed: Importer.Parsed) {
+        if (parsed.msgs.isEmpty()) {
+            Toast.makeText(this, "Не знайшов повідомлень у цьому файлі", Toast.LENGTH_LONG).show()
+            return
+        }
+        val first = parsed.msgs.minOf { it.ts }
+        val last = parsed.msgs.maxOf { it.ts }
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+        val z = ZoneId.systemDefault()
+        val box = ui.vbox().apply { setPadding(ui.dp(22), ui.dp(4), ui.dp(22), 0) }
+        box.addView(ui.text(plural(parsed.msgs.size, "повідомлення", "повідомлення", "повідомлень") + " · " +
+            Instant.ofEpochMilli(first).atZone(z).format(fmt) + " – " + Instant.ofEpochMilli(last).atZone(z).format(fmt),
+            12.5, ui.ink2))
+        val title = EditText(this).apply {
+            setText(parsed.title)
+            hint = "Назва групи (як у месенджері)"
+            typeface = ui.regular
+        }
+        box.addView(title, ui.lp(t = 6))
+
+        // Месенджер
+        val apps = listOf(Apps.VIBER, Apps.TELEGRAM, Apps.WHATSAPP)
+        var app = parsed.app ?: Apps.VIBER
+        val chips = ui.hbox().apply { setPadding(0, ui.dp(8), 0, ui.dp(4)) }
+        fun drawApps() {
+            chips.removeAllViews()
+            apps.forEach { a ->
+                val on = a == app
+                chips.addView(ui.text(Apps.label(a), 12.5, if (on) 0xFFFFFFFF.toInt() else ui.ink2, ui.medium).apply {
+                    background = ui.round(if (on) Apps.color(a) else ui.chip, 14)
+                    setPadding(ui.dp(11), ui.dp(6), ui.dp(11), ui.dp(6))
+                    setOnClickListener { app = a; drawApps() }
+                }, ui.lp(ui.WRAP, ui.WRAP, r = 6))
+            }
+        }
+        drawApps()
+        box.addView(chips)
+
+        // Період
+        val periods = listOf(7, 14, 30, 90, 0)
+        val pLabel = { d: Int -> if (d == 0) "усе" else "$d дн." }
+        var days = 30
+        box.addView(ui.text("За який період шукати:", 12.5, ui.ink2).apply { setPadding(0, ui.dp(8), 0, ui.dp(4)) })
+        val pc = ui.hbox()
+        fun drawP() {
+            pc.removeAllViews()
+            periods.forEach { d ->
+                val on = d == days
+                pc.addView(ui.text(pLabel(d), 12.5, if (on) ui.c(R.color.on_ink) else ui.ink2, ui.medium).apply {
+                    background = ui.round(if (on) ui.ink else ui.chip, 14)
+                    setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
+                    setOnClickListener { days = d; drawP() }
+                }, ui.lp(ui.WRAP, ui.WRAP, r = 5))
+            }
+        }
+        drawP()
+        box.addView(pc)
+
+        box.addView(ui.text("Що шукати:", 12.5, ui.ink2).apply { setPadding(0, ui.dp(12), 0, ui.dp(4)) })
+        val existing = db.chats().firstOrNull { Db.norm(it.title) == Db.norm(parsed.title) }
+        val (picker, getProfile) = profilePicker(existing?.profile ?: Profiles.SCHOOL)
+        box.addView(picker)
+        val follow = android.widget.CheckBox(this).apply {
+            text = "Відстежувати цю групу й надалі"
+            isChecked = true
+            typeface = ui.regular
+        }
+        box.addView(follow)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Історія чату")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Аналізувати") { _, _ ->
+                val t = title.text.toString().trim().ifBlank { "Імпортований чат" }
+                val cutoff = if (days == 0) 0L else System.currentTimeMillis() - days * 86_400_000L
+                val msgs = parsed.msgs.filter { it.ts >= cutoff }.sortedBy { it.ts }
+                if (msgs.isEmpty()) {
+                    Toast.makeText(this, "За цей період повідомлень немає", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                runImport(app, t, getProfile(), follow.isChecked, msgs)
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
+    private fun runImport(app: String, title: String, profile: String, follow: Boolean, msgs: List<Msg>) {
+        if (!prefs.cloudConsent) { askConsent(); return }
+        val key = Db.chatKey(app, title)
+        val existed = db.chat(key) != null
+        if (!existed) db.addManual(app, title, profile)
+        val old = db.chat(key) ?: return
+        db.setProfile(key, profile, old.note)
+        if (!follow && !existed) db.setEnabled(key, false)
+        val chat = db.chat(key) ?: return
+
+        val status = ui.text("Готую…", 14, ui.ink2).apply { setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(4)) }
+        val dlg = MaterialAlertDialogBuilder(this).setTitle("Аналізую історію").setView(status).setCancelable(false).show()
+        lifecycleScope.launch {
+            val res = Digest.importHistory(applicationContext, chat, msgs) { done, total ->
+                runOnUiThread { status.text = if (total <= 1) "Аналізую…" else "Частина ${minOf(done + 1, total)} з $total…" }
+            }
+            dlg.dismiss()
+            MaterialAlertDialogBuilder(this@MainActivity).setTitle("Готово").setMessage(res)
+                .setPositiveButton("До списку") { _, _ -> tab = 0; render() }.show()
+            render()
+        }
     }
 
     private fun chatRow(ch: Chat): View {
@@ -396,11 +655,13 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)).apply { marginEnd = ui.dp(12) })
         val col = ui.vbox()
         col.addView(ui.text(ch.title, 14.5, ui.ink, ui.medium).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        val sub = if (ch.manual) Apps.label(ch.app) + " · додано вручну, чекаю перше повідомлення"
-        else Apps.label(ch.app) + " · " + plural(ch.today, "повідомлення", "повідомлення", "повідомлень") + " сьогодні"
+        val sub = Apps.label(ch.app) + " · " + Profiles.label(ch.profile) + "\n" +
+            if (ch.manual) "додано вручну, чекаю перше повідомлення"
+            else plural(ch.today, "повідомлення", "повідомлення", "повідомлень") + " сьогодні"
         col.addView(ui.text(sub, 11.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
         row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
         row.addView(ui.switch(ch.enabled) { b -> db.setEnabled(ch.key, b); render() })
+        row.setOnClickListener { profileDialog(ch) }
         row.setOnLongClickListener {
             MaterialAlertDialogBuilder(this).setTitle(ch.title)
                 .setMessage("Прибрати чат зі списку? Він зʼявиться знову з наступним сповіщенням.")
@@ -475,7 +736,7 @@ class MainActivity : AppCompatActivity() {
             pickTime(prefs.remindAt) { prefs.remindAt = it; prefs.lastRemindDay = ""; render() }
         }
 
-        content.addView(ui.section("Що вважати важливим"))
+        content.addView(ui.section("Шкільні групи: що вважати важливим"))
         for (c in Categories.all) {
             setRow(Categories.emoji(c) + "  " + Categories.label(c), null, ui.switch(prefs.category(c)) { prefs.setCategory(c, it) }, null)
         }

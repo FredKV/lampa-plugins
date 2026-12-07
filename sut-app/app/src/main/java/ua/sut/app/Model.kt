@@ -11,6 +11,8 @@ data class Chat(
     val lastSeen: Long,
     val today: Int,
     val manual: Boolean = false,
+    val profile: String = Profiles.SCHOOL,
+    val note: String = "",
 )
 
 data class Msg(val id: Long, val chatKey: String, val sender: String, val text: String, val ts: Long)
@@ -36,7 +38,52 @@ data class Found(
     val details: String,
     val deadline: String?,
     val updateOf: Long?,
+    /** Коли це сталося / вирішили (YYYY-MM-DD), якщо відомо. */
+    val date: String? = null,
+    /** Справа update_of вирішена (техніку відремонтовали, світло відновили…). */
+    val resolved: Boolean = false,
 )
+
+/** Тип групи: що в ній шукати. */
+object Profiles {
+    const val SCHOOL = "school"
+    const val TRANSPORT = "transport"
+    const val INCIDENT = "incident"
+    const val CUSTOM = "custom"
+
+    val all = listOf(SCHOOL, TRANSPORT, INCIDENT, CUSTOM)
+
+    fun label(p: String) = when (p) {
+        TRANSPORT -> "🚚 Техніка й транспорт"
+        INCIDENT -> "⚡ Аварії та ДТП"
+        CUSTOM -> "✏️ Свої правила"
+        else -> "🏫 Школа"
+    }
+
+    fun hint(p: String) = when (p) {
+        TRANSPORT -> "Що зламалось, на які роботи вплинуло, що скасували чи перенесли, коли техніка повернулась у роботу"
+        INCIDENT -> "ДТП, пошкоджені опори й лінії: що, де, номер опори / лінії / ТП, наслідки, хто виїхав, коли відновили"
+        CUSTOM -> "Опишіть своїми словами, що вам важливо в цій групі"
+        else -> "Гроші, що принести, збори й події, зміни розкладу"
+    }
+
+    /** Робочі групи аналізуються швидше (менше чекаємо тиші). */
+    fun fast(p: String) = p == TRANSPORT || p == INCIDENT
+
+    /** Інструкція для AI щодо групи цього типу. */
+    fun prompt(p: String) = when (p) {
+        TRANSPORT -> "робоча група «техніка й транспорт». Шукай: поломки техніки й транспорту (що саме, держномер / назва, де, причина, " +
+            "на які роботи / бригади / обʼєкти це впливає) — category breakdown; скасовані або перенесені роботи, виїзди, рейси — category cancel; " +
+            "техніку відремонтовано / повернули в роботу — category resolved. Ігноруй жарти, флуд, особисті розмови."
+        INCIDENT -> "робоча група головних інженерів. Шукай: ДТП, пошкодження опор, ліній, ТП, обриви, пожежі, аварійні відключення — category incident " +
+            "(що сталося, точне місце / адреса / населений пункт, номер опори, лінії (ПЛ), ТП / підстанції, наслідки: кого / скільки знеструмлено, " +
+            "хто винуватець або чий транспорт, яка бригада виїхала, орієнтовний час відновлення); відновлення живлення, заміна опори, ліквідація аварії — " +
+            "category resolved. Кожен окремий випадок — окремий запис. Ігноруй обговорення без нових фактів."
+        CUSTOM -> "група з особливими правилами — див. вказівки до неї."
+        else -> "шкільна / батьківська група. Шукай: здати гроші (сума, на що, кому / картка, до якого числа) — money; щось принести, віднести, " +
+            "купити, підписати — bring; збори, екскурсії, свята — event; зміни розкладу, скасовані уроки, карантин, канікули — info."
+    }
+}
 
 object Apps {
     const val VIBER = "viber"
@@ -72,12 +119,20 @@ object Apps {
 }
 
 object Categories {
+    /** Шкільні категорії (їх можна вимикати в налаштуваннях). */
     val all = listOf("money", "bring", "event", "info")
+    /** Робочі категорії. */
+    val work = listOf("breakdown", "cancel", "incident", "resolved")
+    val every = all + work
 
     fun emoji(c: String) = when (c) {
         "money" -> "💰"
         "bring" -> "🎒"
         "event" -> "📅"
+        "breakdown" -> "🔧"
+        "cancel" -> "⛔"
+        "incident" -> "🚨"
+        "resolved" -> "✅"
         else -> "📢"
     }
 
@@ -85,6 +140,10 @@ object Categories {
         "money" -> "Гроші"
         "bring" -> "Принести / віднести"
         "event" -> "Події та збори"
+        "breakdown" -> "Поломки"
+        "cancel" -> "Скасовано / перенесено"
+        "incident" -> "Аварії, ДТП"
+        "resolved" -> "Відновлено / відремонтовано"
         else -> "Зміни розкладу, оголошення"
     }
 }

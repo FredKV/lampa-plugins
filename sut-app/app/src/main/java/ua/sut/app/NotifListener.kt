@@ -22,7 +22,11 @@ class NotifListener : NotificationListenerService() {
         try {
             val p = Extract.from(n) ?: return
             if (p.msgs.isEmpty()) return
-            Db.get(this).ingest(app, p.chat, p.msgs)
+            val db = Db.get(this)
+            if (db.ingest(app, p.chat, p.msgs) > 0) {
+                val chat = db.chat(Db.chatKey(app, p.chat))
+                if (chat != null && chat.enabled && Profiles.fast(chat.profile)) Sched.soon(this)
+            }
         } catch (_: Throwable) {
             // Ніколи не падаємо через чуже сповіщення
         }

@@ -73,6 +73,60 @@ class LogicTest {
         assertFalse(Extract.isService("Завтра принести фарби"))
     }
 
+    @Test fun workCategoriesAndResolved() {
+        val r = Prompt.parse("""{"items":[
+          {"chat":"Механізми","category":"breakdown","title":"Зламався КрАЗ","date":"2026-12-05"},
+          {"chat":"Механізми","category":"resolved","title":"КрАЗ відремонтовано","update_of":4,"resolved":true}
+        ]}""", listOf("bring"))
+        assertEquals(2, r.size)
+        assertEquals("breakdown", r[0].category)
+        assertEquals("2026-12-05", r[0].date)
+        assertTrue(r[1].resolved)
+        assertEquals(4L, r[1].updateOf)
+    }
+
+    @Test fun importsWhatsAppAndroid() {
+        val z = java.time.ZoneOffset.UTC
+        val txt = "07.12.26, 09:15 - Повідомлення захищені наскрізним шифруванням.\n" +
+            "07.12.26, 09:16 - Олена: Здаємо по 350 грн\nдо пʼятниці\n" +
+            "07.12.26, 09:17 - Іван: <Медіафайл пропущено>\n" +
+            "13.12.26, 18:02 - Іван: Добре"
+        val p = Importer.parseText("WhatsApp Chat with 5-Б Батьки.txt", txt, z)
+        assertEquals(Apps.WHATSAPP, p.app)
+        assertEquals("5-Б Батьки", p.title)
+        assertEquals(2, p.msgs.size)
+        assertEquals("Здаємо по 350 грн\nдо пʼятниці", p.msgs[0].text)
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 7, 9, 16).toInstant(z).toEpochMilli(), p.msgs[0].ts)
+    }
+
+    @Test fun importsWhatsAppIosAndUs() {
+        val z = java.time.ZoneOffset.UTC
+        val ios = Importer.whatsApp("[07.12.26, 09:16:05] Олена: Привіт\n[08.12.26, 10:00:00] Іван: Ок", z)
+        assertEquals(2, ios.size)
+        val us = Importer.whatsApp("12/7/26, 9:16 PM - Ann: Hi\n12/13/26, 9:00 AM - Bob: Yo", z)
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 7, 21, 16).toInstant(z).toEpochMilli(), us[0].ts)
+    }
+
+    @Test fun importsTelegramJson() {
+        val json = """{"name":"Головні інженери","type":"private_group","messages":[
+          {"id":1,"type":"service","date":"2026-12-01T08:00:00","actor":"X"},
+          {"id":2,"type":"message","date":"2026-12-01T08:05:00","date_unixtime":"1764576300","from":"Петро",
+           "text":["Збито опору ",{"type":"bold","text":"№12"}," Л-5"]}
+        ]}"""
+        val p = Importer.parseText("result.json", json)
+        assertEquals(Apps.TELEGRAM, p.app)
+        assertEquals("Головні інженери", p.title)
+        assertEquals(1, p.msgs.size)
+        assertEquals("Збито опору №12 Л-5", p.msgs[0].text)
+        assertEquals(1764576300000L, p.msgs[0].ts)
+    }
+
+    @Test fun importsPlainText() {
+        val p = Importer.parseText("", "Олена: здаємо 300\nІван: ок\nМарія: я за")
+        assertEquals(3, p.msgs.size)
+        assertEquals("Олена", p.msgs[0].sender)
+    }
+
     @Test fun groupNamesMatchLoosely() {
         assertEquals(Db.norm("5-Б Батьки"), Db.norm("  5б БАТЬКИ 🏫"))
         assertFalse(Db.norm("5-Б Батьки") == Db.norm("5-А Батьки"))
@@ -80,7 +134,9 @@ class LogicTest {
 
     @Test fun serverBodyIsStructured() {
         val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350", 1_765_000_000_000))
-        val b = Server.body(LocalDate.of(2026, 12, 7), listOf("A" to msgs), emptyList(), listOf("money"), java.time.ZoneOffset.UTC)
+        val b = Server.body(LocalDate.of(2026, 12, 7), listOf(ChatIn("A", Profiles.TRANSPORT, "", msgs)), emptyList(), listOf("money"),
+            zone = java.time.ZoneOffset.UTC)
+        assertEquals("transport", b.getJSONArray("chats").getJSONObject(0).getString("profile"))
         assertEquals("2026-12-07", b.getString("today"))
         assertEquals("money", b.getJSONArray("categories").getString(0))
         val m = b.getJSONArray("chats").getJSONObject(0).getJSONArray("messages").getJSONObject(0)
@@ -91,7 +147,9 @@ class LogicTest {
     @Test fun promptContainsChatsAndKnownItems() {
         val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350 до пʼятниці", 1_765_000_000_000))
         val open = listOf(Item(5, "viber:A", "A", "viber", "money", "Здати 300 грн", "", "2026-12-11", 0, false))
-        val p = Prompt.build(LocalDate.of(2026, 12, 7), listOf("A" to msgs), open, cats)
+        val p = Prompt.build(LocalDate.of(2026, 12, 7), listOf(ChatIn("A", Profiles.INCIDENT, "лише Л-5", msgs)), open, cats)
+        assertTrue(p.contains("головних інженерів"))
+        assertTrue(p.contains("лише Л-5"))
         assertTrue(p.contains("=== Чат: A ==="))
         assertTrue(p.contains("Олена: Здаємо по 350"))
         assertTrue(p.contains("id=5"))

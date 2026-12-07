@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 2) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 3) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -31,7 +31,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         db.execSQL(
             """CREATE TABLE chats(key TEXT PRIMARY KEY, app TEXT NOT NULL, title TEXT NOT NULL,
                enabled INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL DEFAULT 0,
-               day TEXT, day_count INTEGER NOT NULL DEFAULT 0, manual INTEGER NOT NULL DEFAULT 0)"""
+               day TEXT, day_count INTEGER NOT NULL DEFAULT 0, manual INTEGER NOT NULL DEFAULT 0,
+               profile TEXT NOT NULL DEFAULT 'school', note TEXT NOT NULL DEFAULT '')"""
         )
         db.execSQL(
             """CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_key TEXT NOT NULL,
@@ -49,21 +50,34 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE chats ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE chats ADD COLUMN profile TEXT NOT NULL DEFAULT 'school'")
+            db.execSQL("ALTER TABLE chats ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     // ---------- чати ----------
 
     /** Група, додана вручну до того, як з неї прийшло сповіщення. Одразу увімкнена. */
-    fun addManual(app: String, title: String) {
+    fun addManual(app: String, title: String, profile: String = Profiles.SCHOOL): String? {
         val t = title.trim()
-        if (t.isEmpty()) return
+        if (t.isEmpty()) return null
         val key = chatKey(app, t)
         writableDatabase.insertWithOnConflict("chats", null, ContentValues().apply {
             put("key", key); put("app", app); put("title", t); put("enabled", 1); put("manual", 1)
-            put("last_seen", 0L)
+            put("last_seen", 0L); put("profile", profile)
         }, SQLiteDatabase.CONFLICT_IGNORE)
         writableDatabase.update("chats", ContentValues().apply { put("enabled", 1) }, "key=?", arrayOf(key))
+        return key
     }
+
+    fun setProfile(key: String, profile: String, note: String) {
+        writableDatabase.update("chats", ContentValues().apply {
+            put("profile", profile); put("note", note.trim())
+        }, "key=?", arrayOf(key))
+    }
+
+    fun chat(key: String): Chat? = chats().firstOrNull { it.key == key }
 
     /**
      * Шукає вручну додану групу, яка відповідає назві зі сповіщення
@@ -147,11 +161,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         val today = Dates.today().toString()
         val out = ArrayList<Chat>()
         readableDatabase.rawQuery(
-            "SELECT key, app, title, enabled, last_seen, day, day_count, manual FROM chats ORDER BY manual DESC, last_seen DESC", null
+            "SELECT key, app, title, enabled, last_seen, day, day_count, manual, profile, note FROM chats ORDER BY manual DESC, last_seen DESC", null
         ).use { c ->
             while (c.moveToNext()) out += Chat(
                 c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1, c.getLong(4),
                 if (c.getString(5) == today) c.getInt(6) else 0, c.getInt(7) == 1,
+                c.getString(8) ?: Profiles.SCHOOL, c.getString(9) ?: "",
             )
         }
         return out
@@ -241,10 +256,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         arrayOf((System.currentTimeMillis() - 30 * 86_400_000L).toString()),
     )
 
-    fun addItem(chatKey: String, f: Found): Long = writableDatabase.insert("items", null, ContentValues().apply {
-        put("chat_key", chatKey); put("category", f.category); put("title", f.title)
-        put("details", f.details); put("deadline", f.deadline); put("created_at", System.currentTimeMillis())
-    })
+    fun addItem(chatKey: String, f: Found, createdAt: Long = System.currentTimeMillis(), done: Boolean = false): Long =
+        writableDatabase.insert("items", null, ContentValues().apply {
+            put("chat_key", chatKey); put("category", f.category); put("title", f.title)
+            put("details", f.details); put("deadline", f.deadline); put("created_at", createdAt)
+            put("done", if (done) 1 else 0)
+        })
 
     fun updateItem(id: Long, f: Found) {
         writableDatabase.update("items", ContentValues().apply {

@@ -40,6 +40,15 @@ object Sched {
         WorkManager.getInstance(ctx).enqueueUniqueWork("digest_now", ExistingWorkPolicy.REPLACE, req)
     }
 
+    /** Робочі групи: аналіз через кілька хвилин після нового повідомлення, не чекаючи планового запуску. */
+    fun soon(ctx: Context) {
+        val req = OneTimeWorkRequestBuilder<DigestWorker>()
+            .setInitialDelay(3, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("digest_soon", ExistingWorkPolicy.KEEP, req)
+    }
+
     /** Повторне сповіщення про справу завтра зранку. */
     fun snooze(ctx: Context, itemId: Long) {
         val p = Prefs(ctx)
@@ -77,6 +86,8 @@ object Digest {
     private const val MAX_WAIT_MS = 2 * 60 * 60_000L
     private const val MAX_MSGS = 600
     private const val MAX_CHARS = 60_000
+    private const val HISTORY_CHARS = 60_000
+    private const val FAST_QUIET_MS = 2 * 60_000L
 
     suspend fun run(ctx: Context, force: Boolean): String = lock.withLock {
         withContext(Dispatchers.IO) { runLocked(ctx, force) }
@@ -104,8 +115,9 @@ object Digest {
 
         val now = System.currentTimeMillis()
         val pending = db.pending()
-        val ready = pending.filter { (_, msgs) ->
-            force || now - msgs.last().ts >= QUIET_MS || now - msgs.first().ts >= MAX_WAIT_MS
+        val ready = pending.filter { (chat, msgs) ->
+            val wait = if (Profiles.fast(chat.profile)) FAST_QUIET_MS else QUIET_MS
+            force || now - msgs.last().ts >= wait || now - msgs.first().ts >= MAX_WAIT_MS
         }
         if (ready.isEmpty()) {
             p.lastRunAt = now
@@ -113,11 +125,37 @@ object Digest {
             return if (pending.isEmpty()) "Нових повідомлень немає" else "Чекаю, поки в чатах затихне"
         }
 
-        // Обмежуємо розмір одного запиту: беремо найстаріші
+        val batch = takeBudget(ready.entries.take(30).map { it.key to it.value }, MAX_CHARS)
+        if (batch.isEmpty()) return "Нічого надсилати"
+
+        val result = try {
+            analyze(ctx, p, db, batch, history = false)
+        } catch (e: GeminiException) {
+            p.lastError = e.message ?: "Помилка Gemini"
+            p.lastRunAt = now
+            return p.lastError
+        } catch (e: Exception) {
+            p.lastError = "Немає інтернету або сервер аналізу недоступний"
+            return p.lastError
+        }
+        val sent = batch.flatMap { it.second.map(Msg::id) }
+        db.markProcessed(sent)
+        p.addStats(sent.size, result.newCount)
+        p.lastRunAt = now
+        p.lastError = ""
+
+        val toNotify = result.changed
+        if (toNotify.size > 3) Notifier.summary(ctx, toNotify.map { it.first })
+        else toNotify.forEach { (item, prefix) -> Notifier.item(ctx, item, prefix) }
+        return if (toNotify.isEmpty()) "Нічого важливого" else "Знайдено: ${toNotify.size}"
+    }
+
+    /** Бере повідомлення по чатах, поки вміщаються в ліміт символів одного запиту. */
+    fun takeBudget(chats: List<Pair<Chat, List<Msg>>>, maxChars: Int): List<Pair<Chat, List<Msg>>> {
         var budget = MAX_MSGS
-        var chars = MAX_CHARS
+        var chars = maxChars
         val batch = ArrayList<Pair<Chat, List<Msg>>>()
-        for ((chat, msgs) in ready.entries.take(30)) {
+        for ((chat, msgs) in chats) {
             if (budget <= 0 || chars <= 0) break
             val part = ArrayList<Msg>()
             for (m in msgs) {
@@ -127,56 +165,86 @@ object Digest {
             }
             if (part.isNotEmpty()) batch += chat to part
         }
-        if (batch.isEmpty()) return "Нічого надсилати"
+        return batch
+    }
 
+    class Result(val changed: List<Pair<Item, String?>>, val newCount: Int)
+
+    /** Один запит до AI + збереження знайденого. Кидає GeminiException / IOException. */
+    private fun analyze(ctx: Context, p: Prefs, db: Db, batch: List<Pair<Chat, List<Msg>>>, history: Boolean): Result {
         val cats = Categories.all.filter { p.category(it) }
-        if (cats.isEmpty()) {
-            db.markProcessed(batch.flatMap { it.second.map(Msg::id) })
-            return "Усі категорії вимкнено"
-        }
-        val chatsIn = batch.map { it.first.title to it.second }
+        val chatsIn = batch.map { (c, m) -> ChatIn(c.title, c.profile, c.note, m) }
         val open = db.openItems()
-
-        val answer = try {
-            if (p.apiKey.isNotBlank()) ask(p, Prompt.build(Dates.today(), chatsIn, open, cats))
-            else Server.ask(p.deviceId, Server.body(Dates.today(), chatsIn, open, cats))
-        } catch (e: GeminiException) {
-            p.lastError = e.message ?: "Помилка Gemini"
-            p.lastRunAt = now
-            return p.lastError
-        } catch (e: Exception) {
-            p.lastError = "Немає інтернету або сервер аналізу недоступний"
-            return p.lastError
-        }
+        val answer = if (p.apiKey.isNotBlank()) ask(p, Prompt.build(Dates.today(), chatsIn, open, cats, history))
+        else Server.ask(p.deviceId, Server.body(Dates.today(), chatsIn, open, cats, history))
 
         val found = Prompt.parse(answer, cats)
         val byTitle = batch.associate { it.first.title to it.first }
         var newCount = 0
-        val toNotify = ArrayList<Pair<Item, String?>>()
+        val changed = ArrayList<Pair<Item, String?>>()
+        val zone = java.time.ZoneId.systemDefault()
         for (f in found) {
             val chat = byTitle[f.chat]
                 ?: batch.firstOrNull { f.chat.isNotBlank() && (it.first.title.contains(f.chat) || f.chat.contains(it.first.title)) }?.first
                 ?: batch.first().first
             val old = f.updateOf?.let { db.item(it) }
             if (old != null) {
-                db.updateItem(old.id, f)
-                db.item(old.id)?.let { toNotify += it to "Оновлено" }
-            } else {
-                val id = db.addItem(chat.key, f)
-                db.item(id)?.let { toNotify += it to null }
-                newCount++
+                if (f.resolved) {
+                    db.setDone(old.id, true)
+                    db.item(old.id)?.let { changed += it to "Вирішено" }
+                } else {
+                    db.updateItem(old.id, f)
+                    db.item(old.id)?.let { changed += it to "Оновлено" }
+                }
+                continue
             }
+            // Час запису: для історії — дата події, щоб у списку лягло на свій день
+            val created = if (history) Dates.parse(f.date)?.atTime(12, 0)?.atZone(zone)?.toInstant()?.toEpochMilli()
+                ?: System.currentTimeMillis() else System.currentTimeMillis()
+            val doneNow = f.resolved || f.category == "resolved" && history ||
+                (history && Dates.parse(f.deadline)?.isBefore(Dates.today()) == true)
+            val id = db.addItem(chat.key, f, created, doneNow)
+            db.item(id)?.let { changed += it to null }
+            newCount++
         }
-        val sent = batch.flatMap { it.second.map(Msg::id) }
-        db.markProcessed(sent)
-        p.addStats(sent.size, newCount)
-        p.lastRunAt = now
-        p.lastError = ""
+        return Result(changed, newCount)
+    }
 
-        if (toNotify.size > 3) Notifier.summary(ctx, toNotify.map { it.first })
-        else toNotify.forEach { (item, prefix) -> Notifier.item(ctx, item, prefix) }
-
-        return if (toNotify.isEmpty()) "Нічого важливого" else "Знайдено: ${toNotify.size}"
+    /**
+     * Аналіз завантаженої історії чату: ділить на частини й надсилає по черзі.
+     * [progress] отримує (зроблено частин, усього частин).
+     */
+    suspend fun importHistory(
+        ctx: Context, chat: Chat, msgs: List<Msg>, progress: (Int, Int) -> Unit,
+    ): String = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val p = Prefs(ctx)
+            val db = Db.get(ctx)
+            if (!p.cloudConsent) return@withContext "Спершу дозвольте хмарний аналіз у налаштуваннях"
+            if (p.apiKey.isBlank() && !Server.configured) return@withContext "Додайте ключ Gemini у налаштуваннях"
+            val parts = ArrayList<List<Msg>>()
+            var rest = msgs
+            while (rest.isNotEmpty()) {
+                val b = takeBudget(listOf(chat to rest), HISTORY_CHARS)
+                val taken = b.firstOrNull()?.second ?: listOf(rest.first())
+                parts += taken
+                rest = rest.drop(taken.size)
+            }
+            var found = 0
+            parts.forEachIndexed { i, part ->
+                progress(i, parts.size)
+                try {
+                    found += analyze(ctx, p, db, listOf(chat to part), history = true).newCount
+                } catch (e: GeminiException) {
+                    return@withContext (e.message ?: "Помилка Gemini") +
+                        if (i > 0) " (оброблено ${i} з ${parts.size} частин, знайдено $found)" else ""
+                } catch (e: Exception) {
+                    return@withContext "Немає інтернету або сервер аналізу недоступний"
+                }
+            }
+            progress(parts.size, parts.size)
+            if (found == 0) "Важливого в історії не знайдено" else "З історії знайдено: $found"
+        }
     }
 
     private fun ask(p: Prefs, prompt: String): String {
