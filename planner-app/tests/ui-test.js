@@ -1545,9 +1545,13 @@ async function pickDate(p, id, v) {
     const by = await q.evaluate(async () => {
       S.settings.mode = 'work'; U.wkTab = 'open'; save(); render(); taskSheet();
       await new Promise(r => setTimeout(r, 350));
-      const r = { hidden: $('#tDueKind').style.display === 'none' };
-      $('#tTitle').value = 'Звіт 1.3.1'; $('#tDue').value = addDays(today(), 3); syncDue(); r.shown = $('#tDueKind').style.display === '';
-      $('#sheetBody [data-group=dueKind][data-val=by]').click(); await new Promise(r => setTimeout(r, 50));
+      const r = { hidden: $('#tDueX').style.display === 'none', row: 0 };
+      r.oneRow = Math.abs($('#tDueBtn').getBoundingClientRect().top - $('.dt-time .pick-btn').getBoundingClientRect().top) < 2;
+      $('#tTitle').value = 'Звіт 1.3.1'; $('#tDueBtn').click(); await new Promise(r => setTimeout(r, 300));
+      r.kindInPicker = !!$('#pickerWrap .pk-kind'); $('#pickerWrap [data-a=pkKind][data-v=by]').click();
+      Picker.st = { ...Picker.st, ...(() => { const d = parseYmd(addDays(today(), 3)); return { d: d.getDate(), m: d.getMonth(), y: d.getFullYear() }; })() };
+      $('#pickerWrap [data-a=pickDone]').click(); await new Promise(r => setTimeout(r, 300));
+      r.shown = $('#tDueX').style.display === '' && /^до /.test($('#tDueBtn').textContent);
       $('#sheetBody [data-a=taskSave]').click(); await new Promise(r => setTimeout(r, 300));
       const t = S.tasks.find(x => x.title === 'Звіт 1.3.1'); r.by = t && t.by;
       r.row = ($$('#view .item').find(x => /Звіт 1\.3\.1/.test(x.textContent)) || {}).textContent || '';
@@ -1555,7 +1559,7 @@ async function pickDate(p, id, v) {
       r.quick = typeof Picker !== 'undefined';
       return r;
     });
-    ok(by.hidden && by.shown && by.by === true && /до \d+ грудня|до \d+ \S+/.test(by.row) && by.rem.length === 2 && /Завтра крайній термін/.test(by.rem.join()), '«до дати»: вибір у вікні, «до …» у списку, нагадування напередодні й у день ' + JSON.stringify(by));
+    ok(by.hidden && by.shown && by.oneRow && by.kindInPicker && by.by === true && /до \d+ грудня|до \d+ \S+/.test(by.row) && by.rem.length === 2 && /Завтра крайній термін/.test(by.rem.join()), '«до дати»: вибір у вікні, «до …» у списку, нагадування напередодні й у день ' + JSON.stringify(by));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

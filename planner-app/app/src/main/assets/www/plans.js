@@ -32,23 +32,25 @@ const CAL_IC = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stro
 function syncDue() {
   const inp = $('#tDue'), btn = $('#tDueBtn'); if (!inp || !btn) return;
   const v = inp.value;
-  if (v) { const d = parseYmd(v); btn.innerHTML = `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + String(d.getFullYear()).slice(2) : ''}`; btn.classList.toggle('set', true); btn.setAttribute('aria-label', 'Термін: ' + dateLabel(v)); }
-  else { btn.innerHTML = CAL_IC; btn.classList.toggle('set', false); btn.setAttribute('aria-label', 'Обрати дату'); }
-  const k = $('#tDueKind'); if (k) k.style.display = v ? '' : 'none'; // «на дату / до дати» — лише коли дату вибрано
+  const by = ($('#tBy') || {}).value === 'by';
+  if (v) { const d = parseYmd(v); btn.innerHTML = `<span>${by ? 'до ' : ''}${d.getDate()} ${MONTHS_GEN[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}</span>${lic('calendar-days', 18, 'muted')}`; btn.setAttribute('aria-label', 'Термін: ' + (by ? 'до ' : '') + dateLabel(v)); }
+  else { btn.innerHTML = `<span>Без дати</span>${lic('calendar-days', 18, 'muted')}`; btn.setAttribute('aria-label', 'Обрати дату'); }
+  btn.classList.toggle('pk-empty', !v);
+  const x = $('#tDueX'); if (x) x.style.display = v ? '' : 'none';
 }
 function taskSheet(id, presetDue) {
   const t = S.tasks.find(x => x.id === id) || { title: '', note: '', prio: 2, due: presetDue || '' };
   openSheet(`
     <h2>${id ? (t.w ? 'Редагувати задачу' : 'Редагувати план') : isWork() ? 'Робоча задача' : 'Новий план'}</h2>
-    <div class="title-row">
-      <input class="input grow" id="tTitle" maxlength="200" placeholder="Що потрібно зробити?" value="${esc(t.title)}">
-      <button class="cal-btn" id="tDueBtn" data-a="pickDue"></button>
-      <input type="date" id="tDue" class="due-hidden" tabindex="-1" aria-hidden="true" value="${t.due || ''}">
+    <div class="field"><input class="input" id="tTitle" maxlength="200" placeholder="Що потрібно зробити?" value="${esc(t.title)}"></div>
+    <div class="dt-row">
+      <div class="dt-date"><button class="input pick-btn" id="tDueBtn" data-a="pickDue"></button>
+        <button class="dt-x" id="tDueX" data-a="dueClear" aria-label="Прибрати дату">${lic('x', 16)}</button></div>
+      <input type="date" id="tDue" class="due-hidden" tabindex="-1" aria-hidden="true" data-kind-for="tBy" value="${t.due || ''}">
+      <input type="hidden" id="tBy" value="${t.by ? 'by' : 'on'}">
+      <div class="dt-time"><input type="time" class="input" id="tTime" value="${t.time || ''}"></div>
     </div>
-    <div class="due-kind" id="tDueKind">${seg('dueKind', [['on', 'На дату'], ['by', 'До дати']], t.by ? 'by' : 'on')}
-      <button class="icon-btn due-x" data-a="dueClear" aria-label="Прибрати дату">${lic('x', 18)}</button></div>
     ${t.w || (!id && isWork()) ? '' : `<div class="field"><label>Пріоритет</label>${seg('prio', [['1', 'Низький'], ['2', 'Середній'], ['3', 'Високий']], String(t.prio || 2))}</div>`}
-    <div class="field"><label>Час</label><input type="time" class="input" id="tTime" value="${t.time || ''}"></div>
     ${t.w || (!id && isWork()) ? '' : repeatChips(t.repeat, 'task')}
     <div class="field"><textarea class="input" id="tNote" maxlength="1000" placeholder="Нотатка (необовʼязково)">${esc(t.note)}</textarea></div>
     ${id ? `<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn ghost grow" data-a="taskToEvent" data-id="${id}">У події</button><button class="btn ghost grow" data-a="taskShare" data-id="${id}">${ICONS.share} Поділитися</button></div>` : ''}
@@ -104,7 +106,7 @@ Object.assign(A, {
     const repeat = repVal(r);
     const time = /^\d\d:\d\d$/.test($('#tTime', r).value) ? $('#tTime', r).value : '';
     const data = { title: title.slice(0, 200), note: $('#tNote', r).value.trim().slice(0, 1000), prio: +segVal(r, 'prio') || 2, due: (repeat || time) && !due ? today() : due, time, repeat };
-    data.by = !!data.due && segVal(r, 'dueKind') === 'by'; // «до дати» — крайній термін
+    data.by = !!data.due && $('#tBy', r).value === 'by'; // «до дати» — крайній термін
     if (d.id) Object.assign(S.tasks.find(x => x.id === d.id), data);
     else S.tasks.unshift({ id: uid(), done: false, created: Date.now(), ...data, ...(isWork() ? { w: true } : {}) });
     save(); closeSheet(); render();

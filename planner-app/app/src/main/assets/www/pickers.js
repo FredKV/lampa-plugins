@@ -58,8 +58,10 @@ const Picker = {
       const d = inp.value ? parseYmd(inp.value) : (inp.dataset.def ? parseYmd(inp.dataset.def) : now);
       const y0 = now.getFullYear() - 100, years = Array.from({ length: 111 }, (_, i) => String(y0 + i));
       this.st = { d: d.getDate(), m: d.getMonth(), y: d.getFullYear(), y0 };
+      const kf = inp.dataset.kindFor && document.getElementById(inp.dataset.kindFor); this.kindInp = kf || null; this.kv = kf ? (kf.value === 'by' ? 'by' : 'on') : '';
       wrap.innerHTML = `<div class="picker-bg" data-a="pickCancel"></div><div class="picker">
         <div class="grab"></div><h2>Дата</h2><div class="pk-sub" id="pkSub"></div>
+        ${kf ? `<div class="seg pk-kind">${[['on', 'На дату'], ['by', 'До дати']].map(([v, l]) => `<button data-a="pkKind" data-v="${v}" class="${this.kv === v ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
         <div class="pk-wheels">${wheelHtml('pkD', this.days(), this.st.d - 1)}${wheelHtml('pkM', MONTHS_UA, this.st.m)}${wheelHtml('pkY', years, this.st.y - y0)}</div>
         <div class="btns two" style="margin:0"><button class="btn ghost" data-a="pickCancel">Скасувати</button><button class="btn" data-a="pickDone">Готово</button></div></div>`;
     } else {
@@ -113,8 +115,10 @@ Object.assign(A, {
       if (inp.max && v > inp.max) { toast('Дата не може бути пізніше ' + shortDate(inp.max)); return; }
       if (inp.min && v < inp.min) { toast('Дата не може бути раніше ' + shortDate(inp.min)); return; }
     }
+    if (Picker.kindInp) Picker.kindInp.value = Picker.kv; // «на дату / до дати» — до Picker.set, щоб кнопка показала «до …»
     Picker.set(v); Picker.close();
   },
+  pkKind: (d, el) => { Picker.kv = d.v; $$('.pk-kind button').forEach(b => b.classList.toggle('on', b.dataset.v === d.v)); },
   pickQuick: d => {
     const t = today();
     if (d.v === 'clear') { Picker.set(''); Picker.close(); return; }

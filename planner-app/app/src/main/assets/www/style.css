@@ -1561,3 +1561,15 @@ body.wk .wk-sticky + .search-f { margin-top: 2px; }
 .due-kind { display: flex; align-items: center; gap: 8px; margin: -4px 0 14px; }
 .due-kind .seg { flex: 1; margin: 0; }
 .due-kind .due-x { flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--chip); }
+
+/* задача: дата й час в одному рядку */
+.dt-row { display: flex; gap: 8px; margin-bottom: 14px; }
+.dt-date { position: relative; flex: 1.35; min-width: 0; }
+.dt-date .pick-btn { width: 100%; padding-right: 44px; }
+.dt-date .pick-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-date .pick-btn .lic, .dt-date .pick-btn svg { flex: none; }
+.dt-x { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); background: var(--card); z-index: 1; }
+.dt-date:has(.dt-x:not([style*="none"])) .pick-btn > svg, .dt-date:has(.dt-x:not([style*="none"])) .pick-btn > .lic { display: none; }
+.dt-time { flex: 1; min-width: 0; }
+.dt-time .pick-btn { width: 100%; }
+.pk-kind { margin: 4px 0 6px; }
