@@ -215,6 +215,7 @@ function renderHeader(title, actions, page, sub0) {
       <div class="sub">${wd[0].toUpperCase() + wd.slice(1)}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]}</div></div>
     <div class="head-actions"><button class="icon-btn" data-a="voiceStart" aria-label="Додати голосом">${ICONS.mic}</button>
     ${S.settings.avatar ? `<button class="head-ava ph-box" data-a="settings" aria-label="Налаштування"><img data-photo="${esc(S.settings.avatar)}" alt=""></button>` : `<button class="icon-btn" data-a="settings" aria-label="Налаштування">${ICONS.gear}</button>`}</div>`;
+  hydratePhotos(head); // шапка оновлюється і сама (щохвилини) — фото має підвантажитись знову
 }
 function render() {
   if (typeof closeDayPop === 'function') closeDayPop();
@@ -539,6 +540,7 @@ const Photos = (() => {
   const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('p', mode); const st = t.objectStore('p'); const r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
   return {
     async put(dataUrl) { const id = 'ph_' + uid(); await tx('readwrite', s => s.put(dataUrl, id)); cache.set(id, dataUrl); return id; },
+    peek(id) { return cache.get(id) || null; },
     async get(id) { if (!id) return null; if (cache.has(id)) return cache.get(id); const v = await tx('readonly', s => s.get(id)); if (v) cache.set(id, v); return v || null; },
     async del(id) { if (!id) return; cache.delete(id); try { await tx('readwrite', s => s.delete(id)); } catch (e) { } },
     async all() { const d = await db(); return new Promise(res => { const out = {}; const t = d.transaction('p', 'readonly'); const c = t.objectStore('p').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out[cur.key] = cur.value; cur.continue(); } else res(out); }; }); },
@@ -547,7 +549,9 @@ const Photos = (() => {
 })();
 function hydratePhotos(root) {
   $$('img[data-photo]', root).forEach(async img => {
-    const v = await Photos.get(img.dataset.photo).catch(() => null);
+    const c = Photos.peek(img.dataset.photo); if (c) { img.src = c; return; } // без блимання
+    let v = await Photos.get(img.dataset.photo).catch(() => null);
+    if (!v && img.isConnected) { await new Promise(r => setTimeout(r, 600)); v = await Photos.get(img.dataset.photo).catch(() => null); } // база ще відкривається після запуску
     if (v) img.src = v; else img.closest('.ph-box') && img.closest('.ph-box').classList.add('ph-missing');
   });
 }
