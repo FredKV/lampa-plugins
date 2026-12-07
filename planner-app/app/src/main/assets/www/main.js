@@ -113,8 +113,7 @@ function settingsSheet(sub) {
     <div class="st-group">
       ${stRow(stTone('notif', 'bell'), `<span data-a="stOpen" data-v="notif">Сповіщення${s.notif && !notifOk ? ' <span class="red">!</span>' : ''}</span>`, toggleHtml('stNotif', s.notif).replace('data-a="toggle"', 'data-a="notifToggle"'))}
       ${stRow(stTone('pin', 'lock-keyhole'), 'PIN-код', toggleHtml('stPin', !!s.pin).replace('data-a="toggle"', 'data-a="pinToggle"'))}
-      ${s.pin && Bio.available() ? stRow(stTone('bio', 'fingerprint-pattern'), 'Біометрія', toggleHtml('stBio', !!s.bio).replace('data-a="toggle"', 'data-a="bioToggle"')) : ''}
-      ${s.pin && s.bio && Bio.available() && Bio.fingerOnly() ? stRow(stTone('bio', 'scan-face'), 'Спосіб входу', stChev(Bio.kindLabel()), 'data-a="stOpen" data-v="bio" id="stBioKind"') : ''}</div>
+      ${s.pin && Bio.available() ? stRow(stTone('bio', 'fingerprint-pattern'), 'Відбиток', toggleHtml('stBio', !!s.bio).replace('data-a="toggle"', 'data-a="bioToggle"')) : ''}</div>
     <div class="st-group">
       ${stRow(stTone('gem', 'sparkles'), 'ШІ для ЛАД', stChev(aiSummary()), 'data-a="stOpen" data-v="ai"')}
       ${Bridge && Bridge.pickBackup ? stRow(stTone('backup', 'cloud-upload'), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
@@ -132,9 +131,6 @@ const ST_SUB = {
       '<span class="grow"><b class="st-name">Фото для роботи</b><span class="st-note">У робочому режимі в шапці</span></span>',
       s.avatarWork ? `<button class="del-btn" data-a="avatarWorkDel" aria-label="Прибрати фото для роботи">${ICONS.trash}</button>` : stChev('Додати'), 'data-a="avatarWorkPick"')}</div>` : ''}
     <div class="field" style="margin-top:14px"><label>Звертатися до мене</label>${seg('stGender', [['m', 'Він'], ['f', 'Вона']], userGender())}</div>` },
-  bio: { title: 'Спосіб входу', html: s => `<div class="st-group">${[['any', 'Відбиток або обличчя', 'Що спрацює першим'], ['finger', 'Лише відбиток', 'Обличчя не відкриватиме ЛАД']].map(([v, l, note]) =>
-      stRow('', `<span class="grow"><b class="st-name">${l}</b><span class="st-note">${note}</span></span>`, (s.bioKind === 'finger' ? 'finger' : 'any') === v ? `<span class="st-ok">${lic('check', 18)}</span>` : '', `data-a="bioKindSet" data-v="${v}"`)).join('')}</div>
-      <div class="small muted" style="margin:10px 6px 0;line-height:1.5">Що саме вважається «сильною» біометрією, вирішує телефон: на більшості це лише відбиток. Обличчя-лише Android вибрати не дозволяє.</div>` },
   font: { title: 'Шрифт', html: s => `<div class="st-group">${[['sys', 'Системний', 'font-pv-sys', 'Як зараз — шрифт телефона'], ['eu', 'e-Ukraine', 'font-pv-eu', 'Шрифт Дії від Мінцифри']].map(([v, l, cls, note]) =>
       stRow('', `<span class="grow"><b class="st-name ${cls}">${l}</b><span class="st-note ${cls}">${note} · Аа Бб Її 123</span></span>`, (s.font === 'eu' ? 'eu' : 'sys') === v ? `<span class="st-ok">${lic('check', 18)}</span>` : '', `data-a="fontSet" data-v="${v}"`)).join('')}</div>
       <div class="small muted" style="margin:10px 6px 0;line-height:1.5">Шрифт e-Ukraine © Мінцифри, ліцензія CC BY 4.0.</div>` },
@@ -350,11 +346,6 @@ Object.assign(A, {
     if (S.settings.bio) { S.settings.bio = false; save(); toast('Біометрію вимкнено'); return settingsSheet(); }
     if (!await Bio.ask('Увімкнути вхід за біометрією')) return toast('Не вдалося підтвердити');
     S.settings.bio = true; save(); toast('Біометрію увімкнено'); settingsSheet();
-  },
-  bioKindSet: async d => {
-    const v = d.v === 'finger' ? 'finger' : 'any'; if ((S.settings.bioKind || 'any') === v) return;
-    if (!await Bio.ask(v === 'finger' ? 'Прикладіть палець' : 'Підтвердіть вхід', v)) return toast('Не вдалося підтвердити');
-    S.settings.bioKind = v; save(); toast(v === 'finger' ? 'Тепер — лише відбиток' : 'Відбиток або обличчя'); settingsSheet('bio');
   },
   iconPick: d => {
     if (curIcon() === d.v) return;

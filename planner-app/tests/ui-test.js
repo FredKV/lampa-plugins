@@ -350,23 +350,6 @@ async function pickDate(p, id, v) {
     });
     ok(rt.before === 0 && rt.after1 === 1 && rt.calls === 2 && !rt.open, 'відбиток: чекає фокусу вікна, після системного скасування пробує ще раз і відкриває ' + JSON.stringify(rt));
     ok(rt.userCancel === 1 && rt.still && rt.late, 'відбиток: «Ввести PIN-код» не повторюється; пізня відповідь все одно відкриває');
-    const kd = await q.evaluate(async () => {
-      const w = ms => new Promise(r => setTimeout(r, ms)); const calls = [];
-      Bridge.canBiometricStrong = () => true;
-      Bridge.biometric = () => { calls.push('any'); setTimeout(() => window.__bioCb && window.__bioCb(true, false, 0), 40); };
-      Bridge.biometricKind = (t, k) => { calls.push(k); setTimeout(() => window.__bioCb && window.__bioCb(true, false, 0), 40); };
-      S.settings.bio = true; save(); settingsSheet(); await w(250);
-      const r = { row: !!$('#stBioKind'), label: ($('#stBioKind') || {}).textContent || '' };
-      $('#stBioKind').click(); await w(300); r.opts = $$('#sheetBody [data-a=bioKindSet]').length;
-      $('#sheetBody [data-a=bioKindSet][data-v=finger]').click(); await w(300);
-      r.kind = S.settings.bioKind; r.check = !!$('#sheetBody [data-a=bioKindSet][data-v=finger] .st-ok');
-      calls.length = 0; closeSheet && closeSheet(); await w(300); Lock.show('unlock'); await w(500);
-      r.lockCall = calls.slice(); r.sub = ($('.lock-sub') || {}).textContent || ''; r.open = $('#lock').classList.contains('show');
-      Bridge.canBiometricStrong = () => false; settingsSheet(); await w(250); r.noRow = !$('#stBioKind');
-      S.settings.bioKind = 'any'; save(); return r;
-    });
-    ok(kd.row && /Відбиток або обличчя/.test(kd.label) && kd.opts === 2 && kd.kind === 'finger' && kd.check && kd.lockCall.join() === 'finger' && !kd.open && kd.noRow,
-      'біометрія: вибір «Лише відбиток» / «Відбиток або обличчя», блокування питає лише відбиток ' + JSON.stringify(kd));
     ok(e2.length === 0, 'без JS-помилок (біометрія) ' + e2.join('; '));
     await q.close();
   }
