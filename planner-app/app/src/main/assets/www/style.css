@@ -1464,3 +1464,11 @@ body.has-fab .sticky-cta { margin-right: 72px; }
 .gift-link-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--card); display: grid; place-items: center; }
 .gift-link-add { color: var(--muted); }
 .gift-note { min-height: 0; height: auto; resize: none; margin-bottom: 12px; }
+
+/* подарунок: квадрат під фото завжди, фото вписується з полями; значки шапки — на рівні з хрестиком */
+.gift-ph img { object-fit: contain; padding: 5px; box-sizing: border-box; background: #fff; }
+.gift-ph-add { width: 56px; height: 56px; border-radius: 16px; background: var(--chip); color: var(--muted); display: grid; place-items: center; border: 1.5px dashed var(--line); }
+.thumb.gift-th { background: #fff; }
+.thumb.gift-th img { object-fit: contain; padding: 6px; box-sizing: border-box; }
+.gift-top { align-items: flex-start; }
+.gift-top .sheet-ic { margin-top: -4px; } /* центр — як у хрестика (top: 24px), незалежно від висоти заголовка */

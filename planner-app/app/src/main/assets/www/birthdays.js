@@ -89,7 +89,7 @@ PAGES.person = p => {
     </div>
     <div class="row between" style="margin:22px 4px 10px"><h2 style="margin:0">Ідеї подарунків</h2><button class="chip card-bg pill-btn" data-a="giftNew" data-pid="${pr.id}">Додати ідею</button></div>
     ${gifts.length ? `<div class="list">${gifts.map(g => `<div class="item" data-a="giftEdit" data-pid="${pr.id}" data-id="${g.id}">
-      ${g.photo ? `<div class="thumb ph-box"><img data-photo="${esc(g.photo)}" alt=""></div>` : `<div class="emoji">🎁</div>`}
+      ${g.photo ? `<div class="thumb gift-th ph-box"><img data-photo="${esc(g.photo)}" alt=""></div>` : `<div class="emoji">🎁</div>`}
       <div class="grow"><div class="title">${esc(g.title)}</div><div class="meta">${g.url ? lic('link', 14) : ''}${g.note ? `<span class="ellipsis">${esc(g.note)}</span>` : ''}</div></div>
       <div class="amount">${num(g.price) ? money(num(g.price)) : ''}</div></div>`).join('')}</div>`
       : `<div class="card empty" style="padding:22px">Ще немає ідей. Додайте те, що може сподобатись.</div>`}`
@@ -117,7 +117,8 @@ const firstUrl = t => (String(t || '').match(/https?:\/\/[^\s"'<>]+/i) || [''])[
 const giftLinkHtml = url => url
   ? `<div class="gift-link"><button class="chip" data-a="openLink" data-url="${esc(url)}">${lic('link', 16)}Посилання${lic('arrow-up-right', 14)}</button><button class="gift-link-x" data-a="giftLinkDel" aria-label="Прибрати посилання">${lic('x', 14)}</button></div>`
   : `<button class="chip gift-link-add" data-a="giftLinkAdd">${lic('link', 16)}Посилання</button>`;
-const giftThumb = ph => ph ? `<div class="gift-ph ph-box"><img data-photo="${esc(ph)}" alt=""><button class="gift-ph-x" data-a="giftPhotoDel" aria-label="Прибрати фото">${lic('x', 13)}</button></div>` : '';
+const giftThumb = ph => ph ? `<div class="gift-ph ph-box"><img data-photo="${esc(ph)}" alt=""><button class="gift-ph-x" data-a="giftPhotoDel" aria-label="Прибрати фото">${lic('x', 13)}</button></div>`
+  : `<button class="gift-ph gift-ph-add" data-a="giftPhotoPick" aria-label="Додати фото">${lic('camera', 22)}</button>`;
 function setGiftPhoto(ph) {
   const f = $('#phField'), t = $('#gThumb'); if (!f || !t) return;
   f.dataset.val = ph || ''; t.innerHTML = giftThumb(ph); hydratePhotos(t);
