@@ -241,16 +241,28 @@ function rankModels(names) {
   return flash;
 }
 
-async function generate(key, model, prompt) {
+// Вимикає зайве «обдумування», щоб відповідь приходила швидше (як Gemini.thinking у програмі)
+function thinking(model) {
+  const v = parseFloat((model.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
+  if (v >= 3) return { thinkingLevel: "low" };
+  if (v >= 2.5 && !model.includes("lite")) return { thinkingBudget: 0 };
+  return null;
+}
+
+async function generate(key, model, prompt, think = true) {
+  const generationConfig = { temperature: 0.2, responseMimeType: "application/json" };
+  const t = think ? thinking(model) : null;
+  if (t) generationConfig.thinkingConfig = t;
   const r = await fetch(`${BASE}/models/${model}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
-    }),
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig }),
   });
-  if (!r.ok) return { ok: false, status: r.status, text: "" };
+  if (!r.ok) {
+    const body = await r.text();
+    if (r.status === 400 && t && /thinking/i.test(body)) return generate(key, model, prompt, false);
+    return { ok: false, status: r.status, text: "" };
+  }
   const data = await r.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const text = parts.filter((p) => !p.thought).map((p) => p.text || "").join("");

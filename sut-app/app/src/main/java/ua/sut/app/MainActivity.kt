@@ -319,6 +319,10 @@ class MainActivity : AppCompatActivity() {
         if (!listenerOn()) {
             banner("Немає доступу до сповіщень", "Без нього програма не бачить груп.", "Дати доступ") { openListenerSettings() }
         }
+        if (ImportJob.running) {
+            banner("Аналізую історію «${ImportJob.title}»",
+                "Частина ${minOf(ImportJob.part + 1, maxOf(ImportJob.total, 1))} з ${maxOf(ImportJob.total, 1)}", "Показати") { importProgress() }
+        }
         if (on.isNotEmpty()) {
             content.addView(ui.section("Відстежуються · ${on.size}"))
             on.forEach { content.addView(chatRow(it)) }
@@ -630,20 +634,55 @@ class MainActivity : AppCompatActivity() {
         val old = db.chat(key) ?: return
         db.setProfile(key, profile, old.note)
         if (!follow && !existed) db.setEnabled(key, false)
+        if (follow) db.setEnabled(key, true)
         val chat = db.chat(key) ?: return
-
-        val status = ui.text("Готую…", 14, ui.ink2).apply { setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(4)) }
-        val dlg = MaterialAlertDialogBuilder(this).setTitle("Аналізую історію").setView(status).setCancelable(false).show()
-        lifecycleScope.launch {
-            val res = Digest.importHistory(applicationContext, chat, msgs) { done, total ->
-                runOnUiThread { status.text = if (total <= 1) "Аналізую…" else "Частина ${minOf(done + 1, total)} з $total…" }
-            }
-            dlg.dismiss()
-            val (ok, msg) = res
-            MaterialAlertDialogBuilder(this@MainActivity).setTitle(if (ok) "Готово" else "Не вдалося").setMessage(msg)
-                .setPositiveButton("До списку") { _, _ -> tab = 0; render() }.show()
-            render()
+        if (!ImportJob.start(applicationContext, chat, msgs)) {
+            Toast.makeText(this, "Вже аналізую іншу історію — дочекайтесь завершення", Toast.LENGTH_LONG).show()
         }
+        importProgress()
+    }
+
+    /** Вікно прогресу: оновлюється щосекунди; аналіз іде у фоні, вікно можна сховати. */
+    private fun importProgress() {
+        val status = ui.text("Готую…", 14, ui.ink2, lineMult = 1.4f).apply { setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(4)) }
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("Аналізую історію")
+            .setView(status)
+            .setCancelable(false)
+            .setPositiveButton("Сховати", null)
+            .setNegativeButton("Зупинити") { _, _ ->
+                ImportJob.cancel = true
+                Toast.makeText(this, "Зупиню після поточної частини", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+        val h = android.os.Handler(mainLooper)
+        val tick = object : Runnable {
+            override fun run() {
+                if (!dlg.isShowing) return
+                val res = ImportJob.result
+                if (!ImportJob.running && res != null) {
+                    dlg.dismiss()
+                    MaterialAlertDialogBuilder(this@MainActivity).setTitle(if (res.first) "Готово" else "Не вдалося")
+                        .setMessage(res.second)
+                        .setPositiveButton("До списку") { _, _ -> tab = 0; render() }.show()
+                    render()
+                    return
+                }
+                val now = System.currentTimeMillis()
+                val sec = ((now - ImportJob.partStartedAt) / 1000).toInt()
+                val all = ((now - ImportJob.startedAt) / 1000).toInt()
+                val t = ImportJob.total
+                status.text = buildString {
+                    append(if (t <= 1) "Аналізую…" else "Частина ${minOf(ImportJob.part + 1, t)} з $t")
+                    append("\nЧекаю відповідь Gemini: ${sec} с (усього ${all / 60}:${"%02d".format(all % 60)})")
+                    if (Gemini.retryNote.isNotBlank()) append("\n" + Gemini.retryNote)
+                    if (sec > 60) append("\nДовга відповідь — це нормально для великої історії.")
+                    append("\n\nМожна сховати це вікно — аналіз продовжиться, а результат прийде сповіщенням.")
+                }
+                h.postDelayed(this, 1000)
+            }
+        }
+        h.post(tick)
     }
 
     private fun chatRow(ch: Chat): View {

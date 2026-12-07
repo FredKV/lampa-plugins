@@ -135,6 +135,13 @@ class LogicTest {
         assertEquals("", Importer.titleFromFile("_chat.txt"))
     }
 
+    @Test fun thinkingConfigPerModel() {
+        assertEquals("low", Gemini.thinking("gemini-3.6-flash")!!.getString("thinkingLevel"))
+        assertEquals(0, Gemini.thinking("gemini-2.5-flash")!!.getInt("thinkingBudget"))
+        assertNull(Gemini.thinking("gemini-2.5-flash-lite"))
+        assertNull(Gemini.thinking("gemini-flash-latest"))
+    }
+
     @Test fun retriesOnlyTemporaryErrors() {
         var n = 0
         val r = Gemini.retrying(3) { n++; if (n < 2) throw GeminiException(503, "busy") else "ok" }

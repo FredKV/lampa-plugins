@@ -16,7 +16,7 @@ object Gemini {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 20_000
-        c.readTimeout = 90_000
+        c.readTimeout = 150_000
         c.setRequestProperty("x-goog-api-key", key)
         if (body != null) {
             c.doOutput = true
@@ -86,32 +86,48 @@ object Gemini {
         return rankModels(names).ifEmpty { listOf("gemini-flash-latest") }
     }
 
+    /** Що зараз відбувається з повторами (показується в прогресі імпорту). */
+    @Volatile var retryNote = ""
+
     /** Повторює запит при тимчасовому перевантаженні (500/502/503/504). */
     fun <T> retrying(attempts: Int = 3, block: () -> T): T {
         var wait = 2_000L
-        repeat(attempts - 1) {
+        repeat(attempts - 1) { i ->
             try {
-                return block()
+                return block().also { retryNote = "" }
             } catch (e: GeminiException) {
                 if (e.code !in TEMPORARY) throw e
+                retryNote = "Gemini перевантажений — повтор ${i + 2} з $attempts…"
                 Thread.sleep(wait)
                 wait *= 3
             }
         }
-        return block()
+        return block().also { retryNote = "" }
+    }
+
+    /** Вимикає зайве «обдумування»: так відповідь приходить у рази швидше. */
+    fun thinking(model: String): JSONObject? {
+        val v = Regex("""gemini-(\d+(?:\.\d+)?)""").find(model)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+        return when {
+            v >= 3.0 -> JSONObject().put("thinkingLevel", "low")
+            v >= 2.5 && !model.contains("lite") -> JSONObject().put("thinkingBudget", 0)
+            else -> null
+        }
     }
 
     val TEMPORARY = setOf(500, 502, 503, 504)
 
-    fun generate(key: String, model: String, prompt: String): String {
+    fun generate(key: String, model: String, prompt: String, think: Boolean = true): String {
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("role", "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             .put("generationConfig", JSONObject()
                 .put("temperature", 0.2)
-                .put("responseMimeType", "application/json"))
+                .put("responseMimeType", "application/json")
+                .apply { if (think) thinking(model)?.let { put("thinkingConfig", it) } })
             .toString()
         val (code, text) = http("POST", "$BASE/models/$model:generateContent", key, body)
+        if (code == 400 && think && text.contains("thinking", true)) return generate(key, model, prompt, think = false)
         if (code !in 200..299) {
             if (code == 400 && text.contains("API_KEY_INVALID")) throw GeminiException(401, "Ключ Gemini не підходить")
             throw GeminiException(code, errorText(code, text))

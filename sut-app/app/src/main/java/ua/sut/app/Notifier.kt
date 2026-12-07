@@ -87,6 +87,22 @@ object Notifier {
         } catch (_: SecurityException) {}
     }
 
+    fun simple(ctx: Context, title: String, text: String) {
+        if (!can(ctx)) return
+        channels(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_ITEMS)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(ctx))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(1_000_001, n)
+        } catch (_: SecurityException) {}
+    }
+
     fun cancel(ctx: Context, id: Long) = NotificationManagerCompat.from(ctx).cancel(id.toInt())
 }
 

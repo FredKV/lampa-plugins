@@ -11,8 +11,8 @@ android {
         applicationId = "ua.sut.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 6
+        versionName = "1.3.2"
         // Адреса сервера-посередника (Cloudflare Worker); задається в gradle.properties
         buildConfigField("String", "SERVER_URL", "\"${project.findProperty("sut.server") ?: ""}\"")
     }

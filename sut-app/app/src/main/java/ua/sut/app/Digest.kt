@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -86,7 +87,7 @@ object Digest {
     private const val MAX_WAIT_MS = 2 * 60 * 60_000L
     private const val MAX_MSGS = 600
     private const val MAX_CHARS = 60_000
-    private const val HISTORY_CHARS = 60_000
+    private const val HISTORY_CHARS = 40_000
     private const val FAST_QUIET_MS = 2 * 60_000L
 
     suspend fun run(ctx: Context, force: Boolean): String = lock.withLock {
@@ -232,6 +233,9 @@ object Digest {
             }
             var found = 0
             parts.forEachIndexed { i, part ->
+                if (ImportJob.cancel) {
+                    return@withContext false to "Зупинено. Оброблено $i з ${parts.size} частин, знайдено: $found."
+                }
                 progress(i, parts.size)
                 try {
                     found += analyze(ctx, p, db, listOf(chat to part), history = true).newCount
@@ -282,5 +286,38 @@ object Digest {
             db.setReminded(it.id, today)
             Notifier.item(ctx, it, "Завтра")
         }
+    }
+}
+
+/** Фоновий аналіз історії: працює, навіть якщо закрити екран; стан читає діалог прогресу. */
+object ImportJob {
+    @Volatile var running = false
+    @Volatile var part = 0
+    @Volatile var total = 0
+    @Volatile var startedAt = 0L
+    @Volatile var partStartedAt = 0L
+    @Volatile var cancel = false
+    @Volatile var result: Pair<Boolean, String>? = null
+    @Volatile var title = ""
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    fun start(ctx: Context, chat: Chat, msgs: List<Msg>): Boolean {
+        if (running) return false
+        running = true; cancel = false; result = null; part = 0; total = 0
+        title = chat.title
+        startedAt = System.currentTimeMillis(); partStartedAt = startedAt
+        val app = ctx.applicationContext
+        scope.launch {
+            val r = try {
+                Digest.importHistory(app, chat, msgs) { d, t -> part = d; total = t; partStartedAt = System.currentTimeMillis() }
+            } catch (e: Exception) {
+                false to "Помилка: ${e.message ?: e.javaClass.simpleName}"
+            }
+            result = r
+            running = false
+            Gemini.retryNote = ""
+            Notifier.simple(app, "Історія «$title»: " + if (r.first) "готово" else "не вдалося", r.second)
+        }
+        return true
     }
 }
