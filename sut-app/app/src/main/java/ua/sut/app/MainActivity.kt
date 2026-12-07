@@ -328,12 +328,57 @@ class MainActivity : AppCompatActivity() {
         }
         if (all.isEmpty()) {
             content.addView(ui.text("Тут ще порожньо", 14, ui.ink3).apply {
-                gravity = Gravity.CENTER; setPadding(0, ui.dp(30), 0, ui.dp(6))
+                gravity = Gravity.CENTER; setPadding(0, ui.dp(24), 0, ui.dp(2))
             })
         }
-        note("Чати зʼявляються тут автоматично, щойно з них прийде перше сповіщення. " +
+        content.addView(ui.text("+  Додати групу за назвою", 14, ui.c(R.color.on_ink), ui.bold).apply {
+            gravity = Gravity.CENTER
+            background = ui.round(ui.ink, 14)
+            setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13))
+            setOnClickListener { addGroupDialog() }
+        }, ui.lp(l = 12, t = 14, r = 12))
+        note("Месенджери не дають іншим програмам список своїх груп, тому «Суть» бачить групу, " +
+            "щойно з неї прийде сповіщення. Щоб не чекати — додайте групу за назвою: вона відстежуватиметься з першого ж повідомлення.\n\n" +
+            "Чати зʼявляються тут автоматично, щойно з них прийде перше сповіщення. " +
             "Звук у месенджері можна вимкнути, але самі сповіщення з потрібних груп мають лишатися увімкненими — " +
             "і з показом тексту повідомлення. Утримуйте рядок, щоб прибрати чат зі списку.")
+    }
+
+    private fun addGroupDialog() {
+        val apps = listOf(Apps.VIBER, Apps.TELEGRAM, Apps.WHATSAPP)
+        var chosen = groupFilter ?: Apps.VIBER
+        val box = ui.vbox().apply { setPadding(ui.dp(22), ui.dp(6), ui.dp(22), 0) }
+        val input = EditText(this).apply {
+            hint = "Назва групи, напр. 5-Б Батьки"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            typeface = ui.regular
+        }
+        box.addView(input)
+        val chips = ui.hbox().apply { setPadding(0, ui.dp(12), 0, 0) }
+        fun drawChips() {
+            chips.removeAllViews()
+            apps.forEach { a ->
+                val on = a == chosen
+                chips.addView(ui.text(Apps.label(a), 13, if (on) 0xFFFFFFFF.toInt() else ui.ink2, ui.medium).apply {
+                    background = ui.round(if (on) Apps.color(a) else ui.chip, 14)
+                    setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7))
+                    setOnClickListener { chosen = a; drawChips() }
+                }, ui.lp(ui.WRAP, ui.WRAP, r = 6))
+            }
+        }
+        drawChips()
+        box.addView(chips)
+        box.addView(ui.text("Назву пишіть так, як вона видна в месенджері. Великі літери, пробіли й емодзі не важливі.",
+            11.5, ui.ink3, lineMult = 1.35f).apply { setPadding(0, ui.dp(10), 0, 0) })
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Додати групу")
+            .setView(box)
+            .setPositiveButton("Додати") { _, _ ->
+                val t = input.text.toString().trim()
+                if (t.isNotEmpty()) { db.addManual(chosen, t); render() }
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
     }
 
     private fun chatRow(ch: Chat): View {
@@ -351,8 +396,9 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)).apply { marginEnd = ui.dp(12) })
         val col = ui.vbox()
         col.addView(ui.text(ch.title, 14.5, ui.ink, ui.medium).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        col.addView(ui.text(Apps.label(ch.app) + " · " + plural(ch.today, "повідомлення", "повідомлення", "повідомлень") + " сьогодні",
-            11.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
+        val sub = if (ch.manual) Apps.label(ch.app) + " · додано вручну, чекаю перше повідомлення"
+        else Apps.label(ch.app) + " · " + plural(ch.today, "повідомлення", "повідомлення", "повідомлень") + " сьогодні"
+        col.addView(ui.text(sub, 11.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
         row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
         row.addView(ui.switch(ch.enabled) { b -> db.setEnabled(ch.key, b); render() })
         row.setOnLongClickListener {

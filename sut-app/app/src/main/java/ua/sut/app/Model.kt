@@ -10,6 +10,7 @@ data class Chat(
     val enabled: Boolean,
     val lastSeen: Long,
     val today: Int,
+    val manual: Boolean = false,
 )
 
 data class Msg(val id: Long, val chatKey: String, val sender: String, val text: String, val ts: Long)

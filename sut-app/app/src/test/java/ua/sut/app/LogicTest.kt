@@ -73,6 +73,11 @@ class LogicTest {
         assertFalse(Extract.isService("Завтра принести фарби"))
     }
 
+    @Test fun groupNamesMatchLoosely() {
+        assertEquals(Db.norm("5-Б Батьки"), Db.norm("  5б БАТЬКИ 🏫"))
+        assertFalse(Db.norm("5-Б Батьки") == Db.norm("5-А Батьки"))
+    }
+
     @Test fun serverBodyIsStructured() {
         val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350", 1_765_000_000_000))
         val b = Server.body(LocalDate.of(2026, 12, 7), listOf("A" to msgs), emptyList(), listOf("money"), java.time.ZoneOffset.UTC)

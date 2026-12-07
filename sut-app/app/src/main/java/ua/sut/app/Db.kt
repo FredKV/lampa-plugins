@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 1) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 2) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -15,6 +15,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         }
 
         fun chatKey(app: String, title: String) = "$app:$title"
+
+        private val nonWord = Regex("[^\\p{L}\\p{N}]+")
+        fun norm(s: String) = s.lowercase().replace(nonWord, "")
 
         fun hash(s: String): String {
             val d = MessageDigest.getInstance("SHA-1").digest(s.toByteArray())
@@ -28,7 +31,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         db.execSQL(
             """CREATE TABLE chats(key TEXT PRIMARY KEY, app TEXT NOT NULL, title TEXT NOT NULL,
                enabled INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL DEFAULT 0,
-               day TEXT, day_count INTEGER NOT NULL DEFAULT 0)"""
+               day TEXT, day_count INTEGER NOT NULL DEFAULT 0, manual INTEGER NOT NULL DEFAULT 0)"""
         )
         db.execSQL(
             """CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_key TEXT NOT NULL,
@@ -44,9 +47,43 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE chats ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
+    }
 
     // ---------- чати ----------
+
+    /** Група, додана вручну до того, як з неї прийшло сповіщення. Одразу увімкнена. */
+    fun addManual(app: String, title: String) {
+        val t = title.trim()
+        if (t.isEmpty()) return
+        val key = chatKey(app, t)
+        writableDatabase.insertWithOnConflict("chats", null, ContentValues().apply {
+            put("key", key); put("app", app); put("title", t); put("enabled", 1); put("manual", 1)
+            put("last_seen", 0L)
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+        writableDatabase.update("chats", ContentValues().apply { put("enabled", 1) }, "key=?", arrayOf(key))
+    }
+
+    /**
+     * Шукає вручну додану групу, яка відповідає назві зі сповіщення
+     * (без урахування регістру, пробілів, розділових знаків і емодзі).
+     */
+    private fun findManual(db: SQLiteDatabase, app: String, title: String): String? {
+        val n = norm(title)
+        if (n.isEmpty()) return null
+        var partial: String? = null
+        db.rawQuery("SELECT key, title FROM chats WHERE app=? AND manual=1", arrayOf(app)).use { c ->
+            while (c.moveToNext()) {
+                val m = norm(c.getString(1))
+                if (m == n) return c.getString(0)
+                if (partial == null && m.length >= 4 && (n.contains(m) || m.contains(n))) partial = c.getString(0)
+            }
+        }
+        return partial
+    }
+
+    // ---------- приймання повідомлень ----------
 
     /** Записує повідомлення з чату. Повертає кількість нових (не дублікатів). */
     @Synchronized
@@ -57,6 +94,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         var added = 0
         db.beginTransaction()
         try {
+            // Нова назва, але є вручну додана група з такою ж назвою — привʼязуємо її до справжньої
+            if (db.rawQuery("SELECT 1 FROM chats WHERE key=?", arrayOf(key)).use { !it.moveToFirst() }) {
+                findManual(db, app, title)?.let { old ->
+                    db.execSQL("UPDATE chats SET key=?, title=?, manual=0 WHERE key=?", arrayOf(key, title, old))
+                    db.execSQL("UPDATE items SET chat_key=? WHERE chat_key=?", arrayOf(key, old))
+                    db.execSQL("UPDATE messages SET chat_key=? WHERE chat_key=?", arrayOf(key, old))
+                }
+            }
             val cur = db.rawQuery("SELECT enabled, day, day_count FROM chats WHERE key=?", arrayOf(key))
             var enabled = false
             var day: String? = null
@@ -102,11 +147,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         val today = Dates.today().toString()
         val out = ArrayList<Chat>()
         readableDatabase.rawQuery(
-            "SELECT key, app, title, enabled, last_seen, day, day_count FROM chats ORDER BY last_seen DESC", null
+            "SELECT key, app, title, enabled, last_seen, day, day_count, manual FROM chats ORDER BY manual DESC, last_seen DESC", null
         ).use { c ->
             while (c.moveToNext()) out += Chat(
                 c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1, c.getLong(4),
-                if (c.getString(5) == today) c.getInt(6) else 0,
+                if (c.getString(5) == today) c.getInt(6) else 0, c.getInt(7) == 1,
             )
         }
         return out

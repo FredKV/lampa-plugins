@@ -8,6 +8,13 @@ import androidx.core.app.NotificationCompat
 /** Читає сповіщення Viber / Telegram / WhatsApp і складає повідомлення в базу. */
 class NotifListener : NotificationListenerService() {
 
+    /** Щойно доступ увімкнено — забираємо все, що вже висить у шторці. */
+    override fun onListenerConnected() {
+        try {
+            activeNotifications?.forEach { onNotificationPosted(it) }
+        } catch (_: Throwable) {}
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val app = Apps.of(sbn.packageName) ?: return
         val n = sbn.notification ?: return
