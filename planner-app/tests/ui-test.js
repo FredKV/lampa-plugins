@@ -1195,6 +1195,14 @@ async function pickDate(p, id, v) {
     ok(fv.f && /Галичина 2,5%/.test(fv.f.name) && fv.f.code === '4820000000017' && fv.f.img && fv.page === 'fav' && fv.hero, 'за штрих-кодом знайдено товар, додано з картинкою ' + JSON.stringify(fv.f && { n: fv.f.name, c: fv.f.code }));
     const ls = await q.evaluate(() => { U.stack = []; navigate('favs'); return { rows: $$('.fav-list .fav-card').length, img: !!$('.fav-list .fav-th img') }; });
     ok(ls.rows === 1 && ls.img, 'список улюблених — у стовпчик, картинка зліва ' + JSON.stringify(ls));
+    // посилання на товар: вставили — і ЛАД сам підтягує назву, ціну, картинку і магазин
+    await q.route('https://shop.example.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><head><meta property="og:title" content="Круасани Aro 6 шт | Shop"><meta property="og:site_name" content="METRO"><meta property="og:image" content="https://shop.example.com/cr.jpg"><script type="application/ld+json">{"@type":"Product","offers":{"@type":"Offer","price":"265.00","priceCurrency":"UAH"}}</script></head></html>' }));
+    await q.evaluate(() => { U.stack = []; navigate('favs'); A.fab(); }); await q.waitForTimeout(350);
+    await q.fill('#fvQ', 'https://shop.example.com/croissant'); await q.waitForTimeout(2000);
+    const fl = await q.evaluate(() => { const f = S.favs.find(x => x.url); return { f: f && { n: f.name, p: f.price, img: f.img, st: f.store }, page: (U.stack.at(-1) || {}).page, link: !!$('[data-a=openLink]'), tag: /Гасло/.test(document.body.innerHTML) }; });
+    ok(fl.f && fl.f.n === 'Круасани Aro 6 шт' && fl.f.p === 265 && /cr\.jpg/.test(fl.f.img) && fl.f.st === 'METRO' && fl.page === 'fav' && fl.link, 'улюблений з посилання: назва, ціна, картинка, магазин ' + JSON.stringify(fl));
+    await q.click('[data-a=favEdit]'); await q.waitForTimeout(350);
+    ok(!/Гасло/.test(await q.evaluate(() => $('#sheetBody').textContent)), 'у редагуванні улюбленого немає поля «Гасло»');
     ok(ef.length === 0, 'без JS-помилок (улюблені пошук) ' + ef.join('; '));
     await q.close();
   }
@@ -1687,7 +1695,7 @@ async function pickDate(p, id, v) {
     ok(await q.evaluate(() => U.favNew.style === 'dark' && U.favNew.ad.startsWith('data:image/jpeg')), 'рекламна картка в обраному стилі');
     await q.fill('#fvName', ''); await q.click('[data-a=favSave]'); await q.waitForTimeout(150);
     ok(await q.evaluate(() => S.favs.length === 0), 'валідація: без назви не зберігається');
-    await q.fill('#fvName', 'Йогурт грецький'); await q.fill('#fvTag', 'Ніжний смак'); await q.click('.stars [data-v="4"]');
+    await q.fill('#fvName', 'Йогурт грецький'); await q.click('.stars [data-v="4"]');
     await q.click('[data-a=favSave]'); await q.waitForTimeout(500);
     const fv = await q.evaluate(() => S.favs[0]);
     ok(fv && fv.rating === 4 && fv.ad && fv.cut && fv.photo && fv.store === 'Сільпо', 'збережено в улюблені (картка, вирізане та оригінальне фото)');

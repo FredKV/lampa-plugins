@@ -129,16 +129,16 @@ async function renderAd() {
 }
 function readFavForm() {
   const n = $('#fvName'); if (!n) return null;
-  return { name: n.value, brand: $('#fvBrand').value, tagline: $('#fvTag').value, store: $('#fvStore').value, price: $('#fvPrice').value, note: $('#fvNote').value, rating: +($('.stars').dataset.v || 0) };
+  return { name: n.value, brand: $('#fvBrand').value, tagline: '', store: $('#fvStore').value, price: $('#fvPrice').value, note: $('#fvNote').value, rating: +($('.stars').dataset.v || 0) };
 }
 function writeFavForm(v) {
   if (!$('#fvName')) return;
-  $('#fvName').value = v.name; $('#fvBrand').value = v.brand; $('#fvTag').value = v.tagline; $('#fvStore').value = v.store; $('#fvPrice').value = v.price; $('#fvNote').value = v.note;
+  $('#fvName').value = v.name; $('#fvBrand').value = v.brand; $('#fvStore').value = v.store; $('#fvPrice').value = v.price; $('#fvNote').value = v.note;
   setStars(v.rating);
 }
 function fillFromAi(ai) {
   const set = (id, v) => { const el = $(id); if (el && !el.value && v) el.value = v; };
-  set('#fvName', ai.name); set('#fvBrand', ai.brand); set('#fvTag', ai.tagline);
+  set('#fvName', ai.name); set('#fvBrand', ai.brand); 
   if (ai.name) { toast('✨ ЛАД розпізнав товар'); renderAd(); }
 }
 const starsHtml = v => `<div class="stars" data-v="${v || 0}">${[1, 2, 3, 4, 5].map(i => `<button data-a="favStar" data-v="${i}" class="${i <= v ? 'on' : ''}" aria-label="${i}">★</button>`).join('')}</div>`;
@@ -159,7 +159,6 @@ PAGES.favNew = () => {
       <div class="row" style="gap:10px"><div class="field grow"><label>Бренд</label><input class="input" id="fvBrand" maxlength="40" value="${esc(pf.brand || '')}"></div>
         <div class="field grow"><label>Ціна, ₴</label><input class="input" id="fvPrice" inputmode="decimal" value="${pf.price || ''}"></div></div>
       <div class="field"><label>${G('Де купував', 'Де купувала')}</label><input class="input" id="fvStore" maxlength="40" placeholder="Сільпо, АТБ…" value="${esc(pf.store || '')}"></div>
-      <div class="field"><label>Гасло на картці</label><input class="input" id="fvTag" maxlength="60" placeholder="Напр. Ніжний смак щоранку"></div>
       <div class="field"><label>Оцінка</label>${starsHtml(5)}</div>
       <div class="field"><textarea class="input" id="fvNote" maxlength="300" placeholder="Чим сподобався (смак, розмір, для кого)"></textarea></div>
       <div class="btns"><button class="btn" data-a="favSave">Додати в улюблені</button></div>
@@ -198,10 +197,10 @@ PAGES.fav = p => {
       <div style="min-width:0"><div class="fav-name">${esc(f.name || 'Без назви')}</div>
         ${f.brand ? `<div class="muted">${esc(f.brand)}</div>` : ''}</div>
       <div class="fav-rate">${starsHtml(f.rating).replace('class="stars"', `class="stars" data-id="${f.id}"`)}</div>
-      ${f.tagline ? `<div style="margin-top:8px;font-style:italic">«${esc(f.tagline)}»</div>` : ''}
       <div class="sep"></div>
       ${f.store ? `<div class="kv"><span>${G('Де купував', 'Де купувала')}</span><b>${esc(f.store)}</b></div>` : ''}
       ${f.price ? `<div class="kv"><span>Ціна</span><b>${money(f.price)}</b></div>` : ''}
+      ${f.url ? `<div class="kv"><span>Сторінка товару</span><button class="chip" data-a="openLink" data-url="${esc(f.url)}">${lic('link', 16)}Посилання${lic('arrow-up-right', 14)}</button></div>` : ''}
       ${f.code ? `<div class="kv"><span>Штрих-код</span><b>${esc(f.code)}</b></div>` : ''}
       <div class="kv"><span>Додано</span><b>${f.date ? shortDate(f.date) : '—'}</b></div>
       ${f.note ? `<div class="small muted" style="margin-top:8px;line-height:1.45">${esc(f.note)}</div>` : ''}
@@ -218,8 +217,7 @@ function favEditSheet(f) {
     <div class="row" style="gap:10px"><div class="field grow"><label>Бренд</label><input class="input" id="feBrand" maxlength="40" value="${esc(f.brand || '')}"></div>
       <div class="field grow"><label>Ціна, ₴</label><input class="input" id="fePrice" inputmode="decimal" value="${f.price || ''}"></div></div>
     <div class="field"><label>${G('Де купував', 'Де купувала')}</label><input class="input" id="feStore" maxlength="40" value="${esc(f.store || '')}"></div>
-    <div class="field"><label>Гасло</label><input class="input" id="feTag" maxlength="60" value="${esc(f.tagline || '')}"></div>
-    <div class="field"><textarea class="input" id="feNote" maxlength="300">${esc(f.note || '')}</textarea></div>
+    <div class="field"><label>Нотатка</label><textarea class="input" id="feNote" maxlength="300" placeholder="Чим сподобався (смак, розмір, для кого)">${esc(f.note || '')}</textarea></div>
     <div class="btns"><button class="btn" data-a="favEditSave" data-id="${f.id}">Зберегти</button></div>`);
 }
 
@@ -257,7 +255,7 @@ Object.assign(A, {
     const photoUrl = await Photos.get(f.photo); if (!photoUrl) { toast('Оригінальне фото не знайдено'); return; }
     toast('Оформлюю…');
     const cut = f.cut ? await Photos.get(f.cut) : null;
-    const ad = await composeAd(photoUrl, cut, d.v, { name: f.name, brand: f.brand, tagline: f.tagline });
+    const ad = await composeAd(photoUrl, cut, d.v, { name: f.name, brand: f.brand, tagline: '' });
     const old = f.ad; f.ad = await Photos.put(ad); f.style = d.v; if (old) Photos.del(old);
     save(); render();
   },
@@ -267,7 +265,7 @@ Object.assign(A, {
     const name = $('#feName', r).value.trim(); if (!name) return invalid('feName', 'Введіть назву');
     const pr = $('#fePrice', r).value.trim(), price = num(pr); if (pr && (price < 0 || price > 1e7)) return invalid('fePrice', 'Некоректна ціна');
     const before = [f.name, f.brand, f.tagline].join('|');
-    Object.assign(f, { name, brand: $('#feBrand', r).value.trim(), store: $('#feStore', r).value.trim(), tagline: $('#feTag', r).value.trim(), note: $('#feNote', r).value.trim(), price: pr ? round2(price) : 0 });
+    Object.assign(f, { name, brand: $('#feBrand', r).value.trim(), store: $('#feStore', r).value.trim(), note: $('#feNote', r).value.trim(), price: pr ? round2(price) : 0 });
     save(); closeSheet(); render();
     if (before !== [f.name, f.brand, f.tagline].join('|')) { const st = f.style; f.style = ''; A.favRestyle({ id: f.id, v: st }); }
   },
@@ -352,11 +350,12 @@ U.favRes = null;
 function favAddSheet(q = '') {
   const r = U.favRes;
   openSheet(`<h2>Улюблений продукт</h2>
-    <div class="title-row fav-q"><input class="input grow" id="fvQ" maxlength="80" placeholder="Назва або штрих-код" value="${esc(q)}" enterkeyhint="search">
+    <div class="title-row fav-q"><input class="input grow" id="fvQ" maxlength="80" placeholder="Назва, штрих-код або посилання" value="${esc(q)}" enterkeyhint="search">
       <button class="icon-btn fav-ic" data-a="favScan" aria-label="Сканувати штрих-код">${lic('scan-barcode', 20)}</button>
       <button class="icon-btn fav-ic" data-a="favAdd" aria-label="Сфотографувати товар">${lic('camera', 20)}</button></div>
     <button class="btn" style="margin-top:10px" data-a="favFind">Знайти</button>
-    <div id="fvRes">${r && r.loading ? `<div class="sf-load"><div class="spinner"></div><span>Шукаю товар…</span></div>`
+    <div id="fvRes">${r && r.loading ? `<div class="sf-load"><div class="spinner"></div><span>${r.url ? 'Читаю сторінку товару…' : 'Шукаю товар…'}</span></div>`
+      : r && r.url ? `<div class="small muted" style="margin:10px 6px">Не вдалося прочитати сторінку товару — спробуйте назву.</div>`
       : r && r.list ? (r.list.length ? `<div class="list flat fav-list">${r.list.map((x, i) => `<div class="item fav-res" data-a="favPick" data-i="${i}">${favThumb(x)}
           <div class="grow" style="min-width:0"><div class="title ellipsis2">${esc(x.title)}</div><div class="meta ellipsis">${esc([x.brand, x.store].filter(Boolean).join(' · ') || (x.code ? 'штрих-код ' + x.code : ''))}</div></div>
           <div class="amount">${x.price ? money(x.price) : ''}</div></div>`).join('')}</div>`
@@ -365,9 +364,29 @@ function favAddSheet(q = '') {
     sb => { if (!r) setTimeout(() => $('#fvQ', sb)?.focus(), 300); });
 }
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'fvQ') { e.preventDefault(); A.favFind(); } });
+/* посилання на товар спрацьовує одразу: вставили — і ЛАД читає сторінку */
+let favLinkT;
+document.addEventListener('input', e => {
+  if (e.target.id !== 'fvQ') return; clearTimeout(favLinkT);
+  if (firstUrl(e.target.value)) favLinkT = setTimeout(() => { if ($('#fvQ') === e.target && firstUrl(e.target.value)) A.favFind(); }, 600);
+});
+/** назва, ціна, картинка і магазин зі сторінки товару */
+async function favLinkInfo(u) {
+  const r = await Promise.race([http('GET', u, null, typeof UA_HTML !== 'undefined' ? UA_HTML : null), new Promise(res => setTimeout(() => res({ status: 0, text: '' }), 9000))]).catch(() => ({ status: 0 }));
+  if (r.status !== 200 || !r.text) return null;
+  const t = r.text.slice(0, 500000);
+  const meta = k => { const m = t.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']*)["']`, 'i')) || t.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${k}["']`, 'i')); return m ? htmlDecode(m[1]).trim() : ''; };
+  const title = (meta('og:title') || htmlDecode(((t.match(/<title[^>]*>([^<]{2,200})<\/title>/i) || [])[1] || '')).trim()).replace(/\s*[|–—-]\s*[^|–—-]{2,40}$/, '').replace(/\s*•.*$/, '').trim();
+  if (!title) return null;
+  let img = meta('og:image(?::secure_url)?') || meta('twitter:image');
+  try { img = img && !/logo|favicon|placeholder/i.test(img) ? new URL(img, u).href.replace(/^http:\/\//, 'https://') : ''; } catch (e) { img = ''; }
+  let store = meta('og:site_name');
+  if (!store) try { const h = new URL(u).hostname.replace(/^(www|m)\./, '').split('.')[0]; store = h.charAt(0).toUpperCase() + h.slice(1); } catch (e) { }
+  return { title, price: pagePrice(t, meta), img, store: store || '', url: u };
+}
 function favAddFound(x) {
   const f = { id: uid(), name: String(x.title || '').slice(0, 80), brand: String(x.brand || '').slice(0, 40), tagline: '', store: String(x.store || '').slice(0, 40),
-    price: +x.price || 0, rating: 5, note: '', img: x.img || '', code: x.code || '', photo: '', ad: '', style: '', date: today() };
+    price: round2(+x.price || 0), rating: 5, note: '', img: x.img || '', code: x.code || '', url: x.url || '', photo: '', ad: '', style: '', date: today() };
   S.favs.push(f); U.favRes = null; save(); closeSheet(); toast('Додано в улюблені');
   U.stack = U.stack.filter(s0 => s0.page !== 'fav'); navigate('fav', { id: f.id });
 }
@@ -375,6 +394,15 @@ Object.assign(A, {
   favNew: () => { U.favRes = null; favAddSheet(); },
   favFind: async q0 => {
     const q = (typeof q0 === 'string' ? q0 : ($('#fvQ') || {}).value || '').trim(); if (!q) return invalid('fvQ', 'Напишіть назву або штрих-код');
+    const url = firstUrl(q);
+    if (url) {
+      if (U.favRes && U.favRes.url === url && U.favRes.loading) return;
+      const res = U.favRes = { url, loading: true }; favAddSheet(q);
+      const x = await favLinkInfo(url);
+      if (U.favRes !== res) return;
+      if (x) { favAddFound(x); return; }
+      res.loading = false; favAddSheet(q); return;
+    }
     const res = U.favRes = { q, code: isCode(q) ? q : '', loading: true }; favAddSheet(q);
     const list = await favSearch(q);
     if (U.favRes !== res) return;
