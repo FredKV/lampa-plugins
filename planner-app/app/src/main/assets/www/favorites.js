@@ -191,6 +191,7 @@ PAGES.fav = p => {
   const f = S.favs.find(x => x.id === p.id); if (!f) return null;
   if (!f.img && !f.photo && !f.ad) setTimeout(() => favAutoImg(f), 50);
   return {
+    actions: (f.url ? `<button class="icon-btn" data-a="openLink" data-url="${esc(f.url)}" aria-label="Сторінка товару">${lic('link', 22)}</button>` : '') + shareBtn('favShare', f.id),
     title: 'Улюблений продукт', html: `
     ${(f.img || !f.photo) && !f.ad ? `<div class="fav-hero">${favThumb(f, 'lg')}</div>` : `<div class="ad-preview"><img data-photo="${esc(f.ad || f.photo)}" alt=""></div>`}
     <div class="card">
@@ -200,7 +201,6 @@ PAGES.fav = p => {
       <div class="sep"></div>
       ${f.store ? `<div class="kv"><span>${G('Де купував', 'Де купувала')}</span><b>${esc(f.store)}</b></div>` : ''}
       ${f.price ? `<div class="kv"><span>Ціна</span><b>${money(f.price)}</b></div>` : ''}
-      ${f.url ? `<div class="kv"><span>Сторінка товару</span><button class="chip" data-a="openLink" data-url="${esc(f.url)}">${lic('link', 16)}Посилання${lic('arrow-up-right', 14)}</button></div>` : ''}
       ${f.code ? `<div class="kv"><span>Штрих-код</span><b>${esc(f.code)}</b></div>` : ''}
       <div class="kv"><span>Додано</span><b>${f.date ? shortDate(f.date) : '—'}</b></div>
       ${f.note ? `<div class="small muted" style="margin-top:8px;line-height:1.45">${esc(f.note)}</div>` : ''}
@@ -209,6 +209,11 @@ PAGES.fav = p => {
     ${f.photo ? `<div class="chips" style="margin:12px 2px">${AD_STYLES.map(([v, l]) => `<button class="chip ${f.style === v ? 'on' : 'card-bg'}" data-a="favRestyle" data-id="${f.id}" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
     <div class="btns"><button class="btn danger" data-a="favDel" data-id="${f.id}">Видалити</button></div>`
   };
+};
+
+A.favShare = d => {
+  const f = S.favs.find(x => x.id === d.id); if (!f) return;
+  shareText([`⭐ ${f.name || 'Улюблений продукт'}${f.rating ? ' ' + '★'.repeat(f.rating) : ''}`, f.store ? 'Де купити: ' + f.store : '', f.price ? 'Ціна: ' + money(f.price) : '', f.note || '', f.url || ''].filter(Boolean).join('\n'));
 };
 
 function favEditSheet(f) {
