@@ -1580,5 +1580,5 @@ body.wk .wk-sticky + .search-f { margin-top: 2px; }
 #sheetWrap .sheet { z-index: 1; }
 
 /* кіт виїжджає з-за краю з нуля і так само ховається повністю */
-.cat-peek { animation: catPeek 1.5s linear both; will-change: transform; }
+/* рух закладено в кадри анімації — без додаткового зсуву */
 @keyframes catPeek { 0% { transform: translateY(100%); } 10% { transform: translateY(0); animation-timing-function: linear; } 86% { transform: translateY(0); animation-timing-function: ease-in; } 100% { transform: translateY(100%); } }
