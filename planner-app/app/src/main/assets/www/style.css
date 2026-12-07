@@ -1512,3 +1512,8 @@ body.wk .wk-card .progress > div { background: var(--work); }
 /* робочі задачі: без рівнів, дата — просто текст */
 .wk-due { font-size: 13px; color: var(--muted); font-weight: 500; }
 .wk-due.red { color: var(--red); } .wk-due.blue { color: var(--work); }
+
+.wk-tabs { margin-bottom: 12px; }
+.wk-card .wk-prog-w { padding-top: 6px; }
+.wk-card { padding-top: 18px !important; } .wk-card .wk-prog-w { padding-top: 0; }
+body.wk .wk-tabs .seg-n { background: var(--work); }

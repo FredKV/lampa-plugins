@@ -75,7 +75,7 @@ Object.assign(A, {
       t.lastDone = tdy; t.count = (t.count || 0) + 1; t.due = nx;
       save(); render(); toast(`Виконано ✓ Наступного разу — ${dateLabel(nx)}`); return;
     }
-    t.done = !t.done; save(); render(); if (t.done) toast('Виконано ✓');
+    t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; save(); render(); if (t.done) toast(t.w ? 'Виконано ✓ Перенесено у «Виконані»' : 'Виконано ✓');
   },
   taskToEvent: d => {
     const t = S.tasks.find(x => x.id === d.id); if (!t) return;
@@ -170,16 +170,21 @@ function homePager() {
         : empty('target', 'Цілей поки немає', `<button class="btn sm" data-a="goalNew">Додати ціль</button>`)}</div></section></div>`;
 }
 
-/** Робочий режим: лише «Мої задачі» */
+/** Робочий режим: перемикач «Мої задачі» ⇄ «Виконані»; відмічена задача переходить у виконані */
+U.wkTab = U.wkTab || 'open';
 function workHome() {
-  const mine = S.tasks.filter(t => t.w).sort((a, b) => (a.done - b.done) || taskSort(a, b));
-  const doneN = mine.filter(t => t.done).length, left = mine.length - doneN;
-  return `<div class="card list-card wk-card"><div class="lc-head"><div class="row" style="gap:10px"><h2>Мої задачі</h2><span class="lc-cnt">${left}</span></div></div>
-    ${mine.length ? `<div class="wk-prog-w">${progressBar(doneN / mine.length * 100)}<div class="small muted">${doneN} з ${mine.length} виконано</div></div>
-      <div class="lc-rows">${mine.map(taskRow).join('')}</div>`
-      : `<div class="lc-empty"><span class="ic-sq">${lic('briefcase')}</span><div>Робочих задач поки немає</div><button class="btn sm" data-a="taskNew">Додати задачу</button></div>`}
-    ${doneN ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${doneN})</button>` : ''}</div>`;
+  const all = S.tasks.filter(t => t.w), open = all.filter(t => !t.done).sort(taskSort), done = all.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const tab = U.wkTab === 'done' ? 'done' : 'open', list = tab === 'done' ? done : open;
+  const btn = (v, l, n) => `<button data-a="wkTab" data-v="${v}" class="${tab === v ? 'on' : ''}">${l}${n ? `<span class="seg-n">${n}</span>` : ''}</button>`;
+  return `<div class="seg shop-modes wk-tabs">${btn('open', 'Мої задачі', open.length)}${btn('done', 'Виконані', done.length)}</div>
+    <div class="card list-card wk-card">
+    ${all.length && tab === 'open' ? `<div class="wk-prog-w">${progressBar(done.length / all.length * 100)}<div class="small muted">${done.length} з ${all.length} виконано</div></div>` : ''}
+    ${list.length ? `<div class="lc-rows">${list.map(taskRow).join('')}</div>`
+      : tab === 'open' ? `<div class="lc-empty"><span class="ic-sq">${lic(all.length ? 'circle-check' : 'briefcase')}</span><div>${all.length ? 'Усе виконано ✓' : 'Робочих задач поки немає'}</div><button class="btn sm" data-a="taskNew">Додати задачу</button></div>`
+      : `<div class="lc-empty"><span class="ic-sq">${lic('circle-check')}</span><div>Виконаних поки немає</div></div>`}
+    ${tab === 'done' && done.length ? `<button class="lc-link" data-a="clearDone">Видалити виконані (${done.length})</button>` : ''}</div>`;
 }
+A.wkTab = d => { if (U.wkTab === d.v) return; U.wkTab = d.v; render(); };
 function hpCalHtml(sel) {
   const { y, m } = U.hpCal, first = new Date(y, m, 1), start = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate(), tdy = today();
   let cells = ''; for (let i = 0; i < start; i++) cells += '<span></span>';

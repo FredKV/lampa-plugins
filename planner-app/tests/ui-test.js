@@ -1513,6 +1513,12 @@ async function pickDate(p, id, v) {
       return { d1: d1 && new Date(d1.at).getHours(), d2: d2 && new Date(d2.at).getHours() + ':' + new Date(d2.at).getMinutes(), lvl: /Високий|Середній|Низький/.test(row.textContent), pill: !!row.querySelector('.pill'), star: row.innerHTML.includes('star') };
     });
     ok(rw.d1 === 9 && rw.d2 === '15:30' && !rw.lvl && !rw.pill && !rw.star, 'робочі задачі: нагадування (з часом — у час, лише з датою — о 9:00), без рівнів і фону під датою ' + JSON.stringify(rw));
+    await q.evaluate(() => { U.wkTab = 'open'; render(); });
+    await q.click('#view .item:has-text("Дзвінок клієнту") [data-a=taskToggle]'); await q.waitForTimeout(400);
+    const mv = await q.evaluate(() => ({ open: /Дзвінок клієнту/.test($('#view .lc-rows').textContent), tabs: $$('.wk-tabs button').map(b => b.textContent) }));
+    await q.click('.wk-tabs [data-v=done]'); await q.waitForTimeout(400);
+    const dn = await q.evaluate(() => /Дзвінок клієнту/.test($('#view').textContent));
+    ok(!mv.open && dn && /Мої задачі/.test(mv.tabs[0]) && /Виконані/.test(mv.tabs[1]), 'перемикач «Мої задачі / Виконані»: відмічена задача переходить у виконані ' + JSON.stringify(mv.tabs));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }
