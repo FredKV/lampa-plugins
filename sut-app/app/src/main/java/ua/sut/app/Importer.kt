@@ -170,14 +170,16 @@ object Importer {
 
     // ---------------- Назва з імені файлу ----------------
 
-    private val prefixes = listOf(
-        "whatsapp chat with ", "чат whatsapp з ", "чат whatsapp с ", "whatsapp chat - ", "whatsapp-чат з ", "whatsapp chat ",
+    /** «WhatsApp Chat with X», «Чат WhatsApp з X», «Бесіда WhatsApp із користувачем X», «Чат WhatsApp із групою «X»»… */
+    private val waPrefix = Regex(
+        """^(?:бесіда|чат|розмова|переписка|листування|chat)?\s*whatsapp\s*(?:chat|чат)?\s*[-–—]?\s*""" +
+            """(?:(?:із|зі|з|со|с|with)\s+)?(?:(?:користувачем|користувачкою|групою|контактом|пользователем|группой|group)\s+)?""",
+        RegexOption.IGNORE_CASE,
     )
 
     fun titleFromFile(name: String): String {
         var n = name.substringAfterLast('/').substringBeforeLast('.')
-        val l = n.lowercase()
-        for (p in prefixes) if (l.startsWith(p)) { n = n.substring(p.length); break }
+        if (n.contains("whatsapp", true)) n = n.replaceFirst(waPrefix, "")
         n = n.trim().trim('«', '»', '"', '\'', ' ')
         return if (n.equals("_chat", true) || n.equals("result", true) || n.equals("messages", true)) "" else n
     }

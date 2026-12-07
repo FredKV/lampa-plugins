@@ -127,6 +127,23 @@ class LogicTest {
         assertEquals("Олена", p.msgs[0].sender)
     }
 
+    @Test fun exportFileTitles() {
+        assertEquals("Механізми", Importer.titleFromFile("Бесіда WhatsApp із користувачем Механізми.txt"))
+        assertEquals("5-Б Батьки", Importer.titleFromFile("WhatsApp Chat with 5-Б Батьки.zip"))
+        assertEquals("Головні інженери", Importer.titleFromFile("Чат WhatsApp із групою «Головні інженери».txt"))
+        assertEquals("Збори", Importer.titleFromFile("Чат WhatsApp Збори.txt"))
+        assertEquals("", Importer.titleFromFile("_chat.txt"))
+    }
+
+    @Test fun retriesOnlyTemporaryErrors() {
+        var n = 0
+        val r = Gemini.retrying(3) { n++; if (n < 2) throw GeminiException(503, "busy") else "ok" }
+        assertEquals("ok", r)
+        n = 0
+        try { Gemini.retrying(3) { n++; throw GeminiException(401, "bad key") } } catch (_: GeminiException) {}
+        assertEquals(1, n)
+    }
+
     @Test fun groupNamesMatchLoosely() {
         assertEquals(Db.norm("5-Б Батьки"), Db.norm("  5б БАТЬКИ 🏫"))
         assertFalse(Db.norm("5-Б Батьки") == Db.norm("5-А Батьки"))

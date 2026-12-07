@@ -34,6 +34,7 @@ object Gemini {
         val m = try { JSONObject(body).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
         return when (code) {
             429 -> "Вичерпано ліміт безкоштовних запитів Gemini — спробую пізніше"
+            500, 502, 503, 504 -> "Сервери Gemini зараз перевантажені — спробую пізніше автоматично"
             401, 403 -> "Ключ Gemini не підходить"
             else -> "Gemini: помилка $code" + (m?.let { " — ${it.take(120)}" } ?: "")
         }
@@ -56,18 +57,51 @@ object Gemini {
     }
 
     /** Чиста функція: обирає модель зі списку назв. */
-    fun chooseModel(names: List<String>): String? {
+    fun chooseModel(names: List<String>): String? = rankModels(names).firstOrNull()
+
+    /** Усі придатні Flash-моделі від найкращої до запасних. */
+    fun rankModels(names: List<String>): List<String> {
         val bad = Regex("image|tts|audio|live|embed|vision|thinking|exp|learnlm|robotics|computer|native|nano")
         val flash = names.filter { it.startsWith("gemini") && it.contains("flash") && !bad.containsMatchIn(it) }
-        if (flash.isEmpty()) return null
+        if (flash.isEmpty()) return emptyList()
         fun version(n: String) = Regex("""gemini-(\d+(?:\.\d+)?)""").find(n)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
         return flash.sortedWith(
             compareByDescending<String> { version(it) }
                 .thenBy { if (it.contains("preview")) 1 else 0 } // стабільні спершу
                 .thenBy { if (it.contains("lite")) 1 else 0 }    // повна Flash краща за Lite
                 .thenBy { it.length }
-        ).first()
+        )
     }
+
+    /** Список моделей для ключа (найкраща перша). */
+    fun pickModels(key: String): List<String> {
+        val (code, body) = http("GET", "$BASE/models?pageSize=200", key)
+        if (code !in 200..299) throw GeminiException(code, errorText(code, body))
+        val arr = JSONObject(body).optJSONArray("models") ?: JSONArray()
+        val names = (0 until arr.length()).mapNotNull { i ->
+            val m = arr.getJSONObject(i)
+            val methods = m.optJSONArray("supportedGenerationMethods")?.toString() ?: ""
+            if (methods.contains("generateContent")) m.getString("name").removePrefix("models/") else null
+        }
+        return rankModels(names).ifEmpty { listOf("gemini-flash-latest") }
+    }
+
+    /** Повторює запит при тимчасовому перевантаженні (500/502/503/504). */
+    fun <T> retrying(attempts: Int = 3, block: () -> T): T {
+        var wait = 2_000L
+        repeat(attempts - 1) {
+            try {
+                return block()
+            } catch (e: GeminiException) {
+                if (e.code !in TEMPORARY) throw e
+                Thread.sleep(wait)
+                wait *= 3
+            }
+        }
+        return block()
+    }
+
+    val TEMPORARY = setOf(500, 502, 503, 504)
 
     fun generate(key: String, model: String, prompt: String): String {
         val body = JSONObject()

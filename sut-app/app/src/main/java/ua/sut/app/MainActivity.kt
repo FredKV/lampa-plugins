@@ -544,8 +544,13 @@ class MainActivity : AppCompatActivity() {
         box.addView(ui.text(plural(parsed.msgs.size, "повідомлення", "повідомлення", "повідомлень") + " · " +
             Instant.ofEpochMilli(first).atZone(z).format(fmt) + " – " + Instant.ofEpochMilli(last).atZone(z).format(fmt),
             12.5, ui.ink2))
+        // Якщо така група вже є в списку — підставляємо її назву, щоб історія лягла в неї
+        val pn = Db.norm(parsed.title)
+        val match = db.chats().filter { (parsed.app == null || it.app == parsed.app) && Db.norm(it.title).length >= 3 }
+            .filter { pn == Db.norm(it.title) || pn.contains(Db.norm(it.title)) }
+            .maxByOrNull { it.title.length }
         val title = EditText(this).apply {
-            setText(parsed.title)
+            setText(match?.title ?: parsed.title)
             hint = "Назва групи (як у месенджері)"
             typeface = ui.regular
         }
@@ -553,7 +558,7 @@ class MainActivity : AppCompatActivity() {
 
         // Месенджер
         val apps = listOf(Apps.VIBER, Apps.TELEGRAM, Apps.WHATSAPP)
-        var app = parsed.app ?: Apps.VIBER
+        var app = match?.app ?: parsed.app ?: Apps.VIBER
         val chips = ui.hbox().apply { setPadding(0, ui.dp(8), 0, ui.dp(4)) }
         fun drawApps() {
             chips.removeAllViews()
@@ -590,7 +595,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(pc)
 
         box.addView(ui.text("Що шукати:", 12.5, ui.ink2).apply { setPadding(0, ui.dp(12), 0, ui.dp(4)) })
-        val existing = db.chats().firstOrNull { Db.norm(it.title) == Db.norm(parsed.title) }
+        val existing = match
         val (picker, getProfile) = profilePicker(existing?.profile ?: Profiles.SCHOOL)
         box.addView(picker)
         val follow = android.widget.CheckBox(this).apply {
@@ -634,7 +639,8 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { status.text = if (total <= 1) "Аналізую…" else "Частина ${minOf(done + 1, total)} з $total…" }
             }
             dlg.dismiss()
-            MaterialAlertDialogBuilder(this@MainActivity).setTitle("Готово").setMessage(res)
+            val (ok, msg) = res
+            MaterialAlertDialogBuilder(this@MainActivity).setTitle(if (ok) "Готово" else "Не вдалося").setMessage(msg)
                 .setPositiveButton("До списку") { _, _ -> tab = 0; render() }.show()
             render()
         }
@@ -645,8 +651,9 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(ui.card)
             setPadding(ui.dp(16), ui.dp(11), ui.dp(14), ui.dp(11))
         }
-        val initials = ch.title.split(' ', '-', '_').filter { it.isNotBlank() }.take(2)
-            .joinToString("") { it.take(1) }.uppercase().ifBlank { "?" }
+        val initials = ch.title.split(' ', '-', '_')
+            .mapNotNull { w -> w.firstOrNull { it.isLetterOrDigit() } }.take(2)
+            .joinToString("").uppercase().ifBlank { "?" }
         row.addView(ui.text(initials, 14, 0xFFFFFFFF.toInt(), ui.bold).apply {
             gravity = Gravity.CENTER
             background = android.graphics.drawable.GradientDrawable().apply {

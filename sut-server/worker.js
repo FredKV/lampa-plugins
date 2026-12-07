@@ -49,22 +49,43 @@ export default {
 
     const prompt = buildPrompt(body);
     try {
-      let model = await pickModel(env, false);
-      let r = await generate(env.GEMINI_KEY, model, prompt);
-      if (r.status === 404) {
-        model = await pickModel(env, true);
-        r = await generate(env.GEMINI_KEY, model, prompt);
+      const models = await rankedModels(env, false);
+      let r = null;
+      let used = models[0];
+      // Основна модель з повторами при перевантаженні, далі — запасні
+      for (const [i, model] of models.slice(0, 3).entries()) {
+        used = model;
+        r = await generateRetrying(env.GEMINI_KEY, model, prompt, i === 0 ? 3 : 2);
+        if (r.status === 404 && i === 0) await rankedModels(env, true);
+        if (r.ok || !(TEMPORARY.has(r.status) || r.status === 404)) break;
       }
       if (r.status === 429) {
         return json({ error: "quota", message: "Загальний ліміт Gemini на сьогодні вичерпано — спробую пізніше" }, 429);
       }
+      if (TEMPORARY.has(r.status)) {
+        return json({ error: "busy", message: "Сервери Gemini зараз перевантажені — спробую пізніше автоматично" }, 503);
+      }
       if (!r.ok) return json({ error: "gemini", message: `Gemini: помилка ${r.status}` }, 502);
-      return json({ text: r.text, model });
+      return json({ text: r.text, model: used });
     } catch (e) {
       return json({ error: "upstream", message: "Немає звʼязку з Gemini" }, 502);
     }
   },
 };
+
+const TEMPORARY = new Set([500, 502, 503, 504]);
+
+async function generateRetrying(key, model, prompt, attempts) {
+  let wait = 1500;
+  let r;
+  for (let i = 0; i < attempts; i++) {
+    r = await generate(key, model, prompt);
+    if (r.ok || !TEMPORARY.has(r.status)) return r;
+    if (i < attempts - 1) await new Promise((res) => setTimeout(res, wait));
+    wait *= 3;
+  }
+  return r;
+}
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
@@ -182,13 +203,13 @@ function str(v) {
   return String(v ?? "").replace(/\s+/g, " ").slice(0, 600);
 }
 
-async function pickModel(env, refresh) {
-  if (env.MODEL) return env.MODEL;
+async function rankedModels(env, refresh) {
+  if (env.MODEL) return [env.MODEL, "gemini-flash-latest"];
   if (env.LIMITS && !refresh) {
-    const cached = await env.LIMITS.get("model");
-    if (cached) return cached;
+    const cached = await env.LIMITS.get("models");
+    if (cached) return JSON.parse(cached);
   }
-  let model = "gemini-flash-latest";
+  let models = ["gemini-flash-latest"];
   try {
     const r = await fetch(`${BASE}/models?pageSize=200`, { headers: { "x-goog-api-key": env.GEMINI_KEY } });
     if (r.ok) {
@@ -196,18 +217,19 @@ async function pickModel(env, refresh) {
       const names = (data.models || [])
         .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
         .map((m) => m.name.replace(/^models\//, ""));
-      model = chooseModel(names) || model;
+      const ranked = rankModels(names);
+      if (ranked.length) models = ranked;
     }
   } catch {}
-  if (env.LIMITS) await env.LIMITS.put("model", model, { expirationTtl: 86400 });
-  return model;
+  if (env.LIMITS) await env.LIMITS.put("models", JSON.stringify(models.slice(0, 5)), { expirationTtl: 86400 });
+  return models;
 }
 
-// Має відповідати Gemini.chooseModel у програмі
-function chooseModel(names) {
+// Має відповідати Gemini.rankModels у програмі
+function rankModels(names) {
   const bad = /image|tts|audio|live|embed|vision|thinking|exp|learnlm|robotics|computer|native|nano/;
   const flash = names.filter((n) => n.startsWith("gemini") && n.includes("flash") && !bad.test(n));
-  if (!flash.length) return null;
+  if (!flash.length) return [];
   const ver = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
   flash.sort(
     (a, b) =>
@@ -216,7 +238,7 @@ function chooseModel(names) {
       (a.includes("lite") ? 1 : 0) - (b.includes("lite") ? 1 : 0) ||
       a.length - b.length,
   );
-  return flash[0];
+  return flash;
 }
 
 async function generate(key, model, prompt) {

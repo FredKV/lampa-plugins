@@ -22,6 +22,8 @@ class NotifListener : NotificationListenerService() {
         try {
             val p = Extract.from(n) ?: return
             if (p.msgs.isEmpty()) return
+            // Загальні сповіщення самого месенджера («WhatsApp: 3 повідомлення з 2 чатів»)
+            if (p.chat.isBlank() || p.chat.equals(Apps.label(app), true)) return
             val db = Db.get(this)
             if (db.ingest(app, p.chat, p.msgs) > 0) {
                 val chat = db.chat(Db.chatKey(app, p.chat))

@@ -176,7 +176,7 @@ object Digest {
         val chatsIn = batch.map { (c, m) -> ChatIn(c.title, c.profile, c.note, m) }
         val open = db.openItems()
         val answer = if (p.apiKey.isNotBlank()) ask(p, Prompt.build(Dates.today(), chatsIn, open, cats, history))
-        else Server.ask(p.deviceId, Server.body(Dates.today(), chatsIn, open, cats, history))
+        else Gemini.retrying(2) { Server.ask(p.deviceId, Server.body(Dates.today(), chatsIn, open, cats, history)) }
 
         val found = Prompt.parse(answer, cats)
         val byTitle = batch.associate { it.first.title to it.first }
@@ -216,12 +216,12 @@ object Digest {
      */
     suspend fun importHistory(
         ctx: Context, chat: Chat, msgs: List<Msg>, progress: (Int, Int) -> Unit,
-    ): String = lock.withLock {
+    ): Pair<Boolean, String> = lock.withLock {
         withContext(Dispatchers.IO) {
             val p = Prefs(ctx)
             val db = Db.get(ctx)
-            if (!p.cloudConsent) return@withContext "Спершу дозвольте хмарний аналіз у налаштуваннях"
-            if (p.apiKey.isBlank() && !Server.configured) return@withContext "Додайте ключ Gemini у налаштуваннях"
+            if (!p.cloudConsent) return@withContext false to "Спершу дозвольте хмарний аналіз у налаштуваннях"
+            if (p.apiKey.isBlank() && !Server.configured) return@withContext false to "Додайте ключ Gemini у налаштуваннях"
             val parts = ArrayList<List<Msg>>()
             var rest = msgs
             while (rest.isNotEmpty()) {
@@ -236,27 +236,38 @@ object Digest {
                 try {
                     found += analyze(ctx, p, db, listOf(chat to part), history = true).newCount
                 } catch (e: GeminiException) {
-                    return@withContext (e.message ?: "Помилка Gemini") +
-                        if (i > 0) " (оброблено ${i} з ${parts.size} частин, знайдено $found)" else ""
+                    return@withContext false to (e.message ?: "Помилка Gemini") +
+                        (if (i > 0) "\n\nОброблено $i з ${parts.size} частин, знайдено: $found." else "") +
+                        "\n\nСпробуйте завантажити історію ще раз трохи згодом."
                 } catch (e: Exception) {
-                    return@withContext "Немає інтернету або сервер аналізу недоступний"
+                    return@withContext false to "Немає інтернету або сервер аналізу недоступний"
                 }
             }
             progress(parts.size, parts.size)
-            if (found == 0) "Важливого в історії не знайдено" else "З історії знайдено: $found"
+            true to (if (found == 0) "Важливого в історії не знайдено" else "З історії знайдено: $found")
         }
     }
 
     private fun ask(p: Prefs, prompt: String): String {
-        var model = p.model.ifBlank { Gemini.pickModel(p.apiKey).also { p.model = it } }
-        return try {
-            Gemini.generate(p.apiKey, model, prompt)
+        val primary = p.model.ifBlank { Gemini.pickModel(p.apiKey).also { p.model = it } }
+        try {
+            return Gemini.retrying { Gemini.generate(p.apiKey, primary, prompt) }
         } catch (e: GeminiException) {
-            if (e.code == 404 || (e.code == 400 && e.message?.contains("model", true) == true)) {
-                model = Gemini.pickModel(p.apiKey)
-                p.model = model
-                Gemini.generate(p.apiKey, model, prompt)
-            } else throw e
+            val modelGone = e.code == 404 || (e.code == 400 && e.message?.contains("model", true) == true)
+            if (!modelGone && e.code !in Gemini.TEMPORARY) throw e
+            // Перевантажена або зникла модель — пробуємо запасні
+            val others = Gemini.pickModels(p.apiKey).filter { it != primary }.take(2)
+            if (modelGone) others.firstOrNull()?.let { p.model = it }
+            var last: GeminiException = e
+            for (m in others) {
+                try {
+                    return Gemini.retrying(2) { Gemini.generate(p.apiKey, m, prompt) }
+                } catch (x: GeminiException) {
+                    last = x
+                    if (x.code !in Gemini.TEMPORARY && x.code != 404) throw x
+                }
+            }
+            throw last
         }
     }
 
