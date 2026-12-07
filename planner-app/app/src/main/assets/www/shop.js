@@ -312,3 +312,46 @@ VIEWS.shop = () => vShop();
 FABS.shop = () => shopSheet();
 // старі вставлені списки: «Від когось» було назвою страви — тепер є окреме поле «від кого»
 S.shop.forEach(i => { if (i.dish === 'Від когось') i.dish = 'Інше'; });
+
+/* ---------- кіт-підглядач: товар для кота → з-за краю вікна визирає кіт і підморгує ---------- */
+const CAT_RE = /(^|[^a-zа-яіїєґ'’])(кіт|кота|коту|котом|коти|котів|котам|котик\S*|котяч\S*|кошен\S*|кошач\S*|кішк\S*|кішок|кішці|киць\S*|кицю\S*|cat|cats|корм\S*|наповнювач\S*|whiskas|віскас\S*|felix|фелікс\S*|purina|пуріна|пурина|royal\s*canin|роял\s*канін|sheba|шеба|gourmet|гурмет|kitekat|кітекет|пауч\S*|когтеточк\S*|кігтеточк\S*|дряпк\S*|котомят\S*|мишк[аиу] для\S*)(?=$|[^a-zа-яіїєґ])/i;
+const isCatThing = s => CAT_RE.test(String(s || '').toLowerCase());
+const Cat = {
+  busy: false,
+  load() {
+    return this.p || (this.p = new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = 'cat-data.js';
+      s.onload = () => { try { const b = atob(window.CAT_WEBP), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        this.blob = new Blob([u], { type: 'image/webp' }); window.CAT_WEBP = null; res(); } catch (e) { this.p = null; rej(e); } };
+      s.onerror = () => { this.p = null; rej(); }; document.head.appendChild(s);
+    }));
+  },
+  /** кіт виринає з-за верхнього краю відкритого вікна (або нижньої панелі), підморгує й ховається */
+  async peek() {
+    if (this.busy) return; this.busy = true;
+    try { await this.load(); } catch (e) { this.busy = false; return; }
+    const wrap = $('#sheetWrap'), sheet = $('#sheet'), open = wrap.classList.contains('open') && !wrap.classList.contains('as-modal');
+    const url = URL.createObjectURL(this.blob); // нова адреса щоразу — анімація стартує з першого кадру
+    const img = document.createElement('img'); img.className = 'cat-peek'; img.alt = ''; img.src = url;
+    const H = 72; // висота кота на екрані
+    if (open) wrap.insertBefore(img, sheet); else { img.classList.add('cat-free'); document.body.appendChild(img); }
+    const place = () => {
+      if (!img.isConnected) return;
+      if (open) { const r = sheet.getBoundingClientRect(), w = wrap.getBoundingClientRect(); img.style.top = (r.top - w.top - H + 3) + 'px'; }
+      else { const tb = $('#tabbar'), r = tb && tb.getBoundingClientRect(); img.style.top = ((r && r.height && r.top < innerHeight ? r.top : innerHeight) - H + 3) + 'px'; }
+      requestAnimationFrame(place);
+    };
+    place();
+    setTimeout(() => { img.remove(); URL.revokeObjectURL(url); this.busy = false; }, 54 * 40 + 150);
+  }
+};
+/* у вікні товару: щойно назва — щось для кота, кіт визирає (раз на кожне нове слово) */
+document.addEventListener('input', e => {
+  const el = e.target; if (el.id !== 'sfName' && el.id !== 'sName') return;
+  clearTimeout(window.__catT);
+  window.__catT = setTimeout(() => {
+    const m = String(el.value || '').toLowerCase().match(CAT_RE); if (!m) return;
+    const seen = el.__catSeen || (el.__catSeen = new Set()); if (seen.has(m[2])) return;
+    seen.add(m[2]); Cat.peek();
+  }, 350);
+});

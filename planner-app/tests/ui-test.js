@@ -1579,6 +1579,15 @@ async function pickDate(p, id, v) {
       return r;
     });
     ok(by.hidden && by.shown && by.oneRow && by.kindInPicker && by.by === true && /до \d+ грудня|до \d+ \S+/.test(by.row) && by.rem.length === 2 && /Завтра крайній термін/.test(by.rem.join()), '«до дати»: вибір у вікні, «до …» у списку, нагадування напередодні й у день ' + JSON.stringify(by));
+    const cat = await q.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms));
+      const words = { yes: ['Корм для кота', 'наповнювач', 'Whiskas паучі', 'кішці іграшка'].every(isCatThing), no: !['котлети', 'молоко', 'кормовий буряк?'].slice(0, 2).some(isCatThing) };
+      S.settings.mode = 'home'; save(); go('shop'); shopAddSheet(); await w(400);
+      const i = $('#sfName'); i.value = 'Корм для кота'; i.dispatchEvent(new Event('input', { bubbles: true })); await w(1200);
+      const c = $('.cat-peek'), r = { ...words, shown: !!c, inSheet: !!(c && c.parentElement.id === 'sheetWrap'), src: c ? c.src.slice(0, 5) : '' };
+      await w(1600); r.gone = !$('.cat-peek'); closeSheet(); go('home'); return r;
+    });
+    ok(cat.yes && cat.no && cat.shown && cat.inSheet && cat.src === 'blob:' && cat.gone, 'кіт визирає з-за вікна, коли додаєш щось для кота, і ховається ' + JSON.stringify(cat));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

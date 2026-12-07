@@ -1573,3 +1573,8 @@ body.wk .wk-sticky + .search-f { margin-top: 2px; }
 .dt-time { flex: 1; min-width: 0; }
 .dt-time .pick-btn { width: 100%; }
 .pk-kind { margin: 4px 0 6px; }
+
+/* кіт-підглядач */
+.cat-peek { position: absolute; right: 36px; width: 120px; height: 72px; pointer-events: none; z-index: 0; }
+.cat-free { position: fixed; z-index: 29; }
+#sheetWrap .sheet { z-index: 1; }
