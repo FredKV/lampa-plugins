@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include "core.h"
+#include "icons.h"
 
 #define APP_NAME   L"Перемикач розкладки"
 #define APP_CLASS  L"LayoutSwitcherWnd"
@@ -48,7 +49,8 @@ typedef struct {
 static HWND g_wnd;
 static HINSTANCE g_inst;
 static NOTIFYICONDATAW g_nid;
-static HICON g_iconOn, g_iconOff;
+static HICON g_icons[3];       /* FLAG_UA, FLAG_EN, FLAG_OFF */
+static int g_shownFlag = -1, g_langFlag = FLAG_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
 static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH], g_excFile[MAX_PATH];
 
@@ -356,23 +358,16 @@ static void autostart_set(int on) {
     RegCloseKey(k);
 }
 
-/* Tray icon: the Ukrainian flag when active, grey when paused. */
-static HICON make_icon(int on) {
+/* Tray icons: Ukrainian flag, Union Jack, grey flag when paused. */
+static HICON make_icon(int kind) {
     int sz = GetSystemMetrics(SM_CXSMICON);
     BITMAPINFO bi; ZeroMemory(&bi, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = sz; bi.bmiHeader.biHeight = -sz;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
-    DWORD *px; HDC dc = GetDC(NULL);
-    HBITMAP color = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
+    void *bits; HDC dc = GetDC(NULL);
+    HBITMAP color = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
     ReleaseDC(NULL, dc);
-    int m = sz / 8;
-    for (int y = 0; y < sz; y++) for (int x = 0; x < sz; x++) {
-        DWORD c;
-        if (y < m || y >= sz - m) c = 0;                         /* transparent margin */
-        else if (y < sz / 2) c = on ? 0xFF0057B7 : 0xFF8A8A8A;   /* blue */
-        else c = on ? 0xFFFFD700 : 0xFFC8C8C8;                   /* yellow */
-        px[y * sz + x] = c;
-    }
+    draw_flag((uint32_t *)bits, sz, kind);
     HBITMAP mask = CreateBitmap(sz, sz, 1, 1, NULL);
     ICONINFO ii = { TRUE, 0, 0, mask, color };
     HICON ic = CreateIconIndirect(&ii);
@@ -381,9 +376,29 @@ static HICON make_icon(int on) {
 }
 
 static void update_tray(void) {
-    g_nid.hIcon = g_enabled ? g_iconOn : g_iconOff;
-    swprintf(g_nid.szTip, 128, L"%ls — %ls", APP_NAME, g_enabled ? L"увімкнено" : L"на паузі");
+    int flag = g_enabled ? g_langFlag : FLAG_OFF;
+    if (flag == g_shownFlag) return;
+    g_shownFlag = flag;
+    g_nid.hIcon = g_icons[flag];
+    swprintf(g_nid.szTip, 128, L"%ls — %ls", APP_NAME,
+             !g_enabled ? L"на паузі" : g_langFlag == FLAG_EN ? L"англійська" : L"українська");
     Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+}
+
+/* Follows the layout of the active window so the icon shows the current language. */
+static void poll_layout(void) {
+    HWND fg = GetForegroundWindow();
+    if (fg) {
+        WCHAR cls[64] = L"";
+        GetClassNameW(fg, cls, 64);
+        /* the taskbar/tray itself is focused while the user clicks the icon: keep the last flag */
+        if (wcscmp(cls, L"Shell_TrayWnd") && wcscmp(cls, L"NotifyIconOverflowWindow") && fg != g_wnd) {
+            int l = lang_of(fg_layout(fg));
+            if (l == LANG_EN) g_langFlag = FLAG_EN;
+            else if (l == LANG_UK) g_langFlag = FLAG_UA;
+        }
+    }
+    update_tray();
 }
 
 static void show_menu(HWND w) {
@@ -411,6 +426,7 @@ static const WCHAR *ABOUT_TEXT =
     L"Pause/Break або двічі Shift — перемкнути останнє слово вручну.\n"
     L"Якщо слово виправлено помилково, одразу натисніть Pause (або двічі Shift): "
     L"слово повернеться і більше не виправлятиметься (список — у exceptions.txt).\n\n"
+    L"Іконка в треї показує поточну мову: український чи британський прапор; сіра — пауза.\n"
     L"Подвійний клік по іконці в треї — пауза/увімкнення.\n"
     L"Програма портативна: налаштування зберігаються поруч з exe.";
 
@@ -419,6 +435,10 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE:
         taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+        SetTimer(w, 1, 300, NULL);
+        return 0;
+    case WM_TIMER:
+        poll_layout();
         return 0;
     case WM_DOWORK: {
         Work *wk = (Work *)lp; do_work(wk); HeapFree(GetProcessHeap(), 0, wk); return 0;
@@ -451,7 +471,7 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         PostQuitMessage(0);
         return 0;
     }
-    if (msg == taskbarCreated && taskbarCreated) { Shell_NotifyIconW(NIM_ADD, &g_nid); update_tray(); return 0; }
+    if (msg == taskbarCreated && taskbarCreated) { Shell_NotifyIconW(NIM_ADD, &g_nid); g_shownFlag = -1; update_tray(); return 0; }
     return DefWindowProcW(w, msg, wp, lp);
 }
 
@@ -479,13 +499,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     RegisterClassW(&wc);
     g_wnd = CreateWindowExW(0, APP_CLASS, APP_NAME, 0, 0, 0, 0, 0, NULL, NULL, inst, NULL);
 
-    g_iconOn = make_icon(1); g_iconOff = make_icon(0);
+    for (int i = 0; i < 3; i++) g_icons[i] = make_icon(i);
     g_nid.cbSize = sizeof g_nid; g_nid.hWnd = g_wnd; g_nid.uID = 1;
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-    g_nid.uCallbackMessage = WM_TRAY; g_nid.hIcon = g_iconOn;
+    g_nid.uCallbackMessage = WM_TRAY; g_nid.hIcon = g_icons[FLAG_UA];
     wcscpy(g_nid.szTip, APP_NAME);
     Shell_NotifyIconW(NIM_ADD, &g_nid);
-    update_tray();
+    poll_layout();
 
     CreateThread(NULL, 0, hook_thread, NULL, 0, NULL);
 
