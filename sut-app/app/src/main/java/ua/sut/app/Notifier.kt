@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -65,7 +66,7 @@ object Notifier {
             .setStyle(style))
     }
 
-    fun report(ctx: Context, r: Report, title: String, text: String) {
+    fun report(ctx: Context, r: Report, title: String, text: String, subject: String, body: String) {
         val share = PendingIntent.getActivity(
             ctx, (r.id % 100000).toInt() + 10,
             Intent(ctx, MainActivity::class.java).putExtra("share_report", r.id)
@@ -80,6 +81,23 @@ object Notifier {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .addAction(0, "На пошту", mail(ctx, r, subject, body))
             .addAction(0, "Поділитися", share))
+    }
+
+    /** Відкриває поштовий застосунок із готовим листом: адреса, тема і текст звіту. */
+    private fun mail(ctx: Context, r: Report, subject: String, body: String): PendingIntent {
+        val to = Prefs(ctx).reportEmail
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            if (to.isNotEmpty()) putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
+            // лише поштові застосунки, без месенджерів
+            selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return PendingIntent.getActivity(ctx, (r.id % 100000).toInt() + 50_000, send,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

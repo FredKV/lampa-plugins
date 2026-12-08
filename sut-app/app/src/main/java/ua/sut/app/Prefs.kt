@@ -51,6 +51,11 @@ class Prefs(ctx: Context) {
         get() = p.getString("claude_key", "") ?: ""
         set(v) = p.edit().putString("claude_key", v.trim()).apply()
 
+    /** Адреса, на яку пропонувати звіт кнопкою «На пошту». */
+    var reportEmail: String
+        get() = p.getString("report_email", "") ?: ""
+        set(v) = p.edit().putString("report_email", v.trim()).apply()
+
     /** Звіти за розкладом (JSON). */
     var reportsJson: String
         get() = p.getString("reports", "[]") ?: "[]"

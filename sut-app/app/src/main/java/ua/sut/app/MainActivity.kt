@@ -672,8 +672,10 @@ class MainActivity : AppCompatActivity() {
         val rows = reps.map { r ->
             ui.row(r.title(), r.schedule(), ui.tile(R.drawable.ic_report, ui.c(R.color.accent_ink), ui.c(R.color.accent_soft)),
                 ui.switch(r.enabled) { b -> Reports.save(this, r.copy(enabled = b)) }) { reportSheet(r) }
-        } + ui.row("Додати звіт", left = ui.tile(R.drawable.ic_plus, ui.ink2, ui.chip), titleColor = ui.ink2) { reportSheet(null) }
+        } + ui.row("Додати звіт", left = ui.tile(R.drawable.ic_plus, ui.ink2, ui.chip), titleColor = ui.ink2) { reportSheet(null) } +
+            ui.row("Пошта для звітів", right = ui.value(prefs.reportEmail.ifEmpty { "Не вказано" })) { emailDialog() }
         content.addView(ui.group(rows))
+        content.addView(ui.text("У сповіщенні звіту кнопка «На пошту» відкриє готовий лист", 12.5, ui.ink3).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0) })
 
         content.addView(ui.section("Що показувати"))
         content.addView(ui.group(Categories.all.map { cat ->
@@ -736,6 +738,22 @@ class MainActivity : AppCompatActivity() {
                 else -> { prefs.quietOn = true; render() }
             }
         }.show()
+    }
+
+    private fun emailDialog() {
+        val input = EditText(this).apply {
+            setText(prefs.reportEmail)
+            hint = "name@gmail.com"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            typeface = ui.regular
+        }
+        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Пошта для звітів")
+            .setView(box)
+            .setPositiveButton("Зберегти") { _, _ -> prefs.reportEmail = input.text.toString(); render() }
+            .setNegativeButton("Скасувати", null)
+            .show()
     }
 
     private fun keyDialog(kind: String) {

@@ -161,7 +161,7 @@ object Reports {
             summary != null -> summary.text
             else -> evs.take(6).joinToString("\n") { Categories.label(it.category) + " · " + it.branch.ifEmpty { it.chatTitle } }
         }
-        Notifier.report(ctx, r, "$head · ${evs.size}", short)
+        Notifier.report(ctx, r, "$head · ${evs.size}", short, head, text)
         save(ctx, r.copy(lastSent = now))
         text
     }
