@@ -10,9 +10,12 @@
  * reverts an automatic conversion (the word is then remembered as an exception).
  */
 #define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
 #define _WIN32_WINNT 0x0601
 #include <windows.h>
 #include <shellapi.h>
+#include <ole2.h>
+#include <uiautomation.h>
 #include <stdio.h>
 #include <wchar.h>
 #include "core.h"
@@ -59,6 +62,7 @@ static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH], g_excFile[MAX_PATH];
 static Key g_cur[MAXK]; static int g_curN;
 static Record g_last; static int g_lastValid;
 static HWND g_lastFg;
+static volatile LONG g_uiaPassword;   /* set by the UI Automation watcher thread */
 static int g_shiftClean, g_shiftHeld; static DWORD g_lastTap;
 
 /* ------------------------------------------------------------------ helpers */
@@ -154,8 +158,43 @@ static int fill_record(Record *r, HWND fg) {
     return r->curStr[0] && r->altStr[0];
 }
 
+/* Password fields are never touched. Two checks:
+   - classic Win32 edit boxes with ES_PASSWORD (asked directly, cheap);
+   - everything else (browsers, modern apps) via UI Automation "IsPassword",
+     polled on a separate thread because it is a slow cross-process call. */
+static int in_password_field(HWND fg) {
+    if (g_uiaPassword) return 1;
+    GUITHREADINFO gti; ZeroMemory(&gti, sizeof gti); gti.cbSize = sizeof gti;
+    if (!GetGUIThreadInfo(GetWindowThreadProcessId(fg, NULL), &gti) || !gti.hwndFocus) return 0;
+    WCHAR cls[128] = L"";
+    GetClassNameW(gti.hwndFocus, cls, 128);
+    CharLowerW(cls);
+    return wcsstr(cls, L"edit") && (GetWindowLongW(gti.hwndFocus, GWL_STYLE) & ES_PASSWORD);
+}
+
+static DWORD WINAPI password_watch_thread(LPVOID arg) {
+    (void)arg;
+    if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 1;
+    IUIAutomation *uia = NULL;
+    if (FAILED(CoCreateInstance(&CLSID_CUIAutomation, NULL, CLSCTX_INPROC_SERVER, &IID_IUIAutomation, (void **)&uia)) || !uia)
+        return 1;
+    for (;;) {
+        BOOL pw = FALSE;
+        if (g_enabled) {
+            IUIAutomationElement *el = NULL;
+            if (SUCCEEDED(IUIAutomation_GetFocusedElement(uia, &el)) && el) {
+                if (FAILED(IUIAutomationElement_get_CurrentIsPassword(el, &pw))) pw = FALSE;
+                IUIAutomationElement_Release(el);
+            }
+        }
+        InterlockedExchange(&g_uiaPassword, pw ? 1 : 0);
+        Sleep(100);
+    }
+}
+
 /* Manual conversion: Pause/Break or double Shift. */
 static void manual_convert(HWND fg) {
+    if (in_password_field(fg)) { reset_all(); return; }
     if (g_curN > 0) {
         if (fill_record(&g_last, fg)) { g_lastValid = 1; toggle_record(&g_last, fg); }
         g_curN = 0;
@@ -198,6 +237,8 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
 
     HWND fg = GetForegroundWindow();
     if (fg != g_lastFg) { reset_all(); g_lastFg = fg; }
+    /* nothing typed into a password field is recorded or changed */
+    if (in_password_field(fg)) { reset_all(); return CallNextHookEx(NULL, code, wp, lp); }
 
     int ctrl = down(VK_CONTROL), alt = down(VK_MENU), win = down(VK_LWIN) || down(VK_RWIN);
 
@@ -427,6 +468,7 @@ static const WCHAR *ABOUT_TEXT =
     L"Pause/Break або двічі Shift — перемкнути останнє слово вручну.\n"
     L"Якщо слово виправлено помилково, одразу натисніть Pause (або двічі Shift): "
     L"слово повернеться і більше не виправлятиметься (список — у exceptions.txt).\n\n"
+    L"У полях для паролів програма нічого не змінює.\n"
     L"Іконка в треї показує поточну мову: UA або EN; сіра — пауза.\n"
     L"Подвійний клік по іконці в треї — пауза/увімкнення.\n"
     L"Програма портативна: налаштування зберігаються поруч з exe.";
@@ -508,6 +550,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     Shell_NotifyIconW(NIM_ADD, &g_nid);
     poll_layout();
 
+    CreateThread(NULL, 0, password_watch_thread, NULL, 0, NULL);
     CreateThread(NULL, 0, hook_thread, NULL, 0, NULL);
 
     MSG m;
