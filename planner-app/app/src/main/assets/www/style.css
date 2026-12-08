@@ -1582,3 +1582,11 @@ body.wk .wk-sticky + .search-f { margin-top: 2px; }
 /* кіт виїжджає з-за краю з нуля і так само ховається повністю */
 /* рух закладено в кадри анімації — без додаткового зсуву */
 @keyframes catPeek { 0% { transform: translateY(100%); } 10% { transform: translateY(0); animation-timing-function: linear; } 86% { transform: translateY(0); animation-timing-function: ease-in; } 100% { transform: translateY(100%); } }
+
+/* «Додати/Зберегти» → галочка */
+.btn { position: relative; }
+.btn .ok-t { display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: opacity .15s, filter .15s; }
+.btn.ok-go { pointer-events: none; }
+.btn.ok-go .ok-t { opacity: 0; filter: blur(4px); }
+.btn .ok-c { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.3); pointer-events: none; }
+.btn.ok-go .ok-c { opacity: 1; transform: scale(1); transition: transform .42s cubic-bezier(.34,1.8,.64,1) .08s, opacity .12s .08s; }

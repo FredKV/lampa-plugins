@@ -1598,6 +1598,19 @@ async function pickDate(p, id, v) {
       go('home'); return r;
     });
     ok(cf.open && cf.cat && !cf.free && cf.closed && cf.n === 1 && !cf.left, 'швидко ввів і натиснув «Додати»: вікно чекає, поки кіт сховається ' + JSON.stringify(cf));
+    const okb = await q.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms));
+      go('shop'); shopAddSheet(); await w(400);
+      $('#sheetBody [data-a=shopAddPlain]').click(); await w(80); // порожня назва — помилка, галочки немає
+      const r = { bad: !$('#sheetBody [data-a=shopAddPlain]').classList.contains('ok-go') && /Додати/.test($('#sheetBody [data-a=shopAddPlain]').textContent) };
+      $('#sfName').value = 'Хліб'; $('#sheetBody [data-a=shopAddPlain]').click(); await w(150);
+      const bt = $('#sheetBody [data-a=shopAddPlain]');
+      r.go = bt.classList.contains('ok-go') && !!bt.querySelector('.ok-c svg'); r.open = $('#sheetWrap').classList.contains('open');
+      r.color = getComputedStyle(bt.querySelector('.ok-c')).color === getComputedStyle(bt).color;
+      await w(600); r.closed = !$('#sheetWrap').classList.contains('open'); r.added = S.shop.some(x => x.name === 'Хліб');
+      go('home'); return r;
+    });
+    ok(okb.bad && okb.go && okb.open && okb.color && okb.closed && okb.added, '«Додати» → галочка кольору тексту, вікно закривається після неї; при помилці напис лишається ' + JSON.stringify(okb));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

@@ -671,7 +671,9 @@ function toast(msg) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
 }
 let sheetOnClose = null;
+let sheetGen = 0; // лічильник відкриттів вікна — щоб відкладене закриття не закрило вже нове вікно
 function openSheet(html, onMount, onClose) {
+  sheetGen++; window.__okBtn = null;
   if (sheetOnClose) { const f = sheetOnClose; sheetOnClose = null; f(); }
   $('#sheetWrap').classList.remove('as-modal');
   $('#sheetBody').innerHTML = html;
@@ -685,6 +687,13 @@ function openSheet(html, onMount, onClose) {
   if (onMount) onMount($('#sheetBody'));
 }
 function closeSheet() {
+  // щойно натиснули «Додати/Зберегти» — спершу показуємо галочку, вікно закриваємо після неї
+  const ob = window.__okBtn;
+  if (ob && ob.isConnected && $('#sheetWrap').classList.contains('open')) {
+    const left = OK_MS - (Date.now() - window.__okAt);
+    if (left > 0) { window.__okBtn = null; const g = sheetGen; setTimeout(() => { if (g === sheetGen) closeSheet(); }, left); return true; }
+  }
+  window.__okBtn = null;
   const ce = $('#catEdit'); if (ce) ce.remove(); // віконце категорії не лишається висіти без форми
   if (!$('#sheetWrap').classList.contains('open')) return false;
   $('#sheetWrap').classList.remove('open');
@@ -746,7 +755,7 @@ const progressBar = (pct, color) => `<div class="progress"><div style="width:${c
 const emptyCard = (icon, text, btn, title) => `<div class="card empty-state"><span class="ic-sq">${typeof LUCIDE !== 'undefined' && LUCIDE[icon] ? lic(icon, 28) : `<span class="big">${icon}</span>`}</span>${title ? `<b>${title}</b>` : ''}<div>${text}</div>${btn ? `<button class="btn sm ink" ${btn.attrs}>${btn.label.replace(/^\+\s*/, '')}</button>` : ''}</div>`;
 
 /** Validates a sheet field; shows a toast and focuses the field on error. */
-function invalid(id, msg) { toast(msg); const el = document.getElementById(id); if (el) { el.classList.add('err'); el.focus(); setTimeout(() => el.classList.remove('err'), 1500); } return true; }
+function invalid(id, msg) { okUndo(); toast(msg); const el = document.getElementById(id); if (el) { el.classList.add('err'); el.focus(); setTimeout(() => el.classList.remove('err'), 1500); } return true; }
 
 /* ---------------- repeating plans/events ---------------- */
 const REPEAT_SHORT = { day: 'щодня', week: 'щотижня', month: 'щомісяця', half: 'раз на пів року', year: 'щороку' };
@@ -941,3 +950,22 @@ window.__onFocus = () => { if (Lock.locked && Lock.bioWant && Lock.bioOn() && !L
   window.addEventListener('resize', set);
   const si = window.__setInsets; window.__setInsets = (t, b) => { si(t, b); requestAnimationFrame(set); };
 })();
+
+/* ---------- кнопки «Додати / Зберегти / Готово»: текст розмивається, вистрибує галочка (колір — як у тексту) ---------- */
+const OK_MS = 460;
+const OK_ACT = /(Save|AddPlain|Add|PasteDo|BuyDo)$/;
+const OK_CK = '<span class="ok-c" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
+function okAnim(b) {
+  if (!b.querySelector(':scope > .ok-t')) { b.__okHtml = b.innerHTML; b.innerHTML = `<span class="ok-t">${b.innerHTML}</span>${OK_CK}`; }
+  b.classList.add('ok-go'); window.__okBtn = b; window.__okAt = Date.now();
+  const g = sheetGen;
+  // дія не закрила вікно (напр. помилка в полі) — повертаємо напис
+  setTimeout(() => { if (g === sheetGen && b.isConnected && $('#sheetWrap').classList.contains('open')) okReset(b); }, 1500);
+}
+function okReset(b) { if (!b || !b.classList.contains('ok-go')) return; b.classList.remove('ok-go'); if (b.__okHtml != null) { b.innerHTML = b.__okHtml; b.__okHtml = null; } }
+function okUndo() { const b = window.__okBtn; if (b && Date.now() - window.__okAt < 600) { window.__okBtn = null; okReset(b); } }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#sheetBody .btn'); if (!b || b.classList.contains('danger') || b.classList.contains('ok-go') || b.disabled) return;
+  if (!OK_ACT.test(b.dataset.a || '') && !/^(Додати|Зберегти|Готово|Створити)(\s|$)/.test(b.textContent.trim())) return;
+  okAnim(b);
+}, true);
