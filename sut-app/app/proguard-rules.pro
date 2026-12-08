@@ -11,3 +11,9 @@
 -dontwarn javax.annotation.**
 -dontwarn org.jetbrains.annotations.**
 -dontwarn kotlin.**
+-dontwarn com.google.auto.value.**
+-dontwarn io.opentelemetry.**
+-dontwarn com.github.victools.**
+-dontwarn java.lang.reflect.AnnotatedType
+-dontwarn java.lang.reflect.AnnotatedParameterizedType
+-dontwarn java.lang.reflect.**
