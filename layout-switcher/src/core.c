@@ -1,6 +1,7 @@
 #include "core.h"
 #include <stdlib.h>
 #include <string.h>
+#include <wctype.h>
 #include "lang_data.h"
 
 #define MAXW 64
@@ -120,6 +121,24 @@ int core_should_switch(Lang cur, const wchar_t *curStr, Lang alt, const wchar_t 
 
     int ra = rank_syms(ma, sa, la);
     int sAlt = score_syms(ma, sa, la);
+    /* Keys that are punctuation here but letters there, at the edge of the word:
+       ",ed" = "був", ";t" = "же", "w." = "цю", "vs;" = "між". A word never starts with , . ; ]
+       so that is treated like punctuation inside; at the end it decides when the bare word is
+       rare or a single letter ("it." = "шею" stays). */
+    if (la > lc && !gc && lc > 0) {
+        wchar_t f = lower(curStr[0]);
+        int lead = sym(mc, f) == 0 && f != L'\'' && f != L'(' && f != L'"' && sym(ma, lower(altStr[0])) != 0;
+        if (lead) gc = 1;
+        else if (ra) {
+            int rc0 = rank_syms(mc, sc, lc);
+            if (lc == 1) {                   /* "w." = "цю", but not "d." = "вю": a common word only */
+                if (ra > 1000) goto rest;
+                if (!(cur == LANG_EN && wcschr(L"aiAI", curStr[0]))) rc0 = 0;
+            }
+            if (!rc0 || (rc0 >= 1000 && (long)ra * 5 <= rc0)) return 1;
+        }
+    }
+rest:
     if (gc || lc == 0) {   /* e.g. "pf;lb": punctuation inside the word in the current layout */
         return ra || (la >= 3 && sAlt < 60);
     }
@@ -205,4 +224,32 @@ void core_set_exceptions(const wchar_t *const *words, int n) {
     ExcTable *t = tab_new((unsigned)n);
     for (int i = 0; i < n; i++) if (words[i][0] && !tab_has(t, words[i])) tab_put(t, dup_lower(words[i]));
     publish(t);
+}
+
+/* The word right before a converted one, typed in the same layout without a break: here
+   the context already says which language is meant, so short words count too
+   ("z yt pyf." -> "я не знаю": "z" alone could be anything). Needs the other-layout word
+   to be a known word, and single letters must be real one-letter words. */
+int core_context_switch(Lang cur, const wchar_t *curStr, Lang alt, const wchar_t *altStr) {
+    Model *mc = model(cur), *ma = model(alt);
+    if (!mc || !ma || cur == alt) return 0;
+    if (core_is_exception(curStr)) return 0;
+    for (int i = 0; curStr[i]; i++) if (iswdigit(curStr[i])) return 0;
+    unsigned char sc[MAXW], sa[MAXW]; int gc, ga, rawc, rawa;
+    int lc = extract(mc, curStr, sc, &gc, &rawc);
+    int la = extract(ma, altStr, sa, &ga, &rawa);
+    if (ga || la < 1 || la < rawa - 1) return 0;
+    if (la == 1) {
+        wchar_t c = 0;
+        for (int i = 0; altStr[i]; i++) if (sym(ma, lower(altStr[i]))) { c = lower(altStr[i]); break; }
+        const wchar_t *ok = alt == LANG_UK ? L"вузіаяєйож" : L"ai";
+        if (!c || !wcschr(ok, c)) return 0;
+    } else {
+        int caps = 1; for (int i = 0; curStr[i]; i++) if (!is_upper(curStr[i]) && curStr[i] != L'\'') caps = 0;
+        if (caps && la <= 3) return 0;
+    }
+    int ra = rank_syms(ma, sa, la);
+    if (!ra) return 0;
+    int rc = (lc && !gc) ? rank_syms(mc, sc, lc) : 0;
+    return !rc || (long)ra * 3 <= rc;
 }

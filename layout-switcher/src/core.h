@@ -9,6 +9,8 @@ void core_init(void);
 /* curStr: the word as it was typed in the current layout; altStr: same keys in the other layout.
    Returns 1 if the word should be retyped in the other layout. */
 int  core_should_switch(Lang cur, const wchar_t *curStr, Lang alt, const wchar_t *altStr);
+/* The word just before a converted one (same layout, only a space between): convert it too? */
+int  core_context_switch(Lang cur, const wchar_t *curStr, Lang alt, const wchar_t *altStr);
 /* User exceptions: words (as typed) that must never be converted.
    Change them from one thread only; any thread may call core_is_exception. */
 void core_add_exception(const wchar_t *word);

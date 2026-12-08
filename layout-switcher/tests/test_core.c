@@ -33,6 +33,15 @@ int main(void) {
     t(L"git", LANG_EN, 0); t(L"localhost", LANG_EN, 0); t(L"Fedir", LANG_EN, 0); t(L"tv", LANG_EN, 0);
     t(L"привіт", LANG_UK, 0); t(L"завжди", LANG_UK, 0); t(L"п'ять", LANG_UK, 0); t(L"рук", LANG_UK, 0);
     t(L"Київ", LANG_UK, 0); t(L"ЗСУ", LANG_UK, 0); t(L"кіт", LANG_UK, 0); t(L"Франківськ", LANG_UK, 0);
+    /* punctuation keys that are letters in Ukrainian, at the edge of a word */
+    t(L",ed", LANG_EN, 1); t(L";t", LANG_EN, 1); t(L"vs;", LANG_EN, 1); t(L"w.", LANG_EN, 1); t(L",j", LANG_EN, 1);
+    t(L"it.", LANG_EN, 0); t(L"d.", LANG_EN, 0); t(L"is,", LANG_EN, 0); t(L"vs.", LANG_EN, 0);
+    /* a short word right before a converted one */
+    { int ok = core_context_switch(LANG_EN, L"z", LANG_UK, L"я") && core_context_switch(LANG_EN, L"d", LANG_UK, L"в") &&
+               core_context_switch(LANG_UK, L"рук", LANG_EN, L"her") && core_context_switch(LANG_UK, L"ф", LANG_EN, L"a") &&
+               !core_context_switch(LANG_EN, L"I", LANG_UK, L"Ш") && !core_context_switch(LANG_EN, L"think", LANG_UK, L"ершті") &&
+               !core_context_switch(LANG_EN, L"r", LANG_UK, L"к");
+      printf("%s context rule\n", ok ? "ok  " : "FAIL"); if (!ok) fails++; }
     core_add_exception(L"ghbdsn"); t(L"ghbdsn", LANG_EN, 0);
     printf("%d failures\n", fails);
     return fails != 0;

@@ -28,6 +28,8 @@ enum { ICON_UA = 0, ICON_EN = 1 };
 #define WM_DOWORK  (WM_APP + 2)
 #define MAXK       48
 #define TAP_MS     400
+#define HIST       3      /* words kept before the current one, for "z yt" -> "я не" */
+#define WTEXT      ((MAXK + 2) * (HIST + 1))
 
 
 typedef struct { DWORD vk, scan; BYTE shift, caps; } Key;
@@ -43,7 +45,7 @@ typedef struct {
 
 typedef struct {
     int backspaces;
-    WCHAR text[MAXK + 1];
+    WCHAR text[WTEXT];
     int termKind; DWORD termVk; WCHAR termCh;   /* 0 none, 1 virtual key, 2 character */
     HKL switchTo; HWND fg;
     WCHAR exception[MAXK + 1];
@@ -65,6 +67,7 @@ static int g_fgExcluded;         /* UI thread: is the active program excluded */
 /* hook-thread state */
 static Key g_cur[MAXK]; static int g_curN;
 static Record g_last; static int g_lastValid;
+static Record g_hist[HIST]; static int g_histN;   /* words typed just before g_last, oldest first */
 static HWND g_lastFg;
 static volatile LONG g_uiaPassword;   /* set by the UI Automation watcher thread */
 static int g_shiftClean, g_shiftHeld; static DWORD g_lastTap;
@@ -105,7 +108,7 @@ static int is_word_char(WCHAR c) {
     return c && (IsCharAlphaW(c) || c == L'\'' || c == 0x2019 || c == 0x2BC);
 }
 
-static void reset_all(void) { g_curN = 0; g_lastValid = 0; }
+static void reset_all(void) { g_curN = 0; g_lastValid = 0; g_histN = 0; }
 
 static void keys_to_str(const Key *keys, int n, HKL hkl, WCHAR *out) {
     int j = 0;
@@ -279,7 +282,7 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
         reset_all(); return CallNextHookEx(NULL, code, wp, lp);
     }
     if (vk == VK_BACK) {
-        if (g_curN > 0) g_curN--; else g_lastValid = 0;
+        if (g_curN > 0) g_curN--; else { g_lastValid = 0; g_histN = 0; }
         return CallNextHookEx(NULL, code, wp, lp);
     }
 
@@ -303,6 +306,11 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
 
     /* the word has ended */
     if (g_curN == 0) { g_lastValid = 0; return CallNextHookEx(NULL, code, wp, lp); }
+    /* the previous word, left as typed and followed by a space, joins the history */
+    if (g_lastValid && !g_last.converted && g_last.hasTerm && g_last.termVk == VK_SPACE) {
+        if (g_histN == HIST) { memmove(g_hist, g_hist + 1, sizeof(Record) * (HIST - 1)); g_histN--; }
+        g_hist[g_histN++] = g_last;
+    } else g_histN = 0;
     Record *r = &g_last;
     if (!fill_record(r, fg)) { reset_all(); return CallNextHookEx(NULL, code, wp, lp); }
     g_curN = 0; g_lastValid = 1;
@@ -312,8 +320,21 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
     for (int i = 0; r->curStr[i]; i++) if (iswdigit(r->curStr[i])) hasDigit = 1;
     if (!hasDigit && core_should_switch(lang_of(r->hklCur), r->curStr, lang_of(r->hklAlt), r->altStr)) {
         Work w; ZeroMemory(&w, sizeof w);
-        w.backspaces = (int)wcslen(r->curStr);          /* the terminator was swallowed */
-        wcscpy(w.text, r->altStr);
+        /* short words just before it, typed in the same wrong layout, are fixed too */
+        int from = g_histN;
+        while (from > 0) {
+            const Record *h = &g_hist[from - 1];
+            if (h->hklCur != r->hklCur || h->hklAlt != r->hklAlt ||
+                !core_context_switch(lang_of(h->hklCur), h->curStr, lang_of(h->hklAlt), h->altStr)) break;
+            from--;
+        }
+        for (int i = from; i < g_histN; i++) {
+            w.backspaces += (int)wcslen(g_hist[i].curStr) + 1;
+            wcscat(w.text, g_hist[i].altStr); wcscat(w.text, L" ");
+        }
+        g_histN = 0;
+        w.backspaces += (int)wcslen(r->curStr);         /* the terminator was swallowed */
+        wcscat(w.text, r->altStr);
         set_term(&w, r, 1);
         w.switchTo = r->hklAlt; w.fg = fg;
         r->converted = 1; r->autoConv = 1;
@@ -361,8 +382,8 @@ static void do_work(Work *w) {
         PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, 0, (LPARAM)w->switchTo);
         if (target != w->fg) PostMessageW(w->fg, WM_INPUTLANGCHANGEREQUEST, 0, (LPARAM)w->switchTo);
     }
-    INPUT in[2 * (MAXK * 2 + 4)]; int n = 0;
-    for (int i = 0; i < w->backspaces && i < MAXK + 1; i++) add_key(in, &n, VK_BACK, 0, 0);
+    INPUT in[2 * (WTEXT * 2 + 4)]; int n = 0;
+    for (int i = 0; i < w->backspaces && i < WTEXT; i++) add_key(in, &n, VK_BACK, 0, 0);
     for (int i = 0; w->text[i]; i++) add_key(in, &n, 0, w->text[i], 1);
     if (w->termKind == 1) add_key(in, &n, (WORD)w->termVk, 0, 0);
     else if (w->termKind == 2) add_key(in, &n, 0, w->termCh, 1);
