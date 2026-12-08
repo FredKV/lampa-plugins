@@ -1334,7 +1334,7 @@ details.card.fold { padding: 16px; }
 .mv-where b { font-size: 15px; font-weight: 500; }
 .mv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .mv-chips .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 13px; }
-.st-claude { display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px; }
+.st-about b.st-claude { color: #D97757; font-weight: 700; }
 
 /* ---------- шрифт e-Ukraine (© Мінцифри, CC BY 4.0) — вмикається в Налаштуваннях ---------- */
 @font-face { font-family: "LAD e-Ukraine"; src: url("fonts/e-Ukraine-Regular.otf") format("opentype"); font-weight: 400; font-display: swap; }

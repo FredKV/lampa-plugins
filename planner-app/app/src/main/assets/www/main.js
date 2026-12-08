@@ -118,7 +118,7 @@ function settingsSheet(sub) {
       ${stRow(stTone('gem', 'sparkles'), 'ШІ для ЛАД', stChev(aiSummary()), 'data-a="stOpen" data-v="ai"')}
       ${Bridge && Bridge.pickBackup ? stRow(stTone('backup', 'cloud-upload'), 'Автокопія', stChev(Bridge.hasBackup() ? 'Щотижня' : 'Вимк.'), 'data-a="stOpen" data-v="backup"') : ''}
       ${stRow(stTone('data', 'database'), 'Дані', stChev(), 'data-a="stOpen" data-v="data"')}</div>
-    <div class="st-about"><b>ЛАД${appVersion() ? ' ' + esc(appVersion()) : ''}</b><br>Автор: Федір Кавінський · створено з <span class="st-claude">${CLAUDE_IC.replace('width="22" height="22"', 'width="14" height="14"')}Claude</span>${s.font === 'eu' ? '<br>Шрифт e-Ukraine © Мінцифри, CC BY 4.0' : ''}</div>
+    <div class="st-about"><b>ЛАД${appVersion() ? ' ' + esc(appVersion()) : ''}</b><br>Автор: Федір Кавінський<br>Створено з <b class="st-claude">Claude</b>${s.font === 'eu' ? '<br>Шрифт e-Ukraine © Мінцифри, CC BY 4.0' : ''}</div>
   </div>`, null, onClose);
 }
 SEG_HOOKS.stAi = v => { S.settings.ai = v; save(); settingsSheet('ai'); toast(v === 'claude' ? 'Спершу питатиму Claude' : 'Спершу питатиму Gemini'); };
