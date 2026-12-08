@@ -651,12 +651,17 @@ static void poll_layout(void) {
     if (fg) {
         WCHAR cls[64] = L"";
         GetClassNameW(fg, cls, 64);
-        /* the taskbar/tray itself is focused while the user clicks the icon: keep the last language */
-        if (wcscmp(cls, L"Shell_TrayWnd") && wcscmp(cls, L"NotifyIconOverflowWindow") && fg != g_wnd) {
+        WCHAR exe[64]; exe_of_window(fg, exe, 64);
+        /* While the user clicks the tray icon, focus is on Windows' own shell (taskbar, the
+           Windows 11 hidden-icons panel, desktop, Alt+Tab...), which all belong to explorer.exe.
+           Ignore those and keep the last real program; real File Explorer windows still count. */
+        int shell = fg == g_wnd || !wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"NotifyIconOverflowWindow") ||
+                    (!lstrcmpiW(exe, L"explorer.exe") && wcscmp(cls, L"CabinetWClass"));
+        if (!shell && exe[0]) {
             int l = lang_of(fg_layout(fg));
             if (l == LANG_EN) g_langIcon = ICON_EN;
             else if (l == LANG_UK) g_langIcon = ICON_UA;
-            exe_of_window(fg, g_menuApp, 64);
+            lstrcpynW(g_menuApp, exe, 64);
             g_fgExcluded = app_excluded(g_menuApp);
         }
     }
@@ -673,7 +678,8 @@ static void show_menu(HWND w) {
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     if (g_menuApp[0]) {
         WCHAR t[128];
-        swprintf(t, 128, L"Вимкнути в «%ls»", g_menuApp);
+        if (!lstrcmpiW(g_menuApp, L"explorer.exe")) swprintf(t, 128, L"Вимкнути в Провіднику Windows (explorer.exe)");
+        else swprintf(t, 128, L"Вимкнути в «%ls»", g_menuApp);
         AppendMenuW(m, MF_STRING | (app_excluded(g_menuApp) ? MF_CHECKED : 0), ID_APP_TOGGLE, t);
     }
     AppendMenuW(m, MF_STRING, ID_APPS_EDIT, L"Програми-виключення…");
