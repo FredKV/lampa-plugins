@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
@@ -265,8 +266,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val monthsGen = arrayOf("січня", "лютого", "березня", "квітня", "травня", "червня",
-        "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
+    private fun daysWord(n: Long): String {
+        val m10 = n % 10; val m100 = n % 100
+        return when {
+            m10 == 1L && m100 != 11L -> "день"
+            m10 in 2..4 && m100 !in 12..14 -> "дні"
+            else -> "днів"
+        }
+    }
 
     private fun longDate(d: LocalDate) = String.format("%02d.%02d.%d", d.dayOfMonth, d.monthValue, d.year)
 
@@ -278,12 +285,12 @@ class MainActivity : AppCompatActivity() {
         var active = 0
         sheet { box, d ->
             box.addView(ui.text("Період", 22, ui.ink, ui.head))
-            val fields = ui.hbox()
             val labels = arrayOfNulls<TextView>(2)
             val boxes = arrayOfNulls<LinearLayout>(2)
             val dayP = NumberPicker(this)
             val monP = NumberPicker(this)
             val yearP = NumberPicker(this)
+            val daysText = ui.text("", 13, ui.ink2).apply { gravity = Gravity.CENTER }
             fun cur() = if (active == 0) a else b
             fun paint() {
                 for (i in 0..1) {
@@ -292,6 +299,8 @@ class MainActivity : AppCompatActivity() {
                         else ui.round(ui.chip, 16)
                     labels[i]!!.text = longDate(if (i == 0) a else b)
                 }
+                val n = Math.abs(ChronoUnit.DAYS.between(a, b)) + 1
+                daysText.text = "$n " + daysWord(n)
             }
             fun load() {
                 val c = cur()
@@ -307,38 +316,50 @@ class MainActivity : AppCompatActivity() {
                 if (active == 0) a = nd else b = nd
                 paint()
             }
+            // Підписи «Від» і «До» — над картками, поза ними
+            val heads = ui.hbox()
+            val cards = ui.hbox()
+            val dashW = ui.dp(28)
             for (i in 0..1) {
-                // Підпис над полем, у полі — тільки дата
-                val col = ui.vbox()
-                col.addView(ui.text(if (i == 0) "Від" else "До", 13, ui.ink3, ui.medium).apply {
+                if (i == 1) {
+                    heads.addView(View(this), ui.lp(dashW, 1))
+                    cards.addView(ui.text("—", 18, ui.ink3).apply { gravity = Gravity.CENTER }, ui.lp(dashW, ui.WRAP))
+                }
+                heads.addView(ui.text(if (i == 0) "Від" else "До", 13, ui.ink3, ui.medium).apply {
                     gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.dp(6))
-                })
-                val f = ui.vbox().apply { setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13)) }
-                val v = ui.text("", 15, ui.ink, ui.bold).apply { gravity = Gravity.CENTER; with(ui) { lines(1) } }
+                }, ui.lp(0, ui.WRAP, weight = 1f))
+                val f = ui.vbox().apply { gravity = Gravity.CENTER; setPadding(ui.dp(10), ui.dp(15), ui.dp(10), ui.dp(15)) }
+                val v = ui.text("", 17, ui.ink, ui.bold).apply { gravity = Gravity.CENTER; with(ui) { lines(1) } }
                 f.addView(v)
                 f.setOnClickListener { active = i; paint(); load() }
-                col.addView(f)
                 labels[i] = v; boxes[i] = f
-                fields.addView(col, ui.lp(0, ui.WRAP, l = if (i == 1) 10 else 0, weight = 1f))
+                cards.addView(f, ui.lp(0, ui.WRAP, weight = 1f))
             }
-            box.addView(fields, ui.lp(t = 14))
+            box.addView(heads, ui.lp(t = 16))
+            box.addView(cards)
 
             dayP.minValue = 1; dayP.maxValue = 31
-            monP.minValue = 1; monP.maxValue = 12; monP.displayedValues = monthsGen
+            monP.minValue = 1; monP.maxValue = 12; monP.displayedValues = Array(12) { String.format("%02d", it + 1) }
             yearP.minValue = 2020; yearP.maxValue = today.year + 1
             yearP.wrapSelectorWheel = false
+            // Барабан: замість ліній — світла смуга під вибраним рядком
+            val wheelBox = FrameLayout(this)
+            wheelBox.addView(View(this).apply { background = ui.round(ui.chip, 14) },
+                FrameLayout.LayoutParams(ui.MATCH, ui.dp(50), Gravity.CENTER_VERTICAL))
             val wheels = ui.hbox().apply { gravity = Gravity.CENTER }
-            listOf(dayP to 0.8f, monP to 1.6f, yearP to 1f).forEach { (p, w) ->
+            listOf(dayP, monP, yearP).forEach { p ->
                 p.descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
                 if (Build.VERSION.SDK_INT >= 29) {
                     p.textColor = ui.ink
-                    p.textSize = ui.dp(19).toFloat()
-                    p.selectionDividerHeight = ui.dp(1)
+                    p.textSize = ui.dp(21).toFloat()
+                    p.selectionDividerHeight = 0
                 }
                 p.setOnValueChangedListener { _, _, _ -> store() }
-                wheels.addView(p, ui.lp(0, ui.WRAP, weight = w))
+                wheels.addView(p, ui.lp(0, ui.WRAP, weight = 1f))
             }
-            box.addView(wheels, ui.lp(t = 10))
+            wheelBox.addView(wheels, FrameLayout.LayoutParams(ui.MATCH, ui.WRAP))
+            box.addView(wheelBox, ui.lp(t = 12))
+            box.addView(daysText, ui.lp(t = 6))
             paint(); load()
 
             val btns = ui.hbox()
