@@ -1,8 +1,7 @@
 package ua.sut.app
 
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.models.beta.AnthropicBeta
-import com.anthropic.models.beta.messages.MessageCreateParams
+import com.anthropic.models.messages.MessageCreateParams
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -74,13 +73,11 @@ object Ai {
         val client = AnthropicOkHttpClient.builder().apiKey(key).build()
         try {
             val params = MessageCreateParams.builder()
-                .model("claude-opus-5-5")
-                .maxTokens(16000L)
-                .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-                .fallbacksDefault()
+                .model("claude-haiku-5-5") // найдешевша модель — для короткого підсумку цього досить
+                .maxTokens(1024L)
                 .addUserMessage(prompt)
                 .build()
-            val msg = client.beta().messages().create(params)
+            val msg = client.messages().create(params)
             val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("").trim()
             return text.ifEmpty { throw RuntimeException("Claude: порожньо") }
         } finally {

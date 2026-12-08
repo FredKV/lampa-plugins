@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var from: LocalDate = Dates.today()
     private var to: LocalDate = Dates.today()
     private var profile: String? = null
+    private var othersOpen = false
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importUri(uri)
@@ -394,8 +395,15 @@ class MainActivity : AppCompatActivity() {
             content.addView(ui.group(on.map { chatRow(it) }))
         }
         if (off.isNotEmpty()) {
-            content.addView(ui.section("Інші чати"))
-            content.addView(ui.group(off.map { chatRow(it) }))
+            val h = ui.hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                setOnClickListener { othersOpen = !othersOpen; render() }
+            }
+            h.addView(ui.section("Інші чати · ${off.size}").apply { setPadding(ui.dp(22), ui.dp(18), ui.dp(6), ui.dp(8)) })
+            h.addView(ui.icon(if (othersOpen) R.drawable.ic_down else R.drawable.ic_right, ui.ink3, 16).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(10) })
+            content.addView(h)
+            if (othersOpen) content.addView(ui.group(off.map { chatRow(it) }))
         }
         if (chats.isEmpty()) {
             content.addView(ui.text("Групи зʼявляться з першим сповіщенням\nабо після завантаження історії", 14, ui.ink3).apply {
