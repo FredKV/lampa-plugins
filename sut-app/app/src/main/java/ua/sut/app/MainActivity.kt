@@ -268,7 +268,7 @@ class MainActivity : AppCompatActivity() {
     private val monthsGen = arrayOf("січня", "лютого", "березня", "квітня", "травня", "червня",
         "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
 
-    private fun longDate(d: LocalDate) = "${d.dayOfMonth} ${monthsGen[d.monthValue - 1]} ${d.year}"
+    private fun longDate(d: LocalDate) = String.format("%02d.%02d.%d", d.dayOfMonth, d.monthValue, d.year)
 
     /** Вибір періоду барабаном: поле «Від» або «До», під ним день, місяць і рік. */
     private fun pickRange() {
