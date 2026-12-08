@@ -25,10 +25,10 @@ class NotifListener : NotificationListenerService() {
             // Загальні сповіщення самого месенджера («WhatsApp: 3 повідомлення з 2 чатів»)
             if (p.chat.isBlank() || p.chat.equals(Apps.label(app), true)) return
             val db = Db.get(this)
-            if (db.ingest(app, p.chat, p.msgs) > 0) {
-                val chat = db.chat(Db.chatKey(app, p.chat))
-                if (chat != null && chat.enabled && Profiles.fast(chat.profile)) Sched.soon(this)
-            }
+            val chat = db.upsertChat(app, p.chat, null)
+            if (!chat.enabled) return
+            Engine.process(this, chat, p.msgs.map { Engine.In(it.first, it.second, it.third) }, Prefs(this).notify)
+            if (System.currentTimeMillis() % 50 == 0L) db.cleanupSeen()
         } catch (_: Throwable) {
             // Ніколи не падаємо через чуже сповіщення
         }

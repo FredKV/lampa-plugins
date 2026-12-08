@@ -1,7 +1,8 @@
 package ua.sut.app
 
+import java.time.Instant
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import java.time.ZoneId
 
 data class Chat(
     val key: String,
@@ -9,79 +10,44 @@ data class Chat(
     val title: String,
     val enabled: Boolean,
     val lastSeen: Long,
-    val today: Int,
-    val manual: Boolean = false,
-    val profile: String = Profiles.SCHOOL,
-    val note: String = "",
+    val profile: String,
 )
 
 data class Msg(val id: Long, val chatKey: String, val sender: String, val text: String, val ts: Long)
 
-data class Item(
+/** Одна подія з чату. ts — перше повідомлення, lastTs — останнє повторення (стан «досі на ремонті»). */
+data class Event(
     val id: Long,
     val chatKey: String,
     val chatTitle: String,
-    val app: String,
+    val profile: String,
     val category: String,
-    val title: String,
-    val details: String,
-    val deadline: String?,
-    val createdAt: Long,
+    val branch: String,
+    val sender: String,
+    val text: String,
+    val ts: Long,
+    val lastTs: Long,
     val done: Boolean,
+    val note: String,
 )
 
-/** Одна знахідка від AI, ще не збережена. */
-data class Found(
-    val chat: String,
-    val category: String,
-    val title: String,
-    val details: String,
-    val deadline: String?,
-    val updateOf: Long?,
-    /** Коли це сталося / вирішили (YYYY-MM-DD), якщо відомо. */
-    val date: String? = null,
-    /** Справа update_of вирішена (техніку відремонтовали, світло відновили…). */
-    val resolved: Boolean = false,
-)
-
-/** Тип групи: що в ній шукати. */
+/** Тип групи. */
 object Profiles {
-    const val SCHOOL = "school"
-    const val TRANSPORT = "transport"
-    const val INCIDENT = "incident"
-    const val CUSTOM = "custom"
+    const val MECH = "mech"
+    const val ENG = "eng"
+    val all = listOf(MECH, ENG)
 
-    val all = listOf(SCHOOL, TRANSPORT, INCIDENT, CUSTOM)
+    fun label(p: String) = if (p == ENG) "Головні інженери" else "Механізми"
+    fun short(p: String) = if (p == ENG) "Інженери" else "Механізми"
 
-    fun label(p: String) = when (p) {
-        TRANSPORT -> "🚚 Техніка й транспорт"
-        INCIDENT -> "⚡ Аварії та ДТП"
-        CUSTOM -> "✏️ Свої правила"
-        else -> "🏫 Школа"
-    }
-
-    fun hint(p: String) = when (p) {
-        TRANSPORT -> "Що зламалось, на які роботи вплинуло, що скасували чи перенесли, коли техніка повернулась у роботу"
-        INCIDENT -> "ДТП, пошкоджені опори й лінії: що, де, номер опори / лінії / ТП, наслідки, хто виїхав, коли відновили"
-        CUSTOM -> "Опишіть своїми словами, що вам важливо в цій групі"
-        else -> "Гроші, що принести, збори й події, зміни розкладу"
-    }
-
-    /** Робочі групи аналізуються швидше (менше чекаємо тиші). */
-    fun fast(p: String) = p == TRANSPORT || p == INCIDENT
-
-    /** Інструкція для AI щодо групи цього типу. */
-    fun prompt(p: String) = when (p) {
-        TRANSPORT -> "робоча група «техніка й транспорт». Шукай: поломки техніки й транспорту (що саме, держномер / назва, де, причина, " +
-            "на які роботи / бригади / обʼєкти це впливає) — category breakdown; скасовані або перенесені роботи, виїзди, рейси — category cancel; " +
-            "техніку відремонтовано / повернули в роботу — category resolved. Ігноруй жарти, флуд, особисті розмови."
-        INCIDENT -> "робоча група головних інженерів. Шукай: ДТП, пошкодження опор, ліній, ТП, обриви, пожежі, аварійні відключення — category incident " +
-            "(що сталося, точне місце / адреса / населений пункт, номер опори, лінії (ПЛ), ТП / підстанції, наслідки: кого / скільки знеструмлено, " +
-            "хто винуватець або чий транспорт, яка бригада виїхала, орієнтовний час відновлення); відновлення живлення, заміна опори, ліквідація аварії — " +
-            "category resolved. Кожен окремий випадок — окремий запис. Ігноруй обговорення без нових фактів."
-        CUSTOM -> "група з особливими правилами — див. вказівки до неї."
-        else -> "шкільна / батьківська група. Шукай: здати гроші (сума, на що, кому / картка, до якого числа) — money; щось принести, віднести, " +
-            "купити, підписати — bring; збори, екскурсії, свята — event; зміни розкладу, скасовані уроки, карантин, канікули — info."
+    /** Тип за назвою групи; null — не схоже на жодну. */
+    fun guess(title: String): String? {
+        val t = title.lowercase()
+        return when {
+            "механ" in t || "транспорт" in t || "техн" in t -> MECH
+            "інженер" in t || "инженер" in t -> ENG
+            else -> null
+        }
     }
 }
 
@@ -119,70 +85,52 @@ object Apps {
 }
 
 object Categories {
-    /** Шкільні категорії (їх можна вимикати в налаштуваннях). */
-    val all = listOf("money", "bring", "event", "info")
-    /** Робочі категорії. */
-    val work = listOf("breakdown", "cancel", "incident", "resolved")
-    val every = all + work
+    const val BREAKDOWN = "breakdown"
+    const val CANCEL = "cancel"
+    const val INCIDENT = "incident"
+    const val RESOLVED = "resolved"
 
     fun emoji(c: String) = when (c) {
-        "money" -> "💰"
-        "bring" -> "🎒"
-        "event" -> "📅"
-        "breakdown" -> "🔧"
-        "cancel" -> "⛔"
-        "incident" -> "🚨"
-        "resolved" -> "✅"
-        else -> "📢"
+        BREAKDOWN -> "🔧"
+        CANCEL -> "⛔"
+        INCIDENT -> "⚠️"
+        RESOLVED -> "✅"
+        else -> "•"
     }
 
     fun label(c: String) = when (c) {
-        "money" -> "Гроші"
-        "bring" -> "Принести / віднести"
-        "event" -> "Події та збори"
-        "breakdown" -> "Поломки"
-        "cancel" -> "Скасовано / перенесено"
-        "incident" -> "Аварії, ДТП"
-        "resolved" -> "Відновлено / відремонтовано"
-        else -> "Зміни розкладу, оголошення"
+        BREAKDOWN -> "Поломка"
+        CANCEL -> "Відміна робіт"
+        INCIDENT -> "Пошкодження мережі"
+        RESOLVED -> "Відновлено"
+        else -> c
     }
 }
 
 object Dates {
-    val ISO: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val months = arrayOf(
         "січня", "лютого", "березня", "квітня", "травня", "червня",
         "липня", "серпня", "вересня", "жовтня", "листопада", "грудня",
     )
     private val days = arrayOf("понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя")
-    private val daysShort = arrayOf("пн", "вт", "ср", "чт", "пт", "сб", "нд")
 
     fun today(): LocalDate = LocalDate.now()
+
+    fun day(ts: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
 
     fun long(d: LocalDate) =
         days[d.dayOfWeek.value - 1].replaceFirstChar { it.uppercase() } + ", " + d.dayOfMonth + " " + months[d.monthValue - 1]
 
-    fun dayMonth(d: LocalDate) = "${d.dayOfMonth} ${months[d.monthValue - 1]}"
+    fun dm(d: LocalDate) = String.format("%02d.%02d", d.dayOfMonth, d.monthValue)
 
-    fun parse(s: String?): LocalDate? = try {
-        if (s.isNullOrBlank()) null else LocalDate.parse(s.trim(), ISO)
-    } catch (_: Exception) {
-        null
+    fun hm(ts: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = Instant.ofEpochMilli(ts).atZone(zone)
+        return String.format("%02d:%02d", t.hour, t.minute)
     }
 
-    /** Текст плашки дедлайну: «сьогодні», «завтра», «до пт, 11.12». */
-    fun chip(deadline: LocalDate, today: LocalDate = today()): String {
-        val diff = java.time.temporal.ChronoUnit.DAYS.between(today, deadline)
-        return when {
-            diff < 0 -> "минуло " + String.format("%02d.%02d", deadline.dayOfMonth, deadline.monthValue)
-            diff == 0L -> "сьогодні"
-            diff == 1L -> "завтра"
-            else -> "до " + daysShort[deadline.dayOfWeek.value - 1] + ", " +
-                String.format("%02d.%02d", deadline.dayOfMonth, deadline.monthValue)
-        }
-    }
+    fun start(d: LocalDate, zone: ZoneId = ZoneId.systemDefault()) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+    fun end(d: LocalDate, zone: ZoneId = ZoneId.systemDefault()) = start(d.plusDays(1), zone) - 1
 
-    /** Червона плашка, якщо дедлайн завтра або раніше. */
-    fun urgent(deadline: LocalDate, today: LocalDate = today()) =
-        !deadline.isAfter(today.plusDays(1))
+    /** «08.12» або «01.12–08.12». */
+    fun range(from: LocalDate, to: LocalDate) = if (from == to) dm(from) else dm(from) + "–" + dm(to)
 }

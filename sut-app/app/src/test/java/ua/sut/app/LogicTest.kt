@@ -8,81 +8,68 @@ import org.junit.Test
 import java.time.LocalDate
 
 class LogicTest {
-    private val cats = Categories.all
+    private val M = Profiles.MECH
+    private val E = Profiles.ENG
 
-    @Test fun parsesItems() {
-        val json = """{"items":[
-          {"chat":"5-Б Батьки","category":"money","title":"Здати 350 грн","details":"На картку Олені","deadline":"2026-12-11","update_of":null},
-          {"chat":"5-Б Клас","category":"weird","title":"Канікули з 24.12","details":"","deadline":null,"update_of":7},
-          {"chat":"x","category":"bring","title":"","details":"порожній заголовок — пропустити"}
-        ]}"""
-        val r = Prompt.parse(json, cats)
-        assertEquals(2, r.size)
-        assertEquals("money", r[0].category)
-        assertEquals("2026-12-11", r[0].deadline)
-        assertNull(r[0].updateOf)
-        assertEquals("info", r[1].category)
-        assertEquals(7L, r[1].updateOf)
-        assertNull(r[1].deadline)
+    @Test fun mechanismsRoutineIsIgnored() {
+        listOf(
+            "Галич ТЗ виділено.", "Рожнятів ТЗ справні", "Снятин виїзд ТЗ згідно заявок",
+            "Надвірнянська СЕЕМ\nТЗ забезпечені", "Коломия Р тз забезпечені", "Тлумач - справні.",
+        ).forEach { assertNull(it, Rules.classify(M, it)) }
     }
 
-    @Test fun parsesFencedAndBadJson() {
-        assertEquals(1, Prompt.parse("```json\n[{\"title\":\"A\",\"category\":\"bring\"}]\n```", cats).size)
-        assertTrue(Prompt.parse("not json", cats).isEmpty())
-        assertTrue(Prompt.parse("{\"items\":[]}", cats).isEmpty())
-        assertTrue(Prompt.parse("[{\"title\":\"A\",\"category\":\"money\"}]", listOf("bring")).isEmpty())
+    @Test fun mechanismsBreakdownsAndCancels() {
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Долинська СЕЕМ.на ремонті Львів-2,решту ТЗ справні"))
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Косівська СЕЕМ вийшов з ладу бригадний автомобіль ВДЕМ-1"))
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Рогатинська СЕЕМ Після ДТП зупинився БКМ, можливо надовго"))
+        assertEquals(Categories.CANCEL, Rules.classify(M, "Городенка через відсутність БКМ відміняються роботи по заміні опор по ТУ.Решта ТЗ виділено."))
+        assertEquals(Categories.CANCEL, Rules.classify(M, "Тлумач на завтра зриваються роботи по заміні опори ТП-42Л2с.Остриня"))
+        assertEquals(Categories.CANCEL, Rules.classify(M, "Яремче на ремонт став екскаватор, на вівторок заплановані роботи, немає чим робити"))
+        assertEquals(Categories.RESOLVED, Rules.classify(M, "Долина Т-150 відремонтовано"))
     }
 
-    @Test fun badDeadlineBecomesNull() {
-        val r = Prompt.parse("""[{"title":"A","category":"event","deadline":"пятниця"}]""", cats)
-        assertNull(r[0].deadline)
+    @Test fun engineersThirdPartyDamage() {
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "Коломийська РСЕЕМ в наслідок ДТП збито опору 238 Л-3 від КТП-15 с.Перерів."))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "Надвірнянська СЕЕМ, вантажним автомобілем MAN збито опору з підкосом"))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "Городенка  при проведенні сільськогосподарських робіт пошкоджена опора"))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "На ПЛ-10 кВ пр. Верхня збили опору #114 в наслідок польових робіт"))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "Вкрали провід на ПЛ-0,4 кВ Л-2 від ТП-12"))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "ТП-84 л1 с.Брошнів сторонніми особами при зрізанні дерева обірвано проводи"))
+        assertEquals(Categories.RESOLVED, Rules.classify(E, "Л-2 ТП-175 замінено опори увімкнено під напругу 16:53"))
+        assertNull(Rules.classify(E, "Яремчанська СЕЕМ пошкодився трансформатор 160 кВА на КТП-19"))
+        assertNull(Rules.classify(E, "Інформація для головних інженерів: нарада о 10:00"))
     }
 
-    @Test fun choosesNewestStableFlash() {
-        val names = listOf(
-            "gemini-2.5-flash", "gemini-3.0-flash-preview", "gemini-3.0-flash", "gemini-3.0-flash-lite",
-            "gemini-3.0-flash-image", "gemini-3.0-pro", "gemini-3.0-flash-tts", "text-embedding-004",
-        )
-        assertEquals("gemini-3.0-flash", Gemini.chooseModel(names))
-        assertEquals("gemini-flash-latest", Gemini.chooseModel(listOf("gemini-flash-latest", "gemini-pro-latest")))
-        assertNull(Gemini.chooseModel(listOf("gemini-3.0-pro")))
+    @Test fun branchFromTextOrSender() {
+        assertEquals("Долина", Rules.branch("Долинська СЕЕМ.на ремонті Львів-2", "Ігор"))
+        assertEquals("Снятин", Rules.branch("По Снятинській СЕЕМ внаслідок ДТП збита опора", ""))
+        assertEquals("Верховина", Rules.branch("на ремонті ЗІЛ-131", "Сєдіков Верховина"))
+        assertEquals("Коломия", Rules.branch("Коломия Р тз забезпечені", ""))
+        assertEquals("", Rules.branch("Збито опору", "Андрій"))
     }
 
-    @Test fun deadlineChips() {
-        val t = LocalDate.of(2026, 12, 7) // понеділок
-        assertEquals("сьогодні", Dates.chip(t, t))
-        assertEquals("завтра", Dates.chip(t.plusDays(1), t))
-        assertEquals("до пт, 11.12", Dates.chip(t.plusDays(4), t))
-        assertTrue(Dates.urgent(t.plusDays(1), t))
-        assertFalse(Dates.urgent(t.plusDays(2), t))
+    @Test fun repeatsAreSimilar() {
+        assertTrue(Rules.similar("Яремче ТЗ забезпечені на ремонті ГАЗ 66 ямобур", "Яремче ТЗ забезпечені на ремонті ГАЗ ямобур") >= 0.5)
+        assertTrue(Rules.similar("Долинська СЕЕМ.на ремонті Львів-2", "Косівська СЕЕМ вийшов з ладу БКМ") < 0.5)
     }
 
-    @Test fun quietHoursAcrossMidnight() {
-        assertTrue(Prefs.inRange(23 * 60, 22 * 60, 7 * 60))
-        assertTrue(Prefs.inRange(3 * 60, 22 * 60, 7 * 60))
-        assertFalse(Prefs.inRange(12 * 60, 22 * 60, 7 * 60))
-        assertTrue(Prefs.inRange(13 * 60, 12 * 60, 14 * 60))
+    @Test fun guessesGroupType() {
+        assertEquals(M, Profiles.guess("Механізми"))
+        assertEquals(E, Profiles.guess("Головні Інженери АТ"))
+        assertNull(Profiles.guess("Сімʼя"))
     }
 
-    @Test fun titlesAndSenders() {
-        assertEquals("5-Б Батьки", Extract.cleanTitle("5-Б Батьки (12 повідомлень)"))
-        assertEquals("Батьки 5-Б", Extract.groupFromTitle("Олена @ Батьки 5-Б"))
-        assertEquals("Олена" to "Здаємо по 350", Extract.splitSender("Олена: Здаємо по 350"))
-        assertTrue(Extract.isService("5 нових повідомлень"))
-        assertTrue(Extract.isService("12 messages from 3 chats"))
-        assertFalse(Extract.isService("Завтра принести фарби"))
-    }
-
-    @Test fun workCategoriesAndResolved() {
-        val r = Prompt.parse("""{"items":[
-          {"chat":"Механізми","category":"breakdown","title":"Зламався КрАЗ","date":"2026-12-05"},
-          {"chat":"Механізми","category":"resolved","title":"КрАЗ відремонтовано","update_of":4,"resolved":true}
-        ]}""", listOf("bring"))
-        assertEquals(2, r.size)
-        assertEquals("breakdown", r[0].category)
-        assertEquals("2026-12-05", r[0].date)
-        assertTrue(r[1].resolved)
-        assertEquals(4L, r[1].updateOf)
+    @Test fun shareAllGroupsByDay() {
+        val z = java.time.ZoneId.systemDefault()
+        val d = LocalDate.of(2026, 12, 7)
+        val t = d.atTime(8, 25).atZone(z).toInstant().toEpochMilli()
+        val e = Event(1, "whatsapp:Механізми", "Механізми", M, Categories.BREAKDOWN, "Долина", "Ігор",
+            "на ремонті Львів-2", t, t, false, "")
+        val s = Share.all(listOf(e), d.minusDays(6), d) { Dates.day(it.lastTs) }
+        assertTrue(s.startsWith("Механізми · 01.12–07.12 · 1 подія"))
+        assertTrue(s.contains("— Понеділок, 7 грудня —"))
+        assertTrue(s.contains("🔧 Поломка · Долина\n08:25 · Ігор\nна ремонті Львів-2"))
+        assertTrue(Share.one(e).contains("07.12.2026 08:25"))
     }
 
     @Test fun importsWhatsAppAndroid() {
@@ -135,47 +122,17 @@ class LogicTest {
         assertEquals("", Importer.titleFromFile("_chat.txt"))
     }
 
-    @Test fun thinkingConfigPerModel() {
-        assertEquals("low", Gemini.thinking("gemini-3.6-flash")!!.getString("thinkingLevel"))
-        assertEquals(0, Gemini.thinking("gemini-2.5-flash")!!.getInt("thinkingBudget"))
-        assertNull(Gemini.thinking("gemini-2.5-flash-lite"))
-        assertNull(Gemini.thinking("gemini-flash-latest"))
-    }
-
-    @Test fun retriesOnlyTemporaryErrors() {
-        var n = 0
-        val r = Gemini.retrying(3) { n++; if (n < 2) throw GeminiException(503, "busy") else "ok" }
-        assertEquals("ok", r)
-        n = 0
-        try { Gemini.retrying(3) { n++; throw GeminiException(401, "bad key") } } catch (_: GeminiException) {}
-        assertEquals(1, n)
+    @Test fun titlesAndSenders() {
+        assertEquals("5-Б Батьки", Extract.cleanTitle("5-Б Батьки (12 повідомлень)"))
+        assertEquals("Батьки 5-Б", Extract.groupFromTitle("Олена @ Батьки 5-Б"))
+        assertEquals("Олена" to "Здаємо по 350", Extract.splitSender("Олена: Здаємо по 350"))
+        assertTrue(Extract.isService("5 нових повідомлень"))
+        assertTrue(Extract.isService("12 messages from 3 chats"))
+        assertFalse(Extract.isService("Завтра принести фарби"))
     }
 
     @Test fun groupNamesMatchLoosely() {
         assertEquals(Db.norm("5-Б Батьки"), Db.norm("  5б БАТЬКИ 🏫"))
         assertFalse(Db.norm("5-Б Батьки") == Db.norm("5-А Батьки"))
-    }
-
-    @Test fun serverBodyIsStructured() {
-        val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350", 1_765_000_000_000))
-        val b = Server.body(LocalDate.of(2026, 12, 7), listOf(ChatIn("A", Profiles.TRANSPORT, "", msgs)), emptyList(), listOf("money"),
-            zone = java.time.ZoneOffset.UTC)
-        assertEquals("transport", b.getJSONArray("chats").getJSONObject(0).getString("profile"))
-        assertEquals("2026-12-07", b.getString("today"))
-        assertEquals("money", b.getJSONArray("categories").getString(0))
-        val m = b.getJSONArray("chats").getJSONObject(0).getJSONArray("messages").getJSONObject(0)
-        assertEquals("Олена", m.getString("sender"))
-        assertEquals("06.12 05:46", m.getString("time"))
-    }
-
-    @Test fun promptContainsChatsAndKnownItems() {
-        val msgs = listOf(Msg(1, "viber:A", "Олена", "Здаємо по 350 до пʼятниці", 1_765_000_000_000))
-        val open = listOf(Item(5, "viber:A", "A", "viber", "money", "Здати 300 грн", "", "2026-12-11", 0, false))
-        val p = Prompt.build(LocalDate.of(2026, 12, 7), listOf(ChatIn("A", Profiles.INCIDENT, "лише Л-5", msgs)), open, cats)
-        assertTrue(p.contains("головних інженерів"))
-        assertTrue(p.contains("лише Л-5"))
-        assertTrue(p.contains("=== Чат: A ==="))
-        assertTrue(p.contains("Олена: Здаємо по 350"))
-        assertTrue(p.contains("id=5"))
     }
 }
