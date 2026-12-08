@@ -310,9 +310,11 @@ class MainActivity : AppCompatActivity() {
             for (i in 0..1) {
                 // Підпис над полем, у полі — тільки дата
                 val col = ui.vbox()
-                col.addView(ui.text(if (i == 0) "Від" else "До", 13, ui.ink3, ui.medium).apply { setPadding(ui.dp(4), 0, 0, ui.dp(6)) })
+                col.addView(ui.text(if (i == 0) "Від" else "До", 13, ui.ink3, ui.medium).apply {
+                    gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.dp(6))
+                })
                 val f = ui.vbox().apply { setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13)) }
-                val v = ui.text("", 15, ui.ink, ui.bold).apply { with(ui) { lines(1) } }
+                val v = ui.text("", 15, ui.ink, ui.bold).apply { gravity = Gravity.CENTER; with(ui) { lines(1) } }
                 f.addView(v)
                 f.setOnClickListener { active = i; paint(); load() }
                 col.addView(f)
