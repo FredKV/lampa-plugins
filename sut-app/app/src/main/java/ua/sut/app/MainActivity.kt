@@ -447,7 +447,7 @@ class MainActivity : AppCompatActivity() {
 
         val counts = ui.card(20, 18)
         val row = ui.hbox().apply { gravity = Gravity.TOP }
-        val cats = if (p == Profiles.ENG) listOf(Categories.INCIDENT) else listOf(Categories.BREAKDOWN, Categories.CANCEL)
+        val cats = if (p == Profiles.ENG) listOf(Categories.INCIDENT) else listOf(Categories.BREAKDOWN, Categories.CANCEL, Categories.SHORTAGE)
         cats.forEach { cat ->
             val n = evs.count { it.category == cat }
             val col = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
@@ -657,7 +657,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(ui.section("Що показувати"))
         content.addView(ui.group(Categories.all.map { cat ->
             val sub = when (cat) {
-                Categories.BREAKDOWN, Categories.CANCEL -> "Механізми"
+                Categories.BREAKDOWN, Categories.CANCEL, Categories.SHORTAGE -> "Механізми"
                 else -> "Пошкодження"
             }
             ui.row(Categories.plural(cat), sub, right = ui.switch(prefs.shown(cat)) { prefs.setShown(cat, it) })

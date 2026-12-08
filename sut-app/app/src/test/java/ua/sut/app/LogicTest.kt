@@ -193,4 +193,25 @@ class LogicTest {
         assertEquals(emptyList<String>(), Phones.fromText("ПЛ-10 кВ оп.114, ТП-366, 16:53"))
         assertEquals("+38 067 123 45 67", Phones.pretty("+380671234567"))
     }
+
+    @Test fun rulesFromHistoryReview() {
+        val M = Profiles.MECH; val E = Profiles.ENG
+        // Поломки, які раніше пропускались
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Сітроен АТ 6983 НО- висвітився чек, авто ОВБ-2- їдуть на іншій машині"))
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Яремче ТЗ справні крім бортового ГАЗ"))
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Городенка.L-200 тріснула рейсора.Решта ТЗ справні."))
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Лисець. Авто ОВБ-1 \"хрустить кулак\"- перегрузили на авто ОВБ-3. Робота не зривається"))
+        // Немає техніки
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "Яремчанська СЕЕМ / Водій автовишки на лікарняному."))
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "Галич відхилено Автокран для виконання робіт по заміні опор"))
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "Косівська СЕЕМ весь транспорт не виїжає через сильну ожеледицю"))
+        // Запитання і заперечення — не події
+        assertNull(Rules.classify(M, "Орієнтовані терміни ремонту відомі?"))
+        assertNull(Rules.classify(M, "Планові роботи не зриваються"))
+        // Інженери
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "На ПЛ-10кВ пр.Вигода сільгосптехнікою пошкоджена опора№79. Виноватець на місці."))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "В наслідок пошкодження уламком ракети обірваний провід між оп.147-148"))
+        assertNull(Rules.classify(E, "Прошу організувати доставку на місце, оскільки тракторист у відпустці."))
+        assertNull(Rules.classify(E, "Яремчанська СЕЕМ внаслідок пожежі пошкодження оп.6 Л-1 ТП-56"))
+    }
 }

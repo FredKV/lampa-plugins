@@ -97,8 +97,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         writableDatabase.update("chats", ContentValues().apply { put("notify", if (on) 1 else 0) }, "key=?", arrayOf(key))
     }
 
+    /** Видаляє всі події і памʼять про вже бачені повідомлення — щоб історію можна було завантажити заново. */
     fun deleteAllEvents() {
         writableDatabase.delete("events", null, null)
+        writableDatabase.delete("seen", null, null)
     }
 
     fun setProfile(key: String, profile: String) {

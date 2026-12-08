@@ -5,7 +5,7 @@ import android.content.Context
 /** Перетворює повідомлення групи на події. */
 object Engine {
     private const val WINDOW = 14 * 86_400_000L
-    private val open = setOf(Categories.BREAKDOWN, Categories.CANCEL, Categories.INCIDENT)
+    private val open = setOf(Categories.BREAKDOWN, Categories.CANCEL, Categories.SHORTAGE, Categories.INCIDENT)
 
     data class In(val sender: String, val text: String, val ts: Long)
 

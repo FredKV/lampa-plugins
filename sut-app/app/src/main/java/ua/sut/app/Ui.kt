@@ -180,6 +180,7 @@ object Look {
         Categories.BREAKDOWN -> R.drawable.ic_wrench
         Categories.CANCEL -> R.drawable.ic_ban
         Categories.INCIDENT -> R.drawable.ic_zap
+        Categories.SHORTAGE -> R.drawable.ic_truck
         else -> R.drawable.ic_check
     }
 
@@ -187,6 +188,7 @@ object Look {
         Categories.BREAKDOWN -> R.color.amber
         Categories.CANCEL -> R.color.red
         Categories.INCIDENT -> R.color.blue
+        Categories.SHORTAGE -> R.color.gray
         else -> R.color.green
     }
 
@@ -194,6 +196,7 @@ object Look {
         Categories.BREAKDOWN -> R.color.amber_bg
         Categories.CANCEL -> R.color.red_bg
         Categories.INCIDENT -> R.color.blue_bg
+        Categories.SHORTAGE -> R.color.gray_bg
         else -> R.color.green_bg
     }
 

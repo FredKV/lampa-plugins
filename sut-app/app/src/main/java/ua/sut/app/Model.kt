@@ -90,14 +90,16 @@ object Categories {
     const val CANCEL = "cancel"
     const val INCIDENT = "incident"
     const val RESOLVED = "resolved"
+    const val SHORTAGE = "shortage" // немає водія, техніку не виділили, погода
 
-    val all = listOf(BREAKDOWN, CANCEL, INCIDENT)
+    val all = listOf(BREAKDOWN, CANCEL, SHORTAGE, INCIDENT)
 
     /** Множина для лічильників і налаштувань. */
     fun plural(c: String) = when (c) {
         BREAKDOWN -> "Поломки"
         CANCEL -> "Відміни робіт"
         INCIDENT -> "Пошкодження мереж"
+        SHORTAGE -> "Немає техніки"
         else -> "Відновлено"
     }
 
@@ -106,6 +108,7 @@ object Categories {
         CANCEL -> "Відміна робіт"
         INCIDENT -> "Пошкодження"
         RESOLVED -> "Відновлено"
+        SHORTAGE -> "Немає техніки"
         else -> c
     }
 }
