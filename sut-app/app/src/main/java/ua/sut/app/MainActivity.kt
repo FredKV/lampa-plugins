@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity() {
     private var to: LocalDate = Dates.today()
     private var profile: String = Profiles.MECH
     private var othersOpen = false
+    private var searching = false
+    private var query = ""
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importUri(uri)
@@ -105,6 +107,13 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         setPeriod(prefs.startMode)
         handleIntent(intent)
+        // «Назад» у пошуку закриває пошук
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (searching) closeSearch()
+                else { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
+            }
+        })
     }
 
     private var pendingEvent = -1L
@@ -153,7 +162,7 @@ class MainActivity : AppCompatActivity() {
         scroll.visibility = if (tab == 0) View.GONE else View.VISIBLE
         events.visibility = if (tab == 0) View.VISIBLE else View.GONE
         when (tab) {
-            0 -> renderEvents()
+            0 -> if (searching) renderSearch() else renderEvents()
             1 -> renderGroups()
             else -> renderSettings()
         }
@@ -189,7 +198,7 @@ class MainActivity : AppCompatActivity() {
                     addView(ui.text(label, 12, if (on) ui.ink else ui.ink3, if (on) ui.bold else ui.medium).apply {
                         gravity = Gravity.CENTER; setPadding(0, ui.dp(5), 0, 0)
                     })
-                    setOnClickListener { tab = i; scroll.scrollTo(0, 0); render() }
+                    setOnClickListener { tab = i; searching = false; scroll.scrollTo(0, 0); render() }
                 }
                 nav.addView(b, ui.lp(0, ui.WRAP, weight = 1f))
             }
@@ -376,8 +385,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun periodEvents(p: String): List<Event> {
         val end = Dates.end(to)
+        val br = prefs.branches
         return db.events(Dates.start(from), end, p)
-            .filter { prefs.shown(it.category) }
+            .filter { prefs.shown(it.category) && (br.isEmpty() || branchKey(it) in br) }
             .sortedWith(compareByDescending<Event> { minOf(it.lastTs, end) }.thenByDescending { it.ts })
     }
 
@@ -393,7 +403,11 @@ class MainActivity : AppCompatActivity() {
         events.addView(top)
         val saved = content
         content = top
-        header(periodLabel(), "Події",
+        val br = prefs.branches.sorted()
+        val sub = if (br.isEmpty()) periodLabel()
+            else periodLabel() + " · " + br.take(2).joinToString(", ") + if (br.size > 2) " +${br.size - 2}" else ""
+        header(sub, "Події",
+            ui.roundButton(R.drawable.ic_search) { searching = true; query = ""; render() },
             ui.roundButton(R.drawable.ic_calendar) { pickRange() },
             ui.roundButton(R.drawable.ic_share) {
                 val evs = periodEvents(profile)
@@ -458,13 +472,156 @@ class MainActivity : AppCompatActivity() {
         })
         knob.post { knob.translationX = start * knob.width.toFloat() }
         tvs.forEachIndexed { i, t -> t.setOnClickListener { pager.currentItem = i } }
-        events.addView(pager, ui.lp(h = 0, weight = 1f))
+        // Кнопка фільтра СЕЕМ у правому нижньому куті; з фільтром — хрестик, що скидає його
+        val frame = FrameLayout(this)
+        frame.addView(pager, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH))
+        val on = prefs.branches.isNotEmpty()
+        val fab = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(ui.accent)
+            }
+            elevation = ui.dp(4).toFloat()
+            addView(ui.icon(if (on) R.drawable.ic_close else R.drawable.ic_filter, ui.onAccent, 24),
+                FrameLayout.LayoutParams(ui.dp(24), ui.dp(24), Gravity.CENTER))
+            contentDescription = if (on) "Скинути фільтр СЕЕМ" else "Фільтр СЕЕМ"
+            setOnClickListener { if (on) { prefs.branches = emptySet(); render() } else pickBranches() }
+        }
+        frame.addView(fab, FrameLayout.LayoutParams(ui.dp(56), ui.dp(56), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, ui.dp(20), ui.dp(20))
+        })
+        events.addView(frame, ui.lp(h = 0, weight = 1f))
+    }
+
+    /** СЕЕМ події; без назви — «Інші». */
+    private fun branchKey(e: Event) = e.branch.ifEmpty { "Інші" }
+
+    private fun pickBranches() {
+        val saved = prefs.branches
+        prefs.branches = emptySet()
+        val evs = periodEvents(profile)
+        prefs.branches = saved
+        val counts = evs.groupingBy { branchKey(it) }.eachCount()
+        val names = counts.keys.sortedWith(compareBy<String> { it == "Інші" }.thenBy { it })
+        if (names.isEmpty()) { toast("Немає подій за період"); return }
+        val sel = saved.toMutableSet()
+        sheet { box, d ->
+            box.addView(ui.text("СЕЕМ", 22, ui.ink, ui.head))
+            val show = ui.button("Показати") {
+                prefs.branches = sel.toSet(); d.dismiss(); render()
+            }
+            fun upd() {
+                val n = if (sel.isEmpty()) evs.size else names.filter { it in sel }.sumOf { counts[it] ?: 0 }
+                show.text = "Показати $n"
+            }
+            val list = ui.vbox()
+            names.forEachIndexed { i, name ->
+                if (i > 0) list.addView(ui.divider())
+                val r = ui.hbox().apply { setPadding(ui.dp(2), ui.dp(13), ui.dp(2), ui.dp(13)) }
+                r.addView(ui.text(name, 16, ui.ink), ui.lp(0, ui.WRAP, weight = 1f))
+                r.addView(ui.text((counts[name] ?: 0).toString(), 13, ui.ink3), ui.lp(ui.WRAP, ui.WRAP, r = 12))
+                val ck = FrameLayout(this)
+                fun paint() {
+                    val on = name in sel
+                    ck.background = if (on) ui.round(ui.accent, 7) else ui.round(android.graphics.Color.TRANSPARENT, 7, ui.c(R.color.box), 2)
+                    ck.removeAllViews()
+                    if (on) ck.addView(ui.icon(R.drawable.ic_check, ui.onAccent, 16), FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER))
+                }
+                paint()
+                r.addView(ck, ui.lp(ui.dp(24), ui.dp(24)))
+                r.setOnClickListener { if (!sel.remove(name)) sel.add(name); paint(); upd() }
+                list.addView(r)
+            }
+            box.addView(list, ui.lp(t = 8))
+            upd()
+            box.addView(show, ui.lp(t = 16))
+        }
+    }
+
+    /** Пошук по подіях за період в обох групах (з урахуванням фільтра СЕЕМ). */
+    private fun renderSearch() {
+        val top = ui.vbox().apply { setPadding(ui.dp(16), topInset + ui.dp(16), ui.dp(16), 0) }
+        val row = ui.hbox()
+        val field = ui.hbox().apply {
+            background = ui.round(ui.card, 18); elevation = ui.dp(1).toFloat()
+            setPadding(ui.dp(14), 0, ui.dp(8), 0)
+        }
+        field.addView(ui.icon(R.drawable.ic_search, ui.ink3, 20), ui.lp(ui.dp(20), ui.dp(20)))
+        val input = EditText(this).apply {
+            setText(query); setSelection(query.length)
+            hint = "Техніка, СЕЕМ, ТП…"
+            background = null; typeface = ui.regular; textSize = 16f
+            setTextColor(ui.ink); setHintTextColor(ui.ink3)
+            isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        }
+        field.addView(input, ui.lp(0, ui.dp(50), l = 8, weight = 1f))
+        val clear = FrameLayout(this).apply {
+            addView(ui.icon(R.drawable.ic_close, ui.ink3, 18), FrameLayout.LayoutParams(ui.dp(18), ui.dp(18), Gravity.CENTER))
+            setOnClickListener { input.setText("") }
+        }
+        field.addView(clear, ui.lp(ui.dp(36), ui.dp(36)))
+        row.addView(field, ui.lp(0, ui.WRAP, weight = 1f))
+        row.addView(ui.text("Скасувати", 14, ui.c(R.color.accent_ink), ui.bold).apply {
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(4), ui.dp(12))
+            setOnClickListener { closeSearch() }
+        })
+        top.addView(row)
+        top.addView(ui.text("Шукає в подіях за вибраний період в обох групах", 12.5, ui.ink3).apply {
+            setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(12))
+        })
+        events.addView(top)
+
+        val results = ui.vbox().apply { setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(24)) }
+        events.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(results) }, ui.lp(h = 0, weight = 1f))
+        val all = Profiles.all.associateWith { periodEvents(it) }
+        fun show() {
+            results.removeAllViews()
+            val q = query.trim().lowercase()
+            clear.visibility = if (query.isEmpty()) View.INVISIBLE else View.VISIBLE
+            if (q.length < 2) return
+            var total = 0
+            for (p in Profiles.all) {
+                val hits = all[p]!!.filter { (it.text + " " + it.branch).lowercase().contains(q) }
+                if (hits.isEmpty()) continue
+                total += hits.size
+                val card = ui.card(18, 14)
+                card.addView(ui.text(((if (total == hits.size) "Знайдено ${hits.size} · " else "${hits.size} · ") + Profiles.short(p)).uppercase(),
+                    12, ui.ink3, ui.medium).apply { letterSpacing = 0.06f })
+                hits.take(150).forEachIndexed { i, e ->
+                    if (i > 0) card.addView(ui.divider())
+                    card.addView(eventRow(e, shownDay(e), q))
+                }
+                results.addView(card, ui.lp(b = 12))
+            }
+            if (total == 0) results.addView(ui.text("Нічого не знайдено", 14, ui.ink3).apply {
+                gravity = Gravity.CENTER; setPadding(0, ui.dp(30), 0, 0)
+            })
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { query = s?.toString() ?: ""; show() }
+        })
+        show()
+        input.requestFocus()
+        input.post {
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun closeSearch() {
+        currentFocus?.let {
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0)
+        }
+        searching = false; query = ""; render()
     }
 
     /** Сторінка групи: лічильники і список подій. */
     private fun page(p: String): View {
         val evs = periodEvents(p)
-        val box = ui.vbox().apply { setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(24)) }
+        // знизу місце під кнопку фільтра
+        val box = ui.vbox().apply { setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(96)) }
 
         val counts = ui.card(20, 18)
         val row = ui.hbox().apply { gravity = Gravity.TOP }
@@ -506,20 +663,40 @@ class MainActivity : AppCompatActivity() {
         return ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(box) }
     }
 
-    private fun eventRow(e: Event, shown: LocalDate): View {
+    private fun eventRow(e: Event, shown: LocalDate, q: String = ""): View {
         val r = ui.hbox().apply { gravity = Gravity.TOP; setPadding(0, ui.dp(12), 0, ui.dp(12)) }
         r.addView(ui.tile(Look.icon(e.category), ui.c(Look.fg(e.category)), ui.c(Look.bg(e.category))))
         val col = ui.vbox()
         val t = ui.hbox()
-        t.addView(with(ui) { text(e.branch.ifEmpty { e.chatTitle }, 15, ink, bold).lines(1) }, ui.lp(0, ui.WRAP, weight = 1f))
+        t.addView(with(ui) { text(mark(e.branch.ifEmpty { e.chatTitle }, q), 15, ink, bold).lines(1) }, ui.lp(0, ui.WRAP, weight = 1f))
         val firstDay = Dates.day(e.ts)
         t.addView(ui.text(if (firstDay != shown) "з " + Dates.dm(firstDay) else Dates.hm(e.ts), 12, ui.ink3), ui.lp(ui.WRAP, ui.WRAP, l = 8))
         col.addView(t)
-        col.addView(with(ui) { text(e.text, 13.5, if (e.done) ink3 else ink2, lineMult = 1.35f).lines(2) }, ui.lp(t = 4))
+        col.addView(with(ui) { text(mark(snippet(e.text, q), q), 13.5, if (e.done) ink3 else ink2, lineMult = 1.35f).lines(2) }, ui.lp(t = 4))
         if (e.done) col.addView(ui.label("Вирішено", ui.c(R.color.green), ui.c(R.color.green_bg)), ui.lp(ui.WRAP, ui.WRAP, t = 7))
         r.addView(col, ui.lp(0, ui.WRAP, l = 12, weight = 1f))
         r.setOnClickListener { eventSheet(e) }
         return r
+    }
+
+    /** Уривок тексту так, щоб знайдене слово потрапило у два рядки. */
+    private fun snippet(s: String, q: String): String {
+        if (q.isEmpty()) return s
+        val i = s.lowercase().indexOf(q)
+        return if (i > 50) "…" + s.substring(i - 25).trimStart() else s
+    }
+
+    /** Підсвічує всі входження q. */
+    private fun mark(s: String, q: String): CharSequence {
+        if (q.isEmpty()) return s
+        val sp = android.text.SpannableString(s)
+        val low = s.lowercase()
+        var i = low.indexOf(q)
+        while (i >= 0) {
+            sp.setSpan(android.text.style.BackgroundColorSpan(ui.c(R.color.mark)), i, i + q.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            i = low.indexOf(q, i + q.length)
+        }
+        return sp
     }
 
     private fun eventSheet(e: Event) = sheet { box, d ->

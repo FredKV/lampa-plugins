@@ -39,6 +39,11 @@ class Prefs(ctx: Context) {
         get() = p.getInt("theme", 0)
         set(v) = p.edit().putInt("theme", v).apply()
 
+    /** Фільтр за СЕЕМ (порожньо — усі). */
+    var branches: Set<String>
+        get() = p.getStringSet("branches", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("branches", v).apply()
+
     /** Які категорії показувати. */
     fun shown(cat: String) = p.getBoolean("show_$cat", true)
     fun setShown(cat: String, on: Boolean) = p.edit().putBoolean("show_$cat", on).apply()
