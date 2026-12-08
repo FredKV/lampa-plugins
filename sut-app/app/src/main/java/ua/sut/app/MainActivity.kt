@@ -370,14 +370,21 @@ class MainActivity : AppCompatActivity() {
         // Перемикач з повзунком
         val pad = ui.dp(4)
         val seg = FrameLayout(this).apply { background = ui.round(ui.chip, 20); setPadding(pad, pad, pad, pad) }
-        val track = ui.hbox()
-        val knob = View(this).apply { background = ui.round(ui.card, 16); elevation = ui.dp(1).toFloat() }
-        track.addView(knob, ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, weight = 1f))
-        track.addView(View(this), ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, weight = 1f))
-        seg.addView(track, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val labels = ui.hbox()
         val names = listOf("Механізми", "Пошкодження")
-        val tvs = names.map { n -> ui.text(n, 14, ui.ink2, ui.medium).apply { gravity = Gravity.CENTER; setPadding(ui.dp(6), ui.dp(11), ui.dp(6), ui.dp(11)) } }
+        fun label(n: String) = ui.text(n, 14, ui.ink2, ui.bold).apply {
+            gravity = Gravity.CENTER; setPadding(ui.dp(6), ui.dp(11), ui.dp(6), ui.dp(11)); with(ui) { lines(1) }
+        }
+        // Повзунок: невидимий напис того ж розміру з білим тлом — так висота точно як у напису
+        val track = ui.hbox()
+        val knob = label(names[0]).apply {
+            setTextColor(android.graphics.Color.TRANSPARENT)
+            background = ui.round(ui.card, 16); elevation = ui.dp(1).toFloat()
+        }
+        track.addView(knob, ui.lp(0, ui.WRAP, weight = 1f))
+        track.addView(label(names[1]).apply { visibility = View.INVISIBLE }, ui.lp(0, ui.WRAP, weight = 1f))
+        seg.addView(track, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val labels = ui.hbox()
+        val tvs = names.map { label(it) }
         tvs.forEach { labels.addView(it, ui.lp(0, ui.WRAP, weight = 1f)) }
         seg.addView(labels, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         top.addView(seg, ui.lp(b = 14))
