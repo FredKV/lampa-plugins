@@ -308,13 +308,16 @@ class MainActivity : AppCompatActivity() {
                 paint()
             }
             for (i in 0..1) {
-                val f = ui.vbox().apply { setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(11)) }
-                f.addView(ui.text(if (i == 0) "Від" else "До", 12, ui.ink3, ui.medium))
+                // Підпис над полем, у полі — тільки дата
+                val col = ui.vbox()
+                col.addView(ui.text(if (i == 0) "Від" else "До", 13, ui.ink3, ui.medium).apply { setPadding(ui.dp(4), 0, 0, ui.dp(6)) })
+                val f = ui.vbox().apply { setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13)) }
                 val v = ui.text("", 15, ui.ink, ui.bold).apply { with(ui) { lines(1) } }
-                f.addView(v, ui.lp(t = 2))
+                f.addView(v)
                 f.setOnClickListener { active = i; paint(); load() }
+                col.addView(f)
                 labels[i] = v; boxes[i] = f
-                fields.addView(f, ui.lp(0, ui.WRAP, l = if (i == 1) 10 else 0, weight = 1f))
+                fields.addView(col, ui.lp(0, ui.WRAP, l = if (i == 1) 10 else 0, weight = 1f))
             }
             box.addView(fields, ui.lp(t = 14))
 
