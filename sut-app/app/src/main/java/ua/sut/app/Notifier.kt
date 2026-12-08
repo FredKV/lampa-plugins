@@ -15,11 +15,13 @@ import androidx.core.content.ContextCompat
 object Notifier {
     private const val CH = "events"
     private const val GROUP = "sut_events"
+    private const val CH_REP = "reports"
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("items")
         nm.createNotificationChannel(NotificationChannel(CH, "Події з груп", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_REP, "Звіти", NotificationManager.IMPORTANCE_HIGH))
     }
 
     private fun can(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
@@ -30,7 +32,7 @@ object Notifier {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun title(e: Event) = Categories.emoji(e.category) + " " + Categories.label(e.category) +
+    fun title(e: Event) = Categories.label(e.category) +
         (if (e.branch.isNotEmpty()) " · " + e.branch else "")
 
     private fun post(ctx: Context, id: Int, b: NotificationCompat.Builder) {
@@ -61,5 +63,23 @@ object Notifier {
         post(ctx, 1_000_000, base(ctx).setContentTitle("Нові події: ${evs.size}")
             .setContentText(evs.joinToString(" · ") { it.branch.ifEmpty { Categories.label(it.category) } })
             .setStyle(style))
+    }
+
+    fun report(ctx: Context, r: Report, title: String, text: String) {
+        val share = PendingIntent.getActivity(
+            ctx, (r.id % 100000).toInt() + 10,
+            Intent(ctx, MainActivity::class.java).putExtra("share_report", r.id)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        post(ctx, 2_000_000 + (r.id % 100000).toInt(), NotificationCompat.Builder(ctx, CH_REP)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentIntent(openApp(ctx))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .addAction(0, "Поділитися", share))
     }
 }

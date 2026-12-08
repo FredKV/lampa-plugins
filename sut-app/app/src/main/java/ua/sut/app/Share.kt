@@ -13,7 +13,7 @@ object Share {
         }
     }
 
-    private fun head(e: Event) = Categories.emoji(e.category) + " " + Categories.label(e.category) +
+    private fun head(e: Event) = Categories.label(e.category) +
         (if (e.branch.isNotEmpty()) " · " + e.branch else "")
 
     private fun body(e: Event, withDate: Boolean): String {
@@ -23,7 +23,7 @@ object Share {
         sb.append(head(e)).append('\n')
         sb.append(time).append(if (e.sender.isNotEmpty()) " · " + e.sender else "").append('\n')
         sb.append(e.text)
-        if (e.done) sb.append("\n✅ ").append(e.note.ifEmpty { "Вирішено" })
+        if (e.done) sb.append("\nВирішено: ").append(e.note.ifEmpty { "так" })
         return sb.toString()
     }
 

@@ -42,8 +42,10 @@ object Engine {
         } finally {
             w.endTransaction()
         }
-        if (notify && added.isNotEmpty()) {
-            val evs = added.mapNotNull { db.event(it) }
+        val prefs = Prefs(ctx)
+        if (notify && chat.notify && added.isNotEmpty() && !prefs.quietNow()) {
+            val evs = added.mapNotNull { db.event(it) }.filter { prefs.shown(it.category) }
+            if (evs.isEmpty()) return added.size
             if (evs.size <= 4) evs.forEach { Notifier.event(ctx, it) } else Notifier.summary(ctx, evs)
         }
         return added.size

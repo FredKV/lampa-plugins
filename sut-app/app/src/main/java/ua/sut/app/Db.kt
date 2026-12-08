@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 4) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 5) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -29,7 +29,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         db.execSQL(
             """CREATE TABLE chats(key TEXT PRIMARY KEY, app TEXT NOT NULL, title TEXT NOT NULL,
                enabled INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL DEFAULT 0,
-               profile TEXT NOT NULL DEFAULT 'mech')"""
+               profile TEXT NOT NULL DEFAULT 'mech', notify INTEGER NOT NULL DEFAULT 1)"""
         )
         db.execSQL("CREATE TABLE seen(hash TEXT PRIMARY KEY, ts INTEGER NOT NULL)")
         db.execSQL(
@@ -41,8 +41,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         db.execSQL("CREATE INDEX ev_ts ON events(ts, last_ts)")
     }
 
-    /** Попередня (шкільна) версія — інша схема, починаємо з чистого аркуша. */
+    /** До 4-ї версії була інша (шкільна) схема — починаємо з чистого аркуша. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion == 4) {
+            db.execSQL("ALTER TABLE chats ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
+            return
+        }
         listOf("messages", "items", "chats", "seen", "events").forEach { db.execSQL("DROP TABLE IF EXISTS $it") }
         onCreate(db)
     }
@@ -76,15 +80,23 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
     fun chats(): List<Chat> {
         val out = ArrayList<Chat>()
         readableDatabase.rawQuery(
-            "SELECT key, app, title, enabled, last_seen, profile FROM chats ORDER BY enabled DESC, last_seen DESC", null
+            "SELECT key, app, title, enabled, last_seen, profile, notify FROM chats ORDER BY enabled DESC, last_seen DESC", null
         ).use { c ->
-            while (c.moveToNext()) out += Chat(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1, c.getLong(4), c.getString(5))
+            while (c.moveToNext()) out += Chat(c.getString(0), c.getString(1), c.getString(2), c.getInt(3) == 1, c.getLong(4), c.getString(5), c.getInt(6) == 1)
         }
         return out
     }
 
     fun setEnabled(key: String, on: Boolean) {
         writableDatabase.update("chats", ContentValues().apply { put("enabled", if (on) 1 else 0) }, "key=?", arrayOf(key))
+    }
+
+    fun setNotify(key: String, on: Boolean) {
+        writableDatabase.update("chats", ContentValues().apply { put("notify", if (on) 1 else 0) }, "key=?", arrayOf(key))
+    }
+
+    fun deleteAllEvents() {
+        writableDatabase.delete("events", null, null)
     }
 
     fun setProfile(key: String, profile: String) {

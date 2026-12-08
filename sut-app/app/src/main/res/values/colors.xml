@@ -1,16 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#F4F4F6</color>
+    <color name="bg">#F3F5F2</color>
+    <color name="bg_top">#EAF1EE</color>
+    <color name="bg_bottom">#F5EFEF</color>
     <color name="card">#FFFFFF</color>
-    <color name="ink">#16171A</color>
-    <color name="ink2">#4A4B50</color>
-    <color name="ink3">#8A8B91</color>
+    <color name="ink">#1D2321</color>
+    <color name="ink2">#59605D</color>
+    <color name="ink3">#8B918E</color>
     <color name="on_ink">#FFFFFF</color>
-    <color name="line">#ECECEF</color>
-    <color name="box">#C8C8CE</color>
-    <color name="chip">#EEEEF1</color>
-    <color name="note">#E9E9EC</color>
-    <color name="red">#C62828</color>
-    <color name="red_bg">#FDECEC</color>
-    <color name="icon_bg">#16171A</color>
+    <color name="line">#EEF0EE</color>
+    <color name="box">#D9DEDB</color>
+    <color name="chip">#ECEFED</color>
+    <color name="nav">#FBFBFA</color>
+    <color name="accent">#2F4A3D</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="accent_soft">#E3ECE7</color>
+    <color name="accent_ink">#2F5A47</color>
+    <color name="red">#A2362B</color>
+    <color name="red_bg">#F8E4E1</color>
+    <color name="amber">#8A5A12</color>
+    <color name="amber_bg">#F6EDDC</color>
+    <color name="blue">#384A7A</color>
+    <color name="blue_bg">#E6EAF3</color>
+    <color name="green">#2F6A48</color>
+    <color name="green_bg">#E2EFE7</color>
+    <color name="gray">#6D7471</color>
+    <color name="gray_bg">#EEF0EF</color>
+    <color name="icon_bg">#2F4A3D</color>
 </resources>

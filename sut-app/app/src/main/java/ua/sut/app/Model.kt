@@ -11,6 +11,7 @@ data class Chat(
     val enabled: Boolean,
     val lastSeen: Long,
     val profile: String,
+    val notify: Boolean = true,
 )
 
 data class Msg(val id: Long, val chatKey: String, val sender: String, val text: String, val ts: Long)
@@ -90,18 +91,20 @@ object Categories {
     const val INCIDENT = "incident"
     const val RESOLVED = "resolved"
 
-    fun emoji(c: String) = when (c) {
-        BREAKDOWN -> "🔧"
-        CANCEL -> "⛔"
-        INCIDENT -> "⚠️"
-        RESOLVED -> "✅"
-        else -> "•"
+    val all = listOf(BREAKDOWN, CANCEL, INCIDENT, RESOLVED)
+
+    /** Множина для лічильників і налаштувань. */
+    fun plural(c: String) = when (c) {
+        BREAKDOWN -> "Поломки"
+        CANCEL -> "Відміни робіт"
+        INCIDENT -> "Пошкодження мереж"
+        else -> "Відновлено"
     }
 
     fun label(c: String) = when (c) {
         BREAKDOWN -> "Поломка"
         CANCEL -> "Відміна робіт"
-        INCIDENT -> "Пошкодження мережі"
+        INCIDENT -> "Пошкодження"
         RESOLVED -> "Відновлено"
         else -> c
     }
@@ -120,6 +123,14 @@ object Dates {
 
     fun long(d: LocalDate) =
         days[d.dayOfWeek.value - 1].replaceFirstChar { it.uppercase() } + ", " + d.dayOfMonth + " " + months[d.monthValue - 1]
+
+    fun dayName(d: LocalDate, today: LocalDate = today()) = when (d) {
+        today -> "Сьогодні"
+        today.minusDays(1) -> "Вчора"
+        else -> dayMonth(d)
+    }
+
+    fun dayMonth(d: LocalDate) = "${d.dayOfMonth} ${months[d.monthValue - 1]}"
 
     fun dm(d: LocalDate) = String.format("%02d.%02d", d.dayOfMonth, d.monthValue)
 
