@@ -20,31 +20,36 @@ data class Report(
     val profile: String, // mech, eng або all
     val days: Set<Int>, // 1 = понеділок … 7 = неділя
     val minute: Int, // хвилина доби
-    val range: String, // since, day, week
+    val fromDay: Int, // з якого дня тижня брати події (1 = понеділок)
+    val fromMinute: Int, // і з котрої хвилини доби
     val ai: Boolean,
     val enabled: Boolean,
     val lastSent: Long,
 ) {
     fun title() = when (profile) {
         Profiles.MECH -> "Механізми"
-        Profiles.ENG -> "Головні інженери"
+        Profiles.ENG -> "Пошкодження"
         else -> "Усі групи"
     }
 
     fun schedule(): String {
         val d = if (days.size == 7) "Щодня" else if (days == setOf(1, 2, 3, 4, 5)) "Пн–Пт"
         else days.sorted().joinToString(", ") { Reports.dayShort[it - 1] }
-        return "$d · ${Prefs.hm(minute)} · " + Reports.rangeLabel(range).lowercase()
+        return "$d · ${Prefs.hm(minute)} · " + fromLabel()
     }
 
+    fun fromLabel() = "з " + Reports.dayShort[fromDay - 1] + " " + Prefs.hm(fromMinute)
+
     fun json(): JSONObject = JSONObject().put("id", id).put("profile", profile).put("days", JSONArray(days.sorted()))
-        .put("minute", minute).put("range", range).put("ai", ai).put("enabled", enabled).put("last", lastSent)
+        .put("minute", minute).put("from_day", fromDay).put("from_min", fromMinute).put("ai", ai).put("enabled", enabled).put("last", lastSent)
 
     companion object {
         fun from(o: JSONObject): Report {
             val d = o.optJSONArray("days") ?: JSONArray()
-            return Report(o.getLong("id"), o.optString("profile", "all"), (0 until d.length()).map { d.getInt(it) }.toSet(),
-                o.optInt("minute", 15 * 60), o.optString("range", "since"), o.optBoolean("ai", true),
+            val days = (0 until d.length()).map { d.getInt(it) }.toSet()
+            val minute = o.optInt("minute", 15 * 60)
+            return Report(o.getLong("id"), o.optString("profile", Profiles.MECH), days, minute,
+                o.optInt("from_day", days.minOrNull() ?: 1), o.optInt("from_min", minute), o.optBoolean("ai", true),
                 o.optBoolean("enabled", true), o.optLong("last", 0))
         }
     }
@@ -52,12 +57,7 @@ data class Report(
 
 object Reports {
     val dayShort = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд")
-    val ranges = listOf("since", "day", "week")
-    fun rangeLabel(r: String) = when (r) {
-        "day" -> "За добу"
-        "week" -> "За тиждень"
-        else -> "З минулого звіту"
-    }
+    val dayFull = listOf("Понеділок", "Вівторок", "Середа", "Четвер", "Пʼятниця", "Субота", "Неділя")
 
     fun all(ctx: Context): List<Report> = try {
         val a = JSONArray(Prefs(ctx).reportsJson)
@@ -121,13 +121,17 @@ object Reports {
     }
 
     /** Межі періоду звіту. */
-    fun period(r: Report, nowMs: Long): Pair<Long, Long> {
-        val from = when (r.range) {
-            "day" -> nowMs - 86_400_000L
-            "week" -> nowMs - 7 * 86_400_000L
-            else -> if (r.lastSent > 0) r.lastSent else nowMs - 7 * 86_400_000L
+    fun period(r: Report, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
+        val now = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDateTime()
+        val limit = now.minusMinutes(1)
+        var from = now.minusDays(7)
+        for (back in 0..7) {
+            val d = now.toLocalDate().minusDays(back.toLong())
+            if (d.dayOfWeek.value != r.fromDay) continue
+            val t = d.atStartOfDay().plusMinutes(r.fromMinute.toLong())
+            if (!t.isAfter(limit)) { from = t; break }
         }
-        return from to nowMs
+        return from.atZone(zone).toInstant().toEpochMilli() to nowMs
     }
 
     /** Складає і надсилає звіт. Повертає текст. */

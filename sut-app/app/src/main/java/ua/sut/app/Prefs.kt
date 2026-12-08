@@ -29,10 +29,15 @@ class Prefs(ctx: Context) {
         return inRange(c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE), quietFrom, quietTo)
     }
 
-    /** Період на старті: 0 — сьогодні, 1 — тиждень. */
+    /** Період на старті: 0 сьогодні, 1 тиждень, 3 місяць, 4 рік, 5 усі. */
     var startMode: Int
-        get() = p.getInt("start_mode", 1)
-        set(v) = p.edit().putInt("start_mode", v).apply()
+        get() = p.getInt("start_mode2", 5)
+        set(v) = p.edit().putInt("start_mode2", v).apply()
+
+    /** Тема: 0 світла, 1 темна, 2 як у системі. */
+    var theme: Int
+        get() = p.getInt("theme", 0)
+        set(v) = p.edit().putInt("theme", v).apply()
 
     /** Які категорії показувати. */
     fun shown(cat: String) = p.getBoolean("show_$cat", true)

@@ -10,16 +10,20 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
+import android.widget.NumberPicker
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -27,14 +31,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import kotlin.math.abs
 
 class MainActivity : AppCompatActivity() {
 
@@ -48,17 +50,51 @@ class MainActivity : AppCompatActivity() {
     private var topInset = 0
 
     // Фільтр подій
-    private var mode = 1 // 0 сьогодні, 1 тиждень, 2 свої дати
+    private var mode = 5 // 0 сьогодні, 1 тиждень, 2 свої дати, 3 місяць, 4 рік, 5 усі
     private var from: LocalDate = Dates.today()
     private var to: LocalDate = Dates.today()
-    private var profile: String? = null
+    private var profile: String = Profiles.MECH
     private var othersOpen = false
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importUri(uri)
     }
 
+    private val swipe by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (tab != 0 || e1 == null) return false
+                val dx = e2.x - e1.x
+                val dy = e2.y - e1.y
+                if (abs(dx) < ui.dp(80) || abs(dx) < abs(dy) * 1.6f) return false
+                val next = if (dx < 0) Profiles.ENG else Profiles.MECH
+                if (next != profile) switchProfile(next, dx < 0)
+                return true
+            }
+        })
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        swipe.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun switchProfile(p: String, toLeft: Boolean) {
+        profile = p
+        render()
+        content.translationX = ui.dp(if (toLeft) 40 else -40).toFloat()
+        content.alpha = 0.4f
+        content.animate().translationX(0f).alpha(1f).setDuration(180).start()
+    }
+
+    private fun applyTheme(t: Int) = AppCompatDelegate.setDefaultNightMode(when (t) {
+        1 -> AppCompatDelegate.MODE_NIGHT_YES
+        2 -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        else -> AppCompatDelegate.MODE_NIGHT_NO
+    })
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyTheme(Prefs(this).theme)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         ui = Ui(this)
@@ -212,29 +248,110 @@ class MainActivity : AppCompatActivity() {
     private fun setPeriod(m: Int) {
         mode = m
         val t = Dates.today()
-        when (m) {
-            0 -> { from = t; to = t }
-            1 -> { from = t.minusDays(6); to = t }
+        to = t
+        from = when (m) {
+            0 -> t
+            1 -> t.minusDays(6)
+            3 -> t.minusMonths(1).plusDays(1)
+            4 -> t.minusYears(1).plusDays(1)
+            5 -> LocalDate.of(2000, 1, 1)
+            else -> from
         }
     }
 
-    private fun pickRange() {
-        val p = MaterialDatePicker.Builder.dateRangePicker()
-            .setTitleText("Період")
-            .setSelection(androidx.core.util.Pair(
-                from.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-                to.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            ))
-            .build()
-        p.addOnPositiveButtonClickListener { sel ->
-            val a = sel.first ?: return@addOnPositiveButtonClickListener
-            val b = sel.second ?: a
-            from = Instant.ofEpochMilli(a).atZone(ZoneOffset.UTC).toLocalDate()
-            to = Instant.ofEpochMilli(b).atZone(ZoneOffset.UTC).toLocalDate()
-            mode = 2
-            render()
+    private fun periodLabel(): String {
+        val r = Dates.range(from, to).replace("–", " – ")
+        return when (mode) {
+            0 -> "Сьогодні"
+            1 -> "Тиждень · $r"
+            3 -> "Місяць · $r"
+            4 -> "Рік · $r"
+            5 -> "Усі події"
+            else -> r
         }
-        p.show(supportFragmentManager, "range")
+    }
+
+    private val monthsGen = arrayOf("січня", "лютого", "березня", "квітня", "травня", "червня",
+        "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
+
+    private fun longDate(d: LocalDate) = "${d.dayOfMonth} ${monthsGen[d.monthValue - 1]} ${d.year}"
+
+    /** Вибір періоду барабаном: поле «Від» або «До», під ним день, місяць і рік. */
+    private fun pickRange() {
+        val today = Dates.today()
+        var a = if (mode == 5) today.minusDays(6) else from
+        var b = to
+        var active = 0
+        sheet { box, d ->
+            box.addView(ui.text("Період", 22, ui.ink, ui.head))
+            val fields = ui.hbox()
+            val labels = arrayOfNulls<TextView>(2)
+            val boxes = arrayOfNulls<LinearLayout>(2)
+            val dayP = NumberPicker(this)
+            val monP = NumberPicker(this)
+            val yearP = NumberPicker(this)
+            fun cur() = if (active == 0) a else b
+            fun paint() {
+                for (i in 0..1) {
+                    val on = i == active
+                    boxes[i]!!.background = if (on) ui.round(ui.c(R.color.accent_soft), 16, ui.accent, 1.5)
+                        else ui.round(ui.chip, 16)
+                    labels[i]!!.text = longDate(if (i == 0) a else b)
+                }
+            }
+            fun load() {
+                val c = cur()
+                yearP.value = c.year.coerceIn(yearP.minValue, yearP.maxValue)
+                monP.value = c.monthValue
+                dayP.maxValue = c.lengthOfMonth()
+                dayP.value = c.dayOfMonth
+            }
+            fun store() {
+                val len = LocalDate.of(yearP.value, monP.value, 1).lengthOfMonth()
+                dayP.maxValue = len
+                val nd = LocalDate.of(yearP.value, monP.value, dayP.value.coerceAtMost(len))
+                if (active == 0) a = nd else b = nd
+                paint()
+            }
+            for (i in 0..1) {
+                val f = ui.vbox().apply { setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(11)) }
+                f.addView(ui.text(if (i == 0) "Від" else "До", 12, ui.ink3, ui.medium))
+                val v = ui.text("", 15, ui.ink, ui.bold).apply { with(ui) { lines(1) } }
+                f.addView(v, ui.lp(t = 2))
+                f.setOnClickListener { active = i; paint(); load() }
+                labels[i] = v; boxes[i] = f
+                fields.addView(f, ui.lp(0, ui.WRAP, l = if (i == 1) 10 else 0, weight = 1f))
+            }
+            box.addView(fields, ui.lp(t = 14))
+
+            dayP.minValue = 1; dayP.maxValue = 31
+            monP.minValue = 1; monP.maxValue = 12; monP.displayedValues = monthsGen
+            yearP.minValue = 2020; yearP.maxValue = today.year + 1
+            yearP.wrapSelectorWheel = false
+            val wheels = ui.hbox().apply { gravity = Gravity.CENTER }
+            listOf(dayP to 0.8f, monP to 1.6f, yearP to 1f).forEach { (p, w) ->
+                p.descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+                if (Build.VERSION.SDK_INT >= 29) {
+                    p.textColor = ui.ink
+                    p.textSize = ui.dp(19).toFloat()
+                    p.selectionDividerHeight = ui.dp(1)
+                }
+                p.setOnValueChangedListener { _, _, _ -> store() }
+                wheels.addView(p, ui.lp(0, ui.WRAP, weight = w))
+            }
+            box.addView(wheels, ui.lp(t = 10))
+            paint(); load()
+
+            val btns = ui.hbox()
+            btns.addView(ui.button("Усі події", false) { setPeriod(5); d.dismiss(); render() }, ui.lp(0, ui.WRAP, weight = 1f))
+            btns.addView(ui.button("Готово") {
+                if (a.isAfter(b)) { val t = a; a = b; b = t }
+                from = a; to = b
+                mode = if (a == today && b == today) 0 else 2
+                d.dismiss(); render()
+            }, ui.lp(0, ui.WRAP, l = 10, weight = 1f))
+            box.addView(btns, ui.lp(t = 16))
+        }
     }
 
     private fun periodEvents(): List<Event> {
@@ -249,60 +366,48 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderEvents() {
         val evs = periodEvents()
-        header(Dates.long(Dates.today()), "Події",
+        header(periodLabel(), "Події",
             ui.roundButton(R.drawable.ic_calendar) { pickRange() },
             ui.roundButton(R.drawable.ic_share) {
                 if (evs.isEmpty()) toast("Немає подій за період")
-                else shareText(Share.all(evs, from, to, ::shownDay))
+                else {
+                    val f = if (mode == 5) evs.minOf { Dates.day(it.ts) } else from
+                    shareText(Share.all(evs, f, to, ::shownDay))
+                }
             })
 
         if (!listenerOn()) banner("Немає доступу до сповіщень", "Увімкнути") { openListenerSettings() }
         if (db.chats().none { it.enabled }) banner("Додайте групу або історію", "Додати") { importIntro() }
 
+        content.addView(ui.seg(listOf("Механізми", "Пошкодження"), if (profile == Profiles.ENG) 1 else 0) { i ->
+            switchProfile(Profiles.all[i], i == 1)
+        }, ui.lp(b = 14))
+
         // Лічильники
         val counts = ui.card(20, 18)
         val row = ui.hbox().apply { gravity = Gravity.TOP }
-        listOf(Categories.BREAKDOWN, Categories.CANCEL, Categories.INCIDENT).forEach { cat ->
-            val n = evs.count { it.category == cat }
-            val col = ui.vbox()
-            col.addView(ui.text(Categories.plural(cat), 12.5, ui.ink3).apply { with(ui) { lines(1) } })
-            col.addView(ui.text(n.toString(), 30, if (cat == Categories.CANCEL && n > 0) ui.red else ui.ink, ui.head)
-                .apply { setPadding(0, ui.dp(6), 0, 0) })
+        val cats = if (profile == Profiles.ENG) listOf(Categories.INCIDENT) else listOf(Categories.BREAKDOWN, Categories.CANCEL)
+        val nums = cats.map { cat -> Categories.plural(cat) to evs.count { it.category == cat } } +
+            ("Вирішено" to evs.count { it.done })
+        nums.forEachIndexed { i, (label, n) ->
+            val col = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
+            col.addView(ui.text(label, 12.5, ui.ink3).apply { gravity = Gravity.CENTER; with(ui) { lines(1) } })
+            val color = when {
+                label == "Вирішено" && n > 0 -> ui.c(R.color.green)
+                cats.getOrNull(i) == Categories.CANCEL && n > 0 -> ui.red
+                else -> ui.ink
+            }
+            col.addView(ui.text(n.toString(), 30, color, ui.head).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) })
             row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
         }
         counts.addView(row)
         content.addView(counts, ui.lp(b = 14))
 
-        val sel = when (profile) { Profiles.MECH -> 1; Profiles.ENG -> 2; else -> 0 }
-        content.addView(ui.seg(listOf("Усі", "Механізми", "Інженери"), sel) { i ->
-            profile = when (i) { 1 -> Profiles.MECH; 2 -> Profiles.ENG; else -> null }; render()
-        }, ui.lp(b = 14))
-
         // Список
         val list = ui.card(18, 16)
-        val top = ui.hbox()
-        top.addView(ui.text(when (mode) { 0 -> "Сьогодні"; 1 -> "Тиждень"; else -> "Період" }, 22, ui.ink, ui.head),
-            ui.lp(0, ui.WRAP, weight = 1f))
-        val drop = ui.hbox().apply {
-            addView(ui.text(Dates.range(from, to).replace("–", " – "), 14, ui.ink2, ui.medium))
-            addView(ui.icon(R.drawable.ic_down, ui.ink2, 16), ui.lp(ui.dp(16), ui.dp(16), l = 4))
-            setPadding(ui.dp(8), ui.dp(6), 0, ui.dp(6))
-        }
-        drop.setOnClickListener {
-            PopupMenu(this, drop).apply {
-                menu.add(0, 0, 0, "Сьогодні"); menu.add(0, 1, 1, "Тиждень"); menu.add(0, 2, 2, "Обрати дати…")
-                setOnMenuItemClickListener { m ->
-                    if (m.itemId == 2) pickRange() else { setPeriod(m.itemId); render() }
-                    true
-                }
-            }.show()
-        }
-        top.addView(drop)
-        list.addView(top)
-
         if (evs.isEmpty()) {
             list.addView(ui.text("Подій немає", 14, ui.ink3).apply {
-                gravity = Gravity.CENTER; setPadding(0, ui.dp(28), 0, ui.dp(20))
+                gravity = Gravity.CENTER; setPadding(0, ui.dp(20), 0, ui.dp(20))
             })
         } else {
             var day: LocalDate? = null
@@ -312,7 +417,7 @@ class MainActivity : AppCompatActivity() {
                 if (d != day) {
                     day = d
                     list.addView(ui.text(Dates.dayName(d).uppercase(), 12, ui.ink3, ui.medium).apply {
-                        letterSpacing = 0.06f; setPadding(0, ui.dp(if (first) 14 else 18), 0, ui.dp(2))
+                        letterSpacing = 0.06f; setPadding(0, ui.dp(if (day == shownDay(evs[0])) 2 else 18), 0, ui.dp(2))
                     })
                     first = true
                 }
@@ -387,7 +492,7 @@ class MainActivity : AppCompatActivity() {
         val on = chats.filter { it.enabled }
         val off = chats.filter { !it.enabled }
         header(if (on.isEmpty()) "Нічого не відстежую" else plural(on.size, "група відстежується", "групи відстежуються", "груп відстежується"),
-            "Групи", ui.roundButton(R.drawable.ic_download) { importIntro() })
+            "Групи")
         if (!listenerOn()) banner("Немає доступу до сповіщень", "Увімкнути") { openListenerSettings() }
 
         if (on.isNotEmpty()) {
@@ -479,7 +584,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(ui.group(Categories.all.map { cat ->
             val sub = when (cat) {
                 Categories.BREAKDOWN, Categories.CANCEL -> "Механізми"
-                Categories.INCIDENT -> "Інженери"
+                Categories.INCIDENT -> "Пошкодження"
                 else -> "Обидві групи"
             }
             ui.row(Categories.plural(cat), sub, right = ui.switch(prefs.shown(cat)) { prefs.setShown(cat, it) })
@@ -496,8 +601,15 @@ class MainActivity : AppCompatActivity() {
 
         content.addView(ui.section("Дані"))
         content.addView(ui.group(listOf(
-            ui.row("Період на старті", right = ui.value(if (prefs.startMode == 0) "Сьогодні" else "Тиждень")) {
-                prefs.startMode = 1 - prefs.startMode; render()
+            ui.row("Події на старті", right = ui.value(startNames[startModes.indexOf(prefs.startMode).coerceAtLeast(0)])) {
+                MaterialAlertDialogBuilder(this).setTitle("Події на старті").setItems(startNames) { _, i ->
+                    prefs.startMode = startModes[i]; setPeriod(startModes[i]); render()
+                }.show()
+            },
+            ui.row("Тема", right = ui.value(themeNames[prefs.theme])) {
+                MaterialAlertDialogBuilder(this).setTitle("Тема").setItems(themeNames) { _, i ->
+                    prefs.theme = i; applyTheme(i)
+                }.show()
             },
             ui.row("Видалити всі події", titleColor = ui.red) {
                 MaterialAlertDialogBuilder(this).setMessage("Видалити всі події? Групи залишаться.")
@@ -509,6 +621,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER; setPadding(0, ui.dp(22), 0, 0)
         })
     }
+
+    private val startModes = listOf(0, 1, 3, 4, 5)
+    private val startNames = arrayOf("Сьогодні", "Тиждень", "Місяць", "Рік", "Усі")
+    private val themeNames = arrayOf("Світла", "Темна", "Як у системі")
 
     private fun pickTime(min: Int, done: (Int) -> Unit) {
         TimePickerDialog(this, { _, h, m -> done(h * 60 + m) }, min / 60, min % 60, true).show()
@@ -558,17 +674,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun reportSheet(existing: Report?) {
-        var r = existing ?: Report(System.currentTimeMillis(), Profiles.MECH, setOf(1), 15 * 60, "since", true, true, 0)
+        var r = existing ?: Report(System.currentTimeMillis(), Profiles.MECH, setOf(1), 15 * 60, 1, 15 * 60, true, true, 0)
         sheet { box, d ->
             fun draw() {
                 box.removeAllViews()
                 box.addView(ui.text(if (existing == null) "Новий звіт" else "Звіт", 22, ui.ink, ui.head))
                 box.addView(sheetSection("Група"))
-                box.addView(ui.seg(listOf("Механізми", "Інженери", "Усі"),
-                    when (r.profile) { Profiles.MECH -> 0; Profiles.ENG -> 1; else -> 2 }) { i ->
-                    r = r.copy(profile = listOf(Profiles.MECH, Profiles.ENG, "all")[i]); draw()
+                box.addView(ui.seg(listOf("Механізми", "Пошкодження"), if (r.profile == Profiles.ENG) 1 else 0) { i ->
+                    r = r.copy(profile = Profiles.all[i]); draw()
                 })
-                box.addView(sheetSection("Дні"))
+                box.addView(sheetSection("Коли надсилати"))
                 val days = ui.hbox()
                 Reports.dayShort.forEachIndexed { i, s ->
                     val on = (i + 1) in r.days
@@ -585,10 +700,26 @@ class MainActivity : AppCompatActivity() {
                     pickTime(r.minute) { m -> r = r.copy(minute = m); draw() }
                 }, ui.lp(t = 8))
                 box.addView(ui.divider())
-                box.addView(sheetSection("Період"))
-                box.addView(ui.seg(listOf("З минулого", "Доба", "Тиждень"), Reports.ranges.indexOf(r.range).coerceAtLeast(0)) { i ->
-                    r = r.copy(range = Reports.ranges[i]); draw()
-                })
+                box.addView(sheetSection("Події за період"))
+                val per = ui.hbox()
+                val fromBox = ui.vbox().apply {
+                    background = ui.round(ui.chip, 16); setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(11))
+                    addView(ui.text("Від", 12, ui.ink3, ui.medium))
+                    addView(ui.text(Reports.dayShort[r.fromDay - 1] + ", " + Prefs.hm(r.fromMinute), 15, ui.ink, ui.bold), ui.lp(t = 2))
+                    setOnClickListener {
+                        MaterialAlertDialogBuilder(this@MainActivity).setTitle("Від якого дня").setItems(Reports.dayFull.toTypedArray()) { _, i ->
+                            pickTime(r.fromMinute) { m -> r = r.copy(fromDay = i + 1, fromMinute = m); draw() }
+                        }.show()
+                    }
+                }
+                val toBox = ui.vbox().apply {
+                    background = ui.round(ui.chip, 16); setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(11))
+                    addView(ui.text("До", 12, ui.ink3, ui.medium))
+                    addView(ui.text("час звіту", 15, ui.ink, ui.bold), ui.lp(t = 2))
+                }
+                per.addView(fromBox, ui.lp(0, ui.WRAP, weight = 1f))
+                per.addView(toBox, ui.lp(0, ui.WRAP, l = 10, weight = 1f))
+                box.addView(per)
                 box.addView(ui.row("Підсумок від ШІ", if (prefs.geminiKey.isBlank() && prefs.claudeKey.isBlank()) "Потрібен ключ у налаштуваннях" else null,
                     right = ui.switch(r.ai) { b -> r = r.copy(ai = b) }), ui.lp(t = 8))
                 box.addView(ui.button("Зберегти") {
@@ -727,8 +858,8 @@ class MainActivity : AppCompatActivity() {
             wait.dismiss()
             toast("$title: " + plural(n, "подія", "події", "подій"))
             tab = 0
-            profile = null
-            setPeriod(1)
+            profile = prof
+            setPeriod(prefs.startMode)
             render()
         }
     }

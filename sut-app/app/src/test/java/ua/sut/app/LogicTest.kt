@@ -138,7 +138,7 @@ class LogicTest {
 
     @Test fun reportSchedule() {
         // 07.12.2026 — понеділок
-        val r = Report(1, Profiles.MECH, setOf(1), 15 * 60, "since", false, true, 0)
+        val r = Report(1, Profiles.MECH, setOf(1), 15 * 60, 1, 15 * 60, false, true, 0)
         val mon14 = java.time.LocalDateTime.of(2026, 12, 7, 14, 0)
         val mon1501 = java.time.LocalDateTime.of(2026, 12, 7, 15, 1)
         assertEquals(java.time.LocalDateTime.of(2026, 12, 7, 15, 0), Reports.nextDue(r, mon14))
@@ -154,10 +154,21 @@ class LogicTest {
     }
 
     @Test fun reportJsonRoundTrip() {
-        val r = Report(5, Profiles.ENG, setOf(1, 3, 5), 9 * 60 + 30, "week", true, true, 123)
+        val r = Report(5, Profiles.ENG, setOf(1, 3, 5), 9 * 60 + 30, 5, 8 * 60, true, true, 123)
         assertEquals(r, Report.from(r.json()))
-        assertEquals("Пн, Ср, Пт · 09:30 · за тиждень", r.schedule())
-        assertEquals("Щодня · 09:30 · за тиждень", r.copy(days = (1..7).toSet()).schedule())
+        assertEquals("Пн, Ср, Пт · 09:30 · з Пт 08:00", r.schedule())
+        assertEquals("Щодня · 09:30 · з Пт 08:00", r.copy(days = (1..7).toSet()).schedule())
+    }
+
+    @Test fun reportPeriodFromWeekdayTime() {
+        val z = java.time.ZoneOffset.UTC
+        fun ms(d: Int, h: Int, m: Int = 0) = java.time.LocalDateTime.of(2026, 12, d, h, m).atZone(z).toInstant().toEpochMilli()
+        val r = Report(1, Profiles.MECH, setOf(1), 15 * 60, 1, 15 * 60, false, true, 0)
+        // Звіт у понеділок 07.12 о 15:00 — з минулого понеділка 15:00
+        assertEquals(java.time.LocalDateTime.of(2026, 11, 30, 15, 0).atZone(z).toInstant().toEpochMilli(),
+            Reports.period(r, ms(7, 15, 0) + 2_000, z).first)
+        // «Надіслати зараз» у вівторок — з учорашнього понеділка 15:00
+        assertEquals(ms(7, 15), Reports.period(r, ms(8, 10), z).first)
     }
 
     @Test fun quietHoursAcrossMidnight() {

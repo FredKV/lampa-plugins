@@ -39,7 +39,7 @@ object Profiles {
     val all = listOf(MECH, ENG)
 
     fun label(p: String) = if (p == ENG) "Головні інженери" else "Механізми"
-    fun short(p: String) = if (p == ENG) "Інженери" else "Механізми"
+    fun short(p: String) = if (p == ENG) "Пошкодження" else "Механізми"
 
     /** Тип за назвою групи; null — не схоже на жодну. */
     fun guess(title: String): String? {
