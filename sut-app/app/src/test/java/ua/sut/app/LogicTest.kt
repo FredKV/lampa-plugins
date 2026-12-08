@@ -214,4 +214,18 @@ class LogicTest {
         assertNull(Rules.classify(E, "Прошу організувати доставку на місце, оскільки тракторист у відпустці."))
         assertNull(Rules.classify(E, "Яремчанська СЕЕМ внаслідок пожежі пошкодження оп.6 Л-1 ТП-56"))
     }
+
+    @Test fun rulesSecondReview() {
+        val M = Profiles.MECH; val E = Profiles.ENG
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "Водії АП-18 один у відпустці другий на лікарняному"))
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "Долинська СЕЕМ. Відсутній водій ВДЕМ 2"))
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "По Лисецькій СЕЕМ на вихідні машини ОВБ не заправлені"))
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "Інформація для усіх СЕЕМ:наразі виїзд транспорту дозволено тільки для аварійно-відновлювальних робіт!!!"))
+        assertEquals(Categories.SHORTAGE, Rules.classify(M, "Відігріваєм  по одній машині."))
+        assertEquals(Categories.CANCEL, Rules.classify(M, "Коломия місто ТЗ працюють по аварійних відключеннях,планові роботи зняті!"))
+        assertEquals(Categories.CANCEL, Rules.classify(M, "Будемо переносити на наступний місяць"))
+        assertEquals(Categories.BREAKDOWN, Rules.classify(M, "Ще не відміняйте. ВДМіт проводить заміну стартера."))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "Надвірнянська СЕЕМ. Автомобілем УРАЛ пошкоджена оп62 на Л-1"))
+        assertEquals(Categories.INCIDENT, Rules.classify(E, "Галицька СЕЕМ при проведенні землеобробувальних робіт пошкоджена опора 46"))
+    }
 }
