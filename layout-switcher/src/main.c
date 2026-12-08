@@ -49,8 +49,9 @@ typedef struct {
 static HWND g_wnd;
 static HINSTANCE g_inst;
 static NOTIFYICONDATAW g_nid;
-static HICON g_icons[3];       /* FLAG_UA, FLAG_EN, FLAG_OFF */
-static int g_shownFlag = -1, g_langFlag = FLAG_UA;
+static HICON g_icons[2][2];    /* [ICON_UA/ICON_EN][paused/enabled] */
+static HICON g_shownIcon;
+static int g_langIcon = ICON_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
 static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH], g_excFile[MAX_PATH];
 
@@ -358,8 +359,8 @@ static void autostart_set(int on) {
     RegCloseKey(k);
 }
 
-/* Tray icons: Ukrainian flag, Union Jack, grey flag when paused. */
-static HICON make_icon(int kind) {
+/* Tray icons: "UA" / "EN" on a yellow tile, grey when paused. */
+static HICON make_icon(int lang, int enabled) {
     int sz = GetSystemMetrics(SM_CXSMICON);
     BITMAPINFO bi; ZeroMemory(&bi, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = sz; bi.bmiHeader.biHeight = -sz;
@@ -367,7 +368,7 @@ static HICON make_icon(int kind) {
     void *bits; HDC dc = GetDC(NULL);
     HBITMAP color = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
     ReleaseDC(NULL, dc);
-    draw_flag((uint32_t *)bits, sz, kind);
+    draw_label((uint32_t *)bits, sz, lang, enabled);
     HBITMAP mask = CreateBitmap(sz, sz, 1, 1, NULL);
     ICONINFO ii = { TRUE, 0, 0, mask, color };
     HICON ic = CreateIconIndirect(&ii);
@@ -376,12 +377,12 @@ static HICON make_icon(int kind) {
 }
 
 static void update_tray(void) {
-    int flag = g_enabled ? g_langFlag : FLAG_OFF;
-    if (flag == g_shownFlag) return;
-    g_shownFlag = flag;
-    g_nid.hIcon = g_icons[flag];
-    swprintf(g_nid.szTip, 128, L"%ls — %ls", APP_NAME,
-             !g_enabled ? L"на паузі" : g_langFlag == FLAG_EN ? L"англійська" : L"українська");
+    HICON ic = g_icons[g_langIcon][g_enabled ? 1 : 0];
+    if (ic == g_shownIcon) return;
+    g_shownIcon = ic;
+    g_nid.hIcon = ic;
+    swprintf(g_nid.szTip, 128, L"%ls — %ls%ls", APP_NAME,
+             g_langIcon == ICON_EN ? L"англійська" : L"українська", g_enabled ? L"" : L" (на паузі)");
     Shell_NotifyIconW(NIM_MODIFY, &g_nid);
 }
 
@@ -391,11 +392,11 @@ static void poll_layout(void) {
     if (fg) {
         WCHAR cls[64] = L"";
         GetClassNameW(fg, cls, 64);
-        /* the taskbar/tray itself is focused while the user clicks the icon: keep the last flag */
+        /* the taskbar/tray itself is focused while the user clicks the icon: keep the last language */
         if (wcscmp(cls, L"Shell_TrayWnd") && wcscmp(cls, L"NotifyIconOverflowWindow") && fg != g_wnd) {
             int l = lang_of(fg_layout(fg));
-            if (l == LANG_EN) g_langFlag = FLAG_EN;
-            else if (l == LANG_UK) g_langFlag = FLAG_UA;
+            if (l == LANG_EN) g_langIcon = ICON_EN;
+            else if (l == LANG_UK) g_langIcon = ICON_UA;
         }
     }
     update_tray();
@@ -426,7 +427,7 @@ static const WCHAR *ABOUT_TEXT =
     L"Pause/Break або двічі Shift — перемкнути останнє слово вручну.\n"
     L"Якщо слово виправлено помилково, одразу натисніть Pause (або двічі Shift): "
     L"слово повернеться і більше не виправлятиметься (список — у exceptions.txt).\n\n"
-    L"Іконка в треї показує поточну мову: український чи британський прапор; сіра — пауза.\n"
+    L"Іконка в треї показує поточну мову: UA або EN; сіра — пауза.\n"
     L"Подвійний клік по іконці в треї — пауза/увімкнення.\n"
     L"Програма портативна: налаштування зберігаються поруч з exe.";
 
@@ -471,7 +472,7 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         PostQuitMessage(0);
         return 0;
     }
-    if (msg == taskbarCreated && taskbarCreated) { Shell_NotifyIconW(NIM_ADD, &g_nid); g_shownFlag = -1; update_tray(); return 0; }
+    if (msg == taskbarCreated && taskbarCreated) { Shell_NotifyIconW(NIM_ADD, &g_nid); g_shownIcon = NULL; update_tray(); return 0; }
     return DefWindowProcW(w, msg, wp, lp);
 }
 
@@ -499,10 +500,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     RegisterClassW(&wc);
     g_wnd = CreateWindowExW(0, APP_CLASS, APP_NAME, 0, 0, 0, 0, 0, NULL, NULL, inst, NULL);
 
-    for (int i = 0; i < 3; i++) g_icons[i] = make_icon(i);
+    for (int l = 0; l < 2; l++) for (int e = 0; e < 2; e++) g_icons[l][e] = make_icon(l, e);
     g_nid.cbSize = sizeof g_nid; g_nid.hWnd = g_wnd; g_nid.uID = 1;
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-    g_nid.uCallbackMessage = WM_TRAY; g_nid.hIcon = g_icons[FLAG_UA];
+    g_nid.uCallbackMessage = WM_TRAY; g_nid.hIcon = g_icons[ICON_UA][1];
     wcscpy(g_nid.szTip, APP_NAME);
     Shell_NotifyIconW(NIM_ADD, &g_nid);
     poll_layout();
