@@ -387,13 +387,11 @@ class MainActivity : AppCompatActivity() {
         val counts = ui.card(20, 18)
         val row = ui.hbox().apply { gravity = Gravity.TOP }
         val cats = if (profile == Profiles.ENG) listOf(Categories.INCIDENT) else listOf(Categories.BREAKDOWN, Categories.CANCEL)
-        val nums = cats.map { cat -> Categories.plural(cat) to evs.count { it.category == cat } } +
-            ("Вирішено" to evs.count { it.done })
+        val nums = cats.map { cat -> Categories.plural(cat) to evs.count { it.category == cat } }
         nums.forEachIndexed { i, (label, n) ->
             val col = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
             col.addView(ui.text(label, 12.5, ui.ink3).apply { gravity = Gravity.CENTER; with(ui) { lines(1) } })
             val color = when {
-                label == "Вирішено" && n > 0 -> ui.c(R.color.green)
                 cats.getOrNull(i) == Categories.CANCEL && n > 0 -> ui.red
                 else -> ui.ink
             }
