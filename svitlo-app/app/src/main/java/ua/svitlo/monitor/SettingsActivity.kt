@@ -182,16 +182,20 @@ class SettingsActivity : AppCompatActivity() {
         }
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
         root.addView(small("Світло ІФ $version").apply { gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) })
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        // "Claude" in bold terracotta (text only, no logo)
+        val credit = android.text.SpannableString("Автор: Федір Кавінський · створено з Claude")
+        val at = credit.indexOf("Claude")
+        val bold = font(R.font.eukraine_bold)
+        credit.setSpan(object : android.text.style.MetricAffectingSpan() {
+            override fun updateDrawState(tp: android.text.TextPaint) { tp.typeface = bold }
+            override fun updateMeasureState(tp: android.text.TextPaint) { tp.typeface = bold }
+        }, at, credit.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        credit.setSpan(android.text.style.ForegroundColorSpan(col(R.color.claude_terracotta)),
+            at, credit.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        root.addView(small("").apply {
+            text = credit
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, 0)
-            addView(small("Автор: Федір Кавінський · створено з "))
-            addView(ImageView(this@SettingsActivity).apply {
-                setImageResource(R.drawable.ic_claude)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(12), dp(12)))
-            addView(small(" Claude"))
         })
         root.addView(small("Шрифт e-Ukraine © Мінцифри, CC BY 4.0 · дані svitlo.oe.if.ua", 11f).apply {
             gravity = Gravity.CENTER

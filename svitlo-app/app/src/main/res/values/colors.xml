@@ -41,4 +41,5 @@
     <color name="sw_knob_on">#FFFFFF</color>
     <color name="sw_knob_off">#FFFFFF</color>
     <color name="sw_off_track">#D4D8DD</color>
+    <color name="claude_terracotta">#C15F3C</color>
 </resources>
