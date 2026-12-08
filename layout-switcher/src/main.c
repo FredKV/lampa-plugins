@@ -29,7 +29,6 @@ enum { ICON_UA = 0, ICON_EN = 1 };
 #define MAXK       48
 #define TAP_MS     400
 
-enum { ID_ENABLE = 100, ID_DSHIFT, ID_AUTOSTART, ID_EXCEPTIONS, ID_APP_TOGGLE, ID_APPS_EDIT, ID_ABOUT, ID_EXIT };
 
 typedef struct { DWORD vk, scan; BYTE shift, caps; } Key;
 
@@ -537,7 +536,8 @@ static void poll_layout(void) {
         /* While the user clicks the tray icon, focus is on Windows' own shell (taskbar, the
            Windows 11 hidden-icons panel, desktop, Alt+Tab...), which all belong to explorer.exe.
            Ignore those and keep the last real program; real File Explorer windows still count. */
-        int shell = fg == g_wnd || !wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"NotifyIconOverflowWindow") ||
+        DWORD pid = 0; GetWindowThreadProcessId(fg, &pid);
+        int shell = fg == g_wnd || pid == GetCurrentProcessId() || !wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"NotifyIconOverflowWindow") ||
                     (!lstrcmpiW(exe, L"explorer.exe") && wcscmp(cls, L"CabinetWClass"));
         if (!shell && exe[0]) {
             int l = lang_of(fg_layout(fg));
@@ -552,28 +552,14 @@ static void poll_layout(void) {
 }
 
 static void show_menu(HWND w) {
-    HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING | (g_enabled ? MF_CHECKED : 0), ID_ENABLE, L"Автоперемикання увімкнено");
-    AppendMenuW(m, MF_STRING | (g_doubleShift ? MF_CHECKED : 0), ID_DSHIFT, L"Подвійний Shift = виправити слово");
-    AppendMenuW(m, MF_STRING | (autostart_get() ? MF_CHECKED : 0), ID_AUTOSTART, L"Запускати разом з Windows");
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    UiMenu m; ZeroMemory(&m, sizeof m);
+    m.enabled = g_enabled; m.dshift = g_doubleShift; m.autostart = autostart_get();
+    m.lang = g_langIcon == ICON_EN; m.excluded = g_fgExcluded;
     if (g_menuApp[0]) {
-        WCHAR t[128];
         const WCHAR *nm = app_friendly_name(g_menuApp);
-        int ex = app_excluded(g_menuApp);
-        swprintf(t, 128, ex ? L"Прибрати «%ls» з виключень" : L"Додати «%ls» у виключення", nm ? nm : g_menuApp);
-        AppendMenuW(m, MF_STRING, ID_APP_TOGGLE, t);
+        lstrcpynW(m.app, nm ? nm : g_menuApp, 64);
     }
-    AppendMenuW(m, MF_STRING, ID_APPS_EDIT, L"Програми-виключення…");
-    AppendMenuW(m, MF_STRING, ID_EXCEPTIONS, L"Слова-виключення…");
-    AppendMenuW(m, MF_STRING, ID_ABOUT, L"Про програму");
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, ID_EXIT, L"Вихід");
-    POINT p; GetCursorPos(&p);
-    SetForegroundWindow(w);
-    TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, w, NULL);
-    PostMessageW(w, WM_NULL, 0, 0);
-    DestroyMenu(m);
+    ui_show_menu(w, &m);
 }
 
 static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {

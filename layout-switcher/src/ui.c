@@ -1,4 +1,4 @@
-/* The program's windows ("Про програму", "Слова-виключення", "Програми-виключення") and its
+/* The program's windows ("Про програму", "Слова-виключення", "Програми-виключення"), the tray menu and its
  * icons. Light Windows 11 look with a teal accent; shapes are drawn with GDI+ (smooth edges),
  * text with GDI (ClearType). Everything is laid out in 96-DPI units and scaled per monitor. */
 #define WIN32_LEAN_AND_MEAN
@@ -29,9 +29,9 @@
 static COLORREF rgb(DWORD c) { return RGB((c >> 16) & 255, (c >> 8) & 255, c & 255); }
 
 /* ------------------------------------------------------------------ panels */
-enum { P_ABOUT, P_WORDS, P_APPS, P_COUNT };
-enum { F_BODY, F_SMALL, F_SMALLB, F_H1, F_H2, F_MONO, F_BTN, F_CAPS, F_TILE, F_KBD, F_BOLD, F_COUNT };
-enum { A_NONE, A_CLOSE, A_ADD, A_DEL, A_TOGGLE, A_OPENFILE };
+enum { P_ABOUT, P_WORDS, P_APPS, P_MENU, P_COUNT };
+enum { F_BODY, F_SMALL, F_SMALLB, F_H1, F_H2, F_MONO, F_BTN, F_CAPS, F_TILE, F_KBD, F_BOLD, F_MNAME, F_MTILE, F_COUNT };
+enum { A_NONE, A_CLOSE, A_ADD, A_DEL, A_TOGGLE, A_OPENFILE, A_CMD };
 
 typedef struct { RECT r; int act, arg; } Hit;
 typedef struct {
@@ -41,15 +41,18 @@ typedef struct {
     RECT list;                 /* the scrolling list card, in pixels */
     Hit hits[300]; int nh;
     int hover, pressed;        /* index into hits, -1 = none */
+    UiMenu menu; HWND owner; int rounded;   /* P_MENU only */
 } Panel;
 
 static HINSTANCE g_inst;
 static Panel *g_panels[P_COUNT];
 static ULONG_PTR g_gdipToken;
 static const WCHAR *PANEL_CLASS = L"NeTaMovaPanel";
+static const WCHAR *MENU_CLASS = L"NeTaMovaMenu";
 
 static UINT (WINAPI *pGetDpiForWindow)(HWND);
 static BOOL (WINAPI *pAdjustWindowRectExForDpi)(LPRECT, DWORD, BOOL, DWORD, UINT);
+static HRESULT (WINAPI *pDwmSetWindowAttribute)(HWND, DWORD, LPCVOID, DWORD);
 
 #define S(v) MulDiv((v), (int)p->dpi, 96)
 
@@ -245,9 +248,13 @@ static void make_fonts(Panel *p) {
     p->f[F_TILE]   = mkfont(p, 25, FW_BOLD, L"Segoe UI");
     p->f[F_KBD]    = mkfont(p, 12, FW_NORMAL, L"Segoe UI");
     p->f[F_BOLD]   = mkfont(p, 14, FW_SEMIBOLD, L"Segoe UI");
+    p->f[F_MNAME]  = mkfont(p, 15, FW_BOLD, L"Segoe UI");
+    p->f[F_MTILE]  = mkfont(p, 14, FW_BOLD, L"Segoe UI");
     if (p->edit) SendMessageW(p->edit, WM_SETFONT, (WPARAM)p->f[F_BODY], TRUE);
 }
 
+#define MENU_W 340
+static int menu_height(const Panel *p) { return 72 + (p->menu.app[0] ? 78 : 4) + 2 * 36 + 11 + 3 * 36 + 11 + 36 + 6; }
 static int panel_height(int kind) { return kind == P_ABOUT ? 388 : 520; }
 #define PANEL_W 440
 
@@ -257,6 +264,10 @@ static void place_edit(Panel *p) {
 }
 
 static void fit_window(Panel *p, const RECT *suggested) {
+    if (p->kind == P_MENU) {
+        if (suggested) SetWindowPos(p->wnd, NULL, suggested->left, suggested->top, S(MENU_W), S(menu_height(p)), SWP_NOZORDER | SWP_NOACTIVATE);
+        return;
+    }
     RECT r = { 0, 0, S(PANEL_W), S(panel_height(p->kind)) };
     DWORD st = (DWORD)GetWindowLongW(p->wnd, GWL_STYLE), ex = (DWORD)GetWindowLongW(p->wnd, GWL_EXSTYLE);
     if (pAdjustWindowRectExForDpi) pAdjustWindowRectExForDpi(&r, st, FALSE, ex, p->dpi);
@@ -458,6 +469,155 @@ static void paint_apps(Ctx *c) {
     button(c, x + w - S(110), fy, S(110), S(34), L"Готово", 0, A_CLOSE);
 }
 
+
+/* ------------------------------------------------------------------ tray menu */
+
+static void stroke_circle(Ctx *c, float cx, float cy, float r, DWORD col, float w) {
+    GpPen *pen; GdipCreatePen1(ARGB_(col), w, UnitPixel, &pen);
+    GdipDrawEllipse(c->g, pen, cx - r, cy - r, r * 2, r * 2);
+    GdipDeletePen(pen);
+}
+
+enum { MI_WORDS, MI_APPS, MI_ABOUT, MI_EXIT };
+static void menu_icon(Ctx *c, int kind, int x, int y, DWORD col) {   /* 16x16 line icons */
+    Panel *p = c->p;
+    float k = p->dpi / 96.0f, w = 1.5f * k;
+#define X(v) (x + (v) * k)
+#define Y(v) (y + (v) * k)
+    switch (kind) {
+    case MI_WORDS:
+        line(c, X(3), Y(4), X(13), Y(4), col, w); line(c, X(3), Y(8), X(13), Y(8), col, w); line(c, X(3), Y(12), X(9), Y(12), col, w);
+        break;
+    case MI_APPS: {
+        GpPath *path; GpPen *pen;
+        GdipCreatePath(FillModeAlternate, &path);
+        path_round(path, X(2), Y(3), 12 * k, 10 * k, 2 * k);
+        GdipCreatePen1(ARGB_(col), w, UnitPixel, &pen);
+        GdipDrawPath(c->g, pen, path);
+        GdipDeletePen(pen); GdipDeletePath(path);
+        line(c, X(2), Y(6.5f), X(14), Y(6.5f), col, w);
+        break;
+    }
+    case MI_ABOUT:
+        stroke_circle(c, X(8), Y(8), 6 * k, col, w);
+        line(c, X(8), Y(7.5f), X(8), Y(11), col, w);
+        fill_circle(c, X(8), Y(5), 0.9f * k, col);
+        break;
+    case MI_EXIT:
+        line(c, X(6), Y(3), X(3), Y(3), col, w); line(c, X(3), Y(3), X(3), Y(13), col, w); line(c, X(3), Y(13), X(6), Y(13), col, w);
+        line(c, X(7), Y(8), X(14), Y(8), col, w); line(c, X(11), Y(5), X(14), Y(8), col, w); line(c, X(14), Y(8), X(11), Y(11), col, w);
+        break;
+    }
+#undef X
+#undef Y
+}
+
+static int count_on(const LList *L) {
+    int n = 0;
+    for (int i = 0; i < L->n; i++) if (L->v[i].kind == LL_ON) n++;
+    return n;
+}
+
+#define C_MBG    0xF9F9F9
+#define C_MHOV   0xE3F1F0
+
+/* a full-width row: hover background, then the caller draws its content */
+static int menu_row(Ctx *c, int y, int cmd) {
+    Panel *p = c->p;
+    int hot = hot_next(p);
+    if (hot) fill_round(c, S(6), y, S(MENU_W - 12), S(36), S(6), C_MHOV);
+    add_hit(p, S(6), y, S(MENU_W - 12), S(36), A_CMD, cmd);
+    return hot;
+}
+static void menu_sep(Ctx *c, int *y) {
+    Panel *p = c->p;
+    fill_rect(c, 0, *y + S(5), S(MENU_W), 1, 0xE6E6E6);
+    *y += S(11);
+}
+static void menu_link(Ctx *c, int *y, int icon, const WCHAR *label, int count, int cmd) {
+    Panel *p = c->p;
+    menu_row(c, *y, cmd);
+    menu_icon(c, icon, S(20), *y + S(10), icon == MI_EXIT ? C_GREY : C_ACC);
+    text(c, S(48), *y, S(MENU_W - 120), S(36), label, F_BODY, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    if (count >= 0) {
+        WCHAR n[16]; swprintf(n, 16, L"%d", count);
+        text(c, S(MENU_W - 80), *y, S(60), S(36), n, F_BODY, C_GREY, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    }
+    *y += S(36);
+}
+static void menu_switch(Ctx *c, int *y, const WCHAR *label, int on, int cmd) {
+    Panel *p = c->p;
+    menu_row(c, *y, cmd);
+    p->nh--;                                  /* let the toggle see the row's hover state */
+    text(c, S(20), *y, S(MENU_W - 90), S(36), label, F_BODY, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    toggle(c, S(MENU_W - 20 - 40), *y + S(8), on);
+    p->nh++;
+    *y += S(36);
+}
+
+static void paint_menu(Ctx *c) {
+    Panel *p = c->p;
+    const UiMenu *m = &p->menu;
+    int W = S(MENU_W), y;
+
+    /* header: tile, name, state, main switch */
+    fill_rect(c, 0, 0, W, S(72), 0xFFFFFF);
+    fill_rect(c, 0, S(72) - 1, W, 1, 0xE6E6E6);
+    int active = m->enabled && !m->excluded;
+    fill_round(c, S(18), S(18), S(36), S(36), S(8), active ? C_ACC : C_PAUSED);
+    text(c, S(18), S(18), S(36), S(36), m->lang ? L"EN" : L"UA", F_MTILE, 0xFFFFFF, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    text(c, S(66), S(16), W - S(66 + 70), S(22), APP_NAME, F_MNAME, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    WCHAR st[96];
+    if (!m->enabled) lstrcpyW(st, L"На паузі");
+    else if (m->excluded) lstrcpyW(st, L"Вимкнено в цій програмі");
+    else swprintf(st, 96, L"Працює · розкладка %ls", m->lang ? L"EN" : L"UA");
+    text(c, S(66), S(38), W - S(66 + 70), S(18), st, F_SMALL, C_GREY, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    toggle(c, W - S(18 + 40), S(26), m->enabled);
+    add_hit(p, W - S(18 + 48), S(18), S(56), S(36), A_CMD, ID_ENABLE);
+
+    /* the active program */
+    y = S(72);
+    if (m->app[0]) {
+        int cx = S(12), cy = y + S(10), cw = W - S(24), ch = S(62);
+        fill_round(c, cx, cy, cw, ch, S(8), 0xFFFFFF);
+        stroke_round(c, cx, cy, cw, ch, S(8), C_BORDER);
+        const WCHAR *bl = m->excluded ? L"Прибрати" : L"+ У виключення";
+        int bw = text_w(c, bl, F_BTN) + S(22), bh = S(28);
+        int bx = cx + cw - S(12) - bw, by = cy + S(24);
+        text(c, cx + S(12), cy + S(8), cw - S(24), S(16), m->excluded ? L"Вимкнено в цій програмі" : L"Зараз відкрито",
+             F_SMALL, C_GREY, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        text(c, cx + S(12), by, bx - cx - S(20), bh, m->app, F_BOLD, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        button(c, bx, by, bw, bh, bl, !m->excluded, A_CMD);
+        p->hits[p->nh - 1].arg = ID_APP_TOGGLE;
+        y += S(78);
+    } else y += S(4);
+
+    menu_switch(c, &y, L"Подвійний Shift = виправити слово", m->dshift, ID_DSHIFT);
+    menu_switch(c, &y, L"Запускати разом з Windows", m->autostart, ID_AUTOSTART);
+    menu_sep(c, &y);
+    menu_link(c, &y, MI_WORDS, L"Слова-виключення", count_on(words_model()), ID_EXCEPTIONS);
+    menu_link(c, &y, MI_APPS, L"Програми-виключення", count_on(apps_model()), ID_APPS_EDIT);
+    menu_link(c, &y, MI_ABOUT, L"Про програму", -1, ID_ABOUT);
+    menu_sep(c, &y);
+    menu_link(c, &y, MI_EXIT, L"Вихід", -1, ID_EXIT);
+}
+
+/* A switch flips in place and the menu stays open; everything else closes it first. */
+static void menu_cmd(Panel *p, int cmd) {
+    HWND owner = p->owner;
+    switch (cmd) {
+    case ID_ENABLE:    p->menu.enabled = !p->menu.enabled; break;
+    case ID_DSHIFT:    p->menu.dshift = !p->menu.dshift; break;
+    case ID_AUTOSTART: p->menu.autostart = !p->menu.autostart; break;
+    default:
+        DestroyWindow(p->wnd);            /* frees p */
+        PostMessageW(owner, WM_COMMAND, (WPARAM)cmd, 0);
+        return;
+    }
+    InvalidateRect(p->wnd, NULL, FALSE);
+    PostMessageW(owner, WM_COMMAND, (WPARAM)cmd, 0);
+}
+
 static void paint(Panel *p) {
     PAINTSTRUCT ps; HDC wdc = BeginPaint(p->wnd, &ps);
     RECT cr; GetClientRect(p->wnd, &cr);
@@ -468,9 +628,18 @@ static void paint(Panel *p) {
     GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
     GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
     Ctx c = { dc, g, p, NULL };
-    fill_rect(&c, 0, 0, cr.right, cr.bottom, C_BG);
+    fill_rect(&c, 0, 0, cr.right, cr.bottom, p->kind == P_MENU ? C_MBG : C_BG);
     p->nh = 0;
-    if (p->kind == P_ABOUT) paint_about(&c);
+    if (p->kind == P_MENU) {
+        paint_menu(&c);
+        if (!pDwmSetWindowAttribute || !p->rounded) {   /* Windows 10: square corners, draw a border */
+            GdipSetSmoothingMode(g, SmoothingModeNone);
+            GpPen *pen; GdipCreatePen1(ARGB_(0xC9CED4), 1.0f, UnitPixel, &pen);
+            GdipDrawRectangleI(g, pen, 0, 0, cr.right - 1, cr.bottom - 1);
+            GdipDeletePen(pen);
+        }
+    }
+    else if (p->kind == P_ABOUT) paint_about(&c);
     else if (p->kind == P_WORDS) paint_words(&c);
     else paint_apps(&c);
     GdipDeleteGraphics(g);
@@ -507,6 +676,7 @@ static void act(Panel *p, const Hit *h) {
     case A_CLOSE: DestroyWindow(p->wnd); break;
     case A_ADD: do_add(p); break;
     case A_OPENFILE: apps_open_file(); break;
+    case A_CMD: menu_cmd(p, h->arg); break;
     case A_DEL: {
         WCHAR t[64];
         const LList *L = p->kind == P_WORDS ? words_model() : apps_model();
@@ -558,7 +728,7 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     }
     case WM_MOUSELEAVE: if (p->hover != -1) { p->hover = -1; InvalidateRect(w, NULL, FALSE); } return 0;
     case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT && p->hover >= 0) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
+        if (LOWORD(lp) == HTCLIENT && p->hover >= 0 && p->kind != P_MENU) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
         break;
     case WM_LBUTTONDOWN: p->pressed = hit_at(p, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); SetCapture(w); return 0;
     case WM_LBUTTONUP: {
@@ -577,7 +747,25 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         InvalidateRect(w, NULL, FALSE);
         return 0;
     }
+    case WM_ACTIVATE:
+        if (p && p->kind == P_MENU && LOWORD(wp) == WA_INACTIVE) { PostMessageW(w, WM_CLOSE, 0, 0); return 0; }
+        break;
+    case WM_TIMER:   /* the menu may not get activated (focus rules): close it on a click elsewhere */
+        if (p && p->kind == P_MENU) {
+            if ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) {
+                POINT pt; GetCursorPos(&pt);
+                RECT wr; GetWindowRect(w, &wr);
+                if (!PtInRect(&wr, pt)) DestroyWindow(w);
+            }
+            return 0;
+        }
+        break;
     case WM_KEYDOWN:
+        if (p->kind == P_MENU && p->nh) {
+            if (wp == VK_DOWN || wp == VK_TAB) { p->hover = (p->hover + 1) % p->nh; InvalidateRect(w, NULL, FALSE); return 0; }
+            if (wp == VK_UP) { p->hover = p->hover <= 0 ? p->nh - 1 : p->hover - 1; InvalidateRect(w, NULL, FALSE); return 0; }
+            if ((wp == VK_RETURN || wp == VK_SPACE) && p->hover >= 0) { Hit hh = p->hits[p->hover]; act(p, &hh); return 0; }
+        }
         if (wp == VK_ESCAPE || (p->kind == P_ABOUT && wp == VK_RETURN)) { DestroyWindow(w); return 0; }
         break;
     case WM_DPICHANGED: {
@@ -588,6 +776,7 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_DESTROY:
+        if (p->kind == P_MENU) KillTimer(w, 1);
         g_panels[p->kind] = NULL;
         for (int i = 0; i < F_COUNT; i++) if (p->f[i]) DeleteObject(p->f[i]);
         HICON ic = (HICON)SendMessageW(w, WM_GETICON, ICON_SMALL, 0); if (ic) DestroyIcon(ic);
@@ -638,6 +827,45 @@ void ui_show_about(void) { show_panel(P_ABOUT); }
 void ui_show_words(void) { show_panel(P_WORDS); }
 void ui_show_apps(void)  { show_panel(P_APPS); }
 
+
+void ui_show_menu(HWND owner, const UiMenu *m) {
+    if (g_panels[P_MENU]) DestroyWindow(g_panels[P_MENU]->wnd);
+    Panel *p = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof *p);
+    if (!p) return;
+    p->kind = P_MENU; p->hover = p->pressed = -1; p->dpi = 96;
+    p->menu = *m; p->owner = owner;
+    POINT pt; GetCursorPos(&pt);
+    HWND w = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, MENU_CLASS, APP_NAME, WS_POPUP,
+                             pt.x, pt.y, 1, 1, owner, NULL, g_inst, p);
+    if (!w) { HeapFree(GetProcessHeap(), 0, p); return; }
+    g_panels[P_MENU] = p;
+    if (pGetDpiForWindow) p->dpi = pGetDpiForWindow(w);
+    else { HDC dc = GetDC(NULL); p->dpi = GetDeviceCaps(dc, LOGPIXELSY); ReleaseDC(NULL, dc); }
+    make_fonts(p);
+    if (pDwmSetWindowAttribute) {
+        DWORD round = 2;   /* DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND (Windows 11) */
+        p->rounded = SUCCEEDED(pDwmSetWindowAttribute(w, 33, &round, sizeof round));
+    }
+    /* open above-left of the cursor (the tray is usually bottom-right), kept on the screen */
+    int ww = S(MENU_W), wh = S(menu_height(p));
+    MONITORINFO mi; ZeroMemory(&mi, sizeof mi); mi.cbSize = sizeof mi;
+    GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mi);
+    RECT a = mi.rcWork;
+    int x = pt.x - ww, y = pt.y - wh;
+    if (x < a.left) x = pt.x;
+    if (y < a.top) y = pt.y;
+    if (x + ww > a.right) x = a.right - ww;
+    if (y + wh > a.bottom) y = a.bottom - wh;
+    if (x < a.left) x = a.left;
+    if (y < a.top) y = a.top;
+    SetWindowPos(w, HWND_TOPMOST, x, y, ww, wh, SWP_NOACTIVATE);
+    SetForegroundWindow(owner);   /* we got the tray click, so this is allowed */
+    ShowWindow(w, SW_SHOW);
+    SetForegroundWindow(w);
+    SetFocus(w);
+    SetTimer(w, 1, 50, NULL);
+}
+
 void ui_lists_changed(void) {
     for (int i = 0; i < P_COUNT; i++) if (g_panels[i]) {
         g_panels[i]->hover = -1;
@@ -658,4 +886,9 @@ void ui_init(HINSTANCE inst) {
     wc.lpfnWndProc = panel_proc; wc.hInstance = inst; wc.lpszClassName = PANEL_CLASS;
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
     RegisterClassW(&wc);
+    wc.lpszClassName = MENU_CLASS;
+    wc.style = CS_DROPSHADOW;
+    RegisterClassW(&wc);
+    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (dwm) pDwmSetWindowAttribute = (HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD))(void *)GetProcAddress(dwm, "DwmSetWindowAttribute");
 }

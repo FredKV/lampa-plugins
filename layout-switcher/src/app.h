@@ -33,12 +33,22 @@ int  lists_poll(void);                 /* reloads files edited elsewhere; 1 if a
 int  app_excluded(const WCHAR *exe);   /* any thread */
 LONG apps_version(void);               /* any thread: changes whenever the program list changes */
 
+/* ---- tray menu: commands it sends to the owner window as WM_COMMAND ---- */
+enum { ID_ENABLE = 100, ID_DSHIFT, ID_AUTOSTART, ID_EXCEPTIONS, ID_APP_TOGGLE, ID_APPS_EDIT, ID_ABOUT, ID_EXIT };
+typedef struct {
+    int enabled, dshift, autostart;
+    int lang;              /* 0 = UA, 1 = EN */
+    int excluded;          /* the active program is in the exclusion list */
+    WCHAR app[64];         /* its name for the user; "" = none */
+} UiMenu;
+
 /* ---- ui.c ---- */
 void  ui_init(HINSTANCE inst);
 HICON ui_tile_icon(int lang, int enabled, int size);   /* lang: 0 = UA, 1 = EN */
 void  ui_show_about(void);
 void  ui_show_words(void);
 void  ui_show_apps(void);
-void  ui_lists_changed(void);   /* repaint open windows */
+void  ui_lists_changed(void);
+void  ui_show_menu(HWND owner, const UiMenu *m);   /* the tray menu, at the cursor */   /* repaint open windows */
 
 #endif
