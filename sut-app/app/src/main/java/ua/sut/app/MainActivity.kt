@@ -10,10 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
-import android.view.GestureDetector
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -29,6 +28,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -36,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -46,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var nav: LinearLayout
+    private lateinit var events: LinearLayout
     private var tab = 0
     private var topInset = 0
 
@@ -58,33 +60,6 @@ class MainActivity : AppCompatActivity() {
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importUri(uri)
-    }
-
-    private val swipe by lazy {
-        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                if (tab != 0 || e1 == null) return false
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                if (abs(dx) < ui.dp(80) || abs(dx) < abs(dy) * 1.6f) return false
-                val next = if (dx < 0) Profiles.ENG else Profiles.MECH
-                if (next != profile) switchProfile(next, dx < 0)
-                return true
-            }
-        })
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        swipe.onTouchEvent(ev)
-        return super.dispatchTouchEvent(ev)
-    }
-
-    private fun switchProfile(p: String, toLeft: Boolean) {
-        profile = p
-        render()
-        content.translationX = ui.dp(if (toLeft) 40 else -40).toFloat()
-        content.alpha = 0.4f
-        content.animate().translationX(0f).alpha(1f).setDuration(180).start()
     }
 
     private fun applyTheme(t: Int) = AppCompatDelegate.setDefaultNightMode(when (t) {
@@ -107,7 +82,9 @@ class MainActivity : AppCompatActivity() {
         content = ui.vbox()
         scroll = ScrollView(this).apply { addView(content); isFillViewport = true; isVerticalScrollBarEnabled = false }
         nav = ui.hbox().apply { setBackgroundColor(ui.c(R.color.nav)) }
+        events = ui.vbox()
         root.addView(scroll, ui.lp(h = 0, weight = 1f))
+        root.addView(events, ui.lp(h = 0, weight = 1f))
         root.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = 1))
         root.addView(nav, ui.lp())
         setContentView(root)
@@ -157,6 +134,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         content.removeAllViews()
+        events.removeAllViews()
+        scroll.visibility = if (tab == 0) View.GONE else View.VISIBLE
+        events.visibility = if (tab == 0) View.VISIBLE else View.GONE
         when (tab) {
             0 -> renderEvents()
             1 -> renderGroups()
@@ -354,9 +334,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun periodEvents(): List<Event> {
+    private fun periodEvents(p: String): List<Event> {
         val end = Dates.end(to)
-        return db.events(Dates.start(from), end, profile)
+        return db.events(Dates.start(from), end, p)
             .filter { prefs.shown(it.category) }
             .sortedWith(compareByDescending<Event> { minOf(it.lastTs, end) }.thenByDescending { it.ts })
     }
@@ -364,44 +344,95 @@ class MainActivity : AppCompatActivity() {
     /** День, під яким показувати подію у вибраному періоді. */
     private fun shownDay(e: Event) = Dates.day(minOf(e.lastTs, Dates.end(to)))
 
+    /**
+     * Події: заголовок і перемикач стоять на місці, а сторінки «Механізми» і «Пошкодження»
+     * гортаються вбік за пальцем; повзунок перемикача їде разом з ними.
+     */
     private fun renderEvents() {
-        val evs = periodEvents()
+        val top = ui.vbox().apply { setPadding(ui.dp(16), 0, ui.dp(16), 0) }
+        events.addView(top)
+        val saved = content
+        content = top
         header(periodLabel(), "Події",
             ui.roundButton(R.drawable.ic_calendar) { pickRange() },
             ui.roundButton(R.drawable.ic_share) {
+                val evs = periodEvents(profile)
                 if (evs.isEmpty()) toast("Немає подій за період")
                 else {
                     val f = if (mode == 5) evs.minOf { Dates.day(it.ts) } else from
                     shareText(Share.all(evs, f, to, ::shownDay))
                 }
             })
-
         if (!listenerOn()) banner("Немає доступу до сповіщень", "Увімкнути") { openListenerSettings() }
         if (db.chats().none { it.enabled }) banner("Додайте групу або історію", "Додати") { importIntro() }
+        content = saved
 
-        content.addView(ui.seg(listOf("Механізми", "Пошкодження"), if (profile == Profiles.ENG) 1 else 0) { i ->
-            switchProfile(Profiles.all[i], i == 1)
-        }, ui.lp(b = 14))
+        // Перемикач з повзунком
+        val pad = ui.dp(4)
+        val seg = FrameLayout(this).apply { background = ui.round(ui.chip, 20); setPadding(pad, pad, pad, pad) }
+        val track = ui.hbox()
+        val knob = View(this).apply { background = ui.round(ui.card, 16); elevation = ui.dp(1).toFloat() }
+        track.addView(knob, ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, weight = 1f))
+        track.addView(View(this), ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, weight = 1f))
+        seg.addView(track, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val labels = ui.hbox()
+        val names = listOf("Механізми", "Пошкодження")
+        val tvs = names.map { n -> ui.text(n, 14, ui.ink2, ui.medium).apply { gravity = Gravity.CENTER; setPadding(ui.dp(6), ui.dp(11), ui.dp(6), ui.dp(11)) } }
+        tvs.forEach { labels.addView(it, ui.lp(0, ui.WRAP, weight = 1f)) }
+        seg.addView(labels, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        top.addView(seg, ui.lp(b = 14))
+        fun mark(sel: Int) = tvs.forEachIndexed { i, t ->
+            t.setTextColor(if (i == sel) ui.ink else ui.ink2); t.typeface = if (i == sel) ui.bold else ui.medium
+        }
 
-        // Лічильники
+        val pager = ViewPager2(this)
+        pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = 2
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+                object : RecyclerView.ViewHolder(FrameLayout(parent.context).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                }) {}
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val f = holder.itemView as FrameLayout
+                f.removeAllViews()
+                f.addView(page(Profiles.all[position]), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+        }
+        pager.offscreenPageLimit = 1
+        val start = Profiles.all.indexOf(profile).coerceAtLeast(0)
+        pager.setCurrentItem(start, false)
+        mark(start)
+        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageScrolled(position: Int, offset: Float, px: Int) {
+                knob.translationX = (position + offset) * knob.width
+                mark((position + offset).roundToInt())
+            }
+            override fun onPageSelected(position: Int) { profile = Profiles.all[position] }
+        })
+        knob.post { knob.translationX = start * knob.width.toFloat() }
+        tvs.forEachIndexed { i, t -> t.setOnClickListener { pager.currentItem = i } }
+        events.addView(pager, ui.lp(h = 0, weight = 1f))
+    }
+
+    /** Сторінка групи: лічильники і список подій. */
+    private fun page(p: String): View {
+        val evs = periodEvents(p)
+        val box = ui.vbox().apply { setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(24)) }
+
         val counts = ui.card(20, 18)
         val row = ui.hbox().apply { gravity = Gravity.TOP }
-        val cats = if (profile == Profiles.ENG) listOf(Categories.INCIDENT) else listOf(Categories.BREAKDOWN, Categories.CANCEL)
-        val nums = cats.map { cat -> Categories.plural(cat) to evs.count { it.category == cat } }
-        nums.forEachIndexed { i, (label, n) ->
+        val cats = if (p == Profiles.ENG) listOf(Categories.INCIDENT) else listOf(Categories.BREAKDOWN, Categories.CANCEL)
+        cats.forEach { cat ->
+            val n = evs.count { it.category == cat }
             val col = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
-            col.addView(ui.text(label, 12.5, ui.ink3).apply { gravity = Gravity.CENTER; with(ui) { lines(1) } })
-            val color = when {
-                cats.getOrNull(i) == Categories.CANCEL && n > 0 -> ui.red
-                else -> ui.ink
-            }
-            col.addView(ui.text(n.toString(), 30, color, ui.head).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) })
+            col.addView(ui.text(Categories.plural(cat), 12.5, ui.ink3).apply { gravity = Gravity.CENTER; with(ui) { lines(1) } })
+            col.addView(ui.text(n.toString(), 30, if (cat == Categories.CANCEL && n > 0) ui.red else ui.ink, ui.head)
+                .apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) })
             row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
         }
         counts.addView(row)
-        content.addView(counts, ui.lp(b = 14))
+        box.addView(counts, ui.lp(b = 14))
 
-        // Список
         val list = ui.card(18, 16)
         if (evs.isEmpty()) {
             list.addView(ui.text("Подій немає", 14, ui.ink3).apply {
@@ -413,10 +444,10 @@ class MainActivity : AppCompatActivity() {
             for (e in evs) {
                 val d = shownDay(e)
                 if (d != day) {
-                    day = d
                     list.addView(ui.text(Dates.dayName(d).uppercase(), 12, ui.ink3, ui.medium).apply {
-                        letterSpacing = 0.06f; setPadding(0, ui.dp(if (day == shownDay(evs[0])) 2 else 18), 0, ui.dp(2))
+                        letterSpacing = 0.06f; setPadding(0, ui.dp(if (day == null) 2 else 18), 0, ui.dp(2))
                     })
+                    day = d
                     first = true
                 }
                 if (!first) list.addView(ui.divider())
@@ -424,7 +455,8 @@ class MainActivity : AppCompatActivity() {
                 first = false
             }
         }
-        content.addView(list)
+        box.addView(list)
+        return ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(box) }
     }
 
     private fun eventRow(e: Event, shown: LocalDate): View {
