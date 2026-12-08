@@ -584,8 +584,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(ui.group(Categories.all.map { cat ->
             val sub = when (cat) {
                 Categories.BREAKDOWN, Categories.CANCEL -> "Механізми"
-                Categories.INCIDENT -> "Пошкодження"
-                else -> "Обидві групи"
+                else -> "Пошкодження"
             }
             ui.row(Categories.plural(cat), sub, right = ui.switch(prefs.shown(cat)) { prefs.setShown(cat, it) })
         }))

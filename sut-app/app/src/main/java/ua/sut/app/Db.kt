@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 5) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 6) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -43,8 +43,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
 
     /** До 4-ї версії була інша (шкільна) схема — починаємо з чистого аркуша. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion == 4) {
-            db.execSQL("ALTER TABLE chats ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
+        if (oldVersion in 4..5) {
+            if (oldVersion == 4) db.execSQL("ALTER TABLE chats ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
+            // окремі «Відновлено» більше не показуємо
+            db.execSQL("DELETE FROM events WHERE category='resolved'")
             return
         }
         listOf("messages", "items", "chats", "seen", "events").forEach { db.execSQL("DROP TABLE IF EXISTS $it") }

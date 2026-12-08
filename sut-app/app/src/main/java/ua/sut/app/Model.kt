@@ -91,7 +91,7 @@ object Categories {
     const val INCIDENT = "incident"
     const val RESOLVED = "resolved"
 
-    val all = listOf(BREAKDOWN, CANCEL, INCIDENT, RESOLVED)
+    val all = listOf(BREAKDOWN, CANCEL, INCIDENT)
 
     /** Множина для лічильників і налаштувань. */
     fun plural(c: String) = when (c) {

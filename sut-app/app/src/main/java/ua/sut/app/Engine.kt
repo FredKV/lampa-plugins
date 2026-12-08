@@ -32,7 +32,7 @@ object Engine {
                         db.resolve(w, target.id, Dates.dm(Dates.day(m.ts)) + " " + Dates.hm(m.ts) + " · " + text)
                         continue
                     }
-                    if (chat.profile == Profiles.ENG) continue
+                    continue // без відкритої події «відновлено» окремо не показуємо
                 }
                 val dup = recent.firstOrNull { it.category == cat && same(it) && Rules.similar(it.text, text) >= 0.5 }
                 if (dup != null) { db.touch(w, dup.id, m.ts); continue }
