@@ -1,0 +1,44 @@
+/* Shared between main.c (tray, hook, settings) and ui.c (the program's windows). */
+#ifndef LS_APP_H
+#define LS_APP_H
+#include <windows.h>
+
+#define APP_NAME   L"НеТаМова"
+#define APP_SUB    L"Перемикач розкладки · версія 1.1"
+#define APP_AUTHOR L"Федір Кавінський"
+
+/* One line of a list file (excluded_apps.txt / exceptions.txt). */
+enum { LL_BLANK, LL_COMMENT, LL_GROUP, LL_ON, LL_OFF };
+typedef struct { WCHAR text[64]; BYTE kind; } LLine;
+typedef struct { LLine *v; int n, cap; } LList;
+
+/* ---- word exceptions (UI thread only) ---- */
+const LList *words_model(void);
+int  words_add(const WCHAR *w);        /* 1 if added */
+void words_delete(const WCHAR *w);
+void words_reload(void);
+/* "ghbdsn" -> "привіт": the same keys on the other layout ("" if unknown) */
+void convert_word(const WCHAR *in, WCHAR *out, int cap);
+
+/* ---- excluded programs (UI thread only) ---- */
+const LList *apps_model(void);
+void apps_set(const WCHAR *exe, int excluded);   /* adds the program if it is not listed */
+void apps_delete(const WCHAR *exe);
+const WCHAR *app_friendly_name(const WCHAR *exe);  /* NULL if unknown */
+void apps_open_file(void);
+
+/* ---- lists.c setup ---- */
+void lists_init(const WCHAR *dir);
+int  lists_poll(void);                 /* reloads files edited elsewhere; 1 if anything changed */
+int  app_excluded(const WCHAR *exe);   /* any thread */
+LONG apps_version(void);               /* any thread: changes whenever the program list changes */
+
+/* ---- ui.c ---- */
+void  ui_init(HINSTANCE inst);
+HICON ui_tile_icon(int lang, int enabled, int size);   /* lang: 0 = UA, 1 = EN */
+void  ui_show_about(void);
+void  ui_show_words(void);
+void  ui_show_apps(void);
+void  ui_lists_changed(void);   /* repaint open windows */
+
+#endif

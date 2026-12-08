@@ -1,4 +1,4 @@
-/* LayoutSwitcher: portable automatic UA <-> EN keyboard layout switcher for Windows.
+/* НеТаМова (NeTaMova): portable automatic UA <-> EN keyboard layout switcher for Windows.
  *
  * A low-level keyboard hook (on its own thread) records the keys of the word being typed.
  * When the word ends (space, Enter, Tab, punctuation) the same keys are translated with
@@ -20,10 +20,10 @@
 #include <stdio.h>
 #include <wchar.h>
 #include "core.h"
-#include "icons.h"
+#include "app.h"
 
-#define APP_NAME   L"Перемикач розкладки"
-#define APP_CLASS  L"LayoutSwitcherWnd"
+#define APP_CLASS  L"NeTaMovaWnd"
+enum { ICON_UA = 0, ICON_EN = 1 };
 #define WM_TRAY    (WM_APP + 1)
 #define WM_DOWORK  (WM_APP + 2)
 #define MAXK       48
@@ -58,29 +58,10 @@ static HICON g_shownIcon;
 static int g_trayAdded;          /* the tray may not be ready yet right after logon */
 static int g_langIcon = ICON_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
-static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH], g_excFile[MAX_PATH], g_appsFile[MAX_PATH];
+static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH];
 
-/* Programs where the switcher is completely off (remote desktops, VMs, password managers...).
-   Guarded by g_appsLock: read by the hook thread, changed by the UI thread. */
-#define MAXAPPS 256
-static WCHAR g_apps[MAXAPPS][64]; static int g_appsN;
-static CRITICAL_SECTION g_appsLock;
-static volatile LONG g_appsVer;
-static FILETIME g_appsTime;
 static WCHAR g_menuApp[64];      /* the program the tray menu offers to switch off/on */
 static int g_fgExcluded;         /* UI thread: is the active program excluded */
-
-static const char *DEFAULT_APPS =
-    "\xEF\xBB\xBF# Програми, у яких перемикач розкладки повністю вимкнений.\r\n"
-    "# Один exe-файл на рядок. Рядки з # — коментарі. Зміни застосовуються автоматично.\r\n"
-    "\r\n"
-    "# Віддалений робочий стіл: поля паролів усередині не видно\r\n"
-    "mstsc.exe\r\nmsrdc.exe\r\nRDCMan.exe\r\nmRemoteNG.exe\r\n"
-    "# Citrix\r\nwfica32.exe\r\nCDViewer.exe\r\n"
-    "# Віддалений доступ\r\nTeamViewer.exe\r\nAnyDesk.exe\r\nrustdesk.exe\r\n"
-    "# Віртуальні машини\r\nvmware.exe\r\nvmplayer.exe\r\nvmware-vmx.exe\r\nVirtualBoxVM.exe\r\nvmconnect.exe\r\n"
-    "# Програми на Java (поля паролів у них не розпізнаються)\r\njava.exe\r\njavaw.exe\r\n"
-    "# Менеджери паролів\r\nKeePass.exe\r\nKeePassXC.exe\r\n1Password.exe\r\nBitwarden.exe\r\n";
 
 /* hook-thread state */
 static Key g_cur[MAXK]; static int g_curN;
@@ -161,8 +142,7 @@ static void toggle_record(Record *r, HWND fg) {
     w.switchTo = toAlt ? r->hklAlt : r->hklCur;
     w.fg = fg;
     if (!toAlt && r->autoConv) {          /* a wrong automatic fix: never touch this word again */
-        core_add_exception(r->curStr);     /* the exception set is only used on this thread */
-        wcscpy(w.exception, r->curStr);    /* the UI thread appends it to exceptions.txt */
+        wcscpy(w.exception, r->curStr);    /* the UI thread adds it to the list */
     }
     r->converted = toAlt;
     if (!toAlt) r->autoConv = 0;
@@ -198,90 +178,15 @@ static void exe_of_window(HWND w, WCHAR *out, int cap) {
     CloseHandle(h);
 }
 
-static int app_excluded(const WCHAR *exe) {
-    if (!exe[0]) return 0;
-    int r = 0;
-    EnterCriticalSection(&g_appsLock);
-    for (int i = 0; i < g_appsN && !r; i++) if (!lstrcmpiW(g_apps[i], exe)) r = 1;
-    LeaveCriticalSection(&g_appsLock);
-    return r;
-}
-
 /* hook thread: cached per foreground window and list version */
 static int fg_excluded(HWND fg) {
     static HWND cachedFg; static LONG cachedVer = -1; static int cached;
-    if (fg != cachedFg || cachedVer != g_appsVer) {
+    LONG ver = apps_version();
+    if (fg != cachedFg || cachedVer != ver) {
         WCHAR exe[64]; exe_of_window(fg, exe, 64);
-        cached = app_excluded(exe); cachedFg = fg; cachedVer = g_appsVer;
+        cached = app_excluded(exe); cachedFg = fg; cachedVer = ver;
     }
     return cached;
-}
-
-static int file_time(const WCHAR *path, FILETIME *ft) {
-    WIN32_FILE_ATTRIBUTE_DATA d;
-    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &d)) return 0;
-    *ft = d.ftLastWriteTime; return 1;
-}
-
-static void load_apps(void) {
-    HANDLE f = CreateFileW(g_appsFile, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
-    if (f != INVALID_HANDLE_VALUE) {            /* first run: write the default list */
-        DWORD wr; WriteFile(f, DEFAULT_APPS, (DWORD)strlen(DEFAULT_APPS), &wr, NULL); CloseHandle(f);
-    }
-    static WCHAR tmp[MAXAPPS][64]; int n = 0;
-    f = CreateFileW(g_appsFile, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
-    if (f != INVALID_HANDLE_VALUE) {
-        char buf[32768]; DWORD rd = 0;
-        ReadFile(f, buf, sizeof buf - 1, &rd, NULL); buf[rd] = 0; CloseHandle(f);
-        char *p = buf;
-        if (rd >= 3 && (BYTE)p[0] == 0xEF && (BYTE)p[1] == 0xBB && (BYTE)p[2] == 0xBF) p += 3;
-        while (*p && n < MAXAPPS) {
-            char *e = p; while (*e && *e != '\r' && *e != '\n') e++;
-            char save = *e; *e = 0;
-            while (*p == ' ' || *p == '\t') p++;
-            char *t = p + strlen(p); while (t > p && (t[-1] == ' ' || t[-1] == '\t')) *--t = 0;
-            if (*p && *p != '#' && MultiByteToWideChar(CP_UTF8, 0, p, -1, tmp[n], 64) > 1) n++;
-            *e = save; p = e; while (*p == '\r' || *p == '\n') p++;
-        }
-    }
-    EnterCriticalSection(&g_appsLock);
-    memcpy(g_apps, tmp, sizeof(tmp[0]) * n); g_appsN = n;
-    LeaveCriticalSection(&g_appsLock);
-    file_time(g_appsFile, &g_appsTime);
-    InterlockedIncrement(&g_appsVer);
-}
-
-/* Adds or removes one program, keeping the rest of the file (comments included) as it is. */
-static void toggle_app(const WCHAR *exe) {
-    if (!exe[0]) return;
-    char name[256];
-    if (WideCharToMultiByte(CP_UTF8, 0, exe, -1, name, sizeof name, NULL, NULL) <= 1) return;
-    if (!app_excluded(exe)) {
-        HANDLE f = CreateFileW(g_appsFile, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
-        if (f != INVALID_HANDLE_VALUE) {
-            DWORD wr; WriteFile(f, "\r\n", 2, &wr, NULL); WriteFile(f, name, (DWORD)strlen(name), &wr, NULL);
-            CloseHandle(f);
-        }
-    } else {
-        HANDLE f = CreateFileW(g_appsFile, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-        if (f == INVALID_HANDLE_VALUE) return;
-        static char in[32768], out[32768]; DWORD rd = 0, o = 0;
-        ReadFile(f, in, sizeof in - 1, &rd, NULL); in[rd] = 0; CloseHandle(f);
-        char *p = in;
-        while (*p) {
-            char *e = p; while (*e && *e != '\n') e++;
-            if (*e == '\n') e++;
-            char line[512]; int len = (int)(e - p); if (len > 511) len = 511;
-            memcpy(line, p, len); line[len] = 0;
-            char *t = line + len; while (t > line && (t[-1] == '\r' || t[-1] == '\n' || t[-1] == ' ' || t[-1] == '\t')) *--t = 0;
-            char *h = line; while (*h == ' ' || *h == '\t') h++;
-            if (lstrcmpiA(h, name)) { memcpy(out + o, p, e - p); o += (DWORD)(e - p); }
-            p = e;
-        }
-        f = CreateFileW(g_appsFile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-        if (f != INVALID_HANDLE_VALUE) { DWORD wr; WriteFile(f, out, o, &wr, NULL); CloseHandle(f); }
-    }
-    load_apps();
 }
 
 /* Password fields are never touched. Two checks:
@@ -449,16 +354,6 @@ static void add_key(INPUT *in, int *n, WORD vk, WCHAR ch, int unicode) {
     }
 }
 
-static void save_exception(const WCHAR *w) {
-    char utf8[256];
-    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, utf8, sizeof utf8, NULL, NULL);
-    if (n <= 1) return;
-    HANDLE f = CreateFileW(g_excFile, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
-    if (f == INVALID_HANDLE_VALUE) return;
-    DWORD wr; WriteFile(f, utf8, n - 1, &wr, NULL); WriteFile(f, "\r\n", 2, &wr, NULL);
-    CloseHandle(f);
-}
-
 static void do_work(Work *w) {
     if (w->switchTo && w->fg) {
         GUITHREADINFO gti; ZeroMemory(&gti, sizeof gti); gti.cbSize = sizeof gti;
@@ -473,31 +368,10 @@ static void do_work(Work *w) {
     if (w->termKind == 1) add_key(in, &n, (WORD)w->termVk, 0, 0);
     else if (w->termKind == 2) add_key(in, &n, 0, w->termCh, 1);
     SendInput(n, in, sizeof(INPUT));
-    if (w->exception[0]) save_exception(w->exception);
+    if (w->exception[0] && words_add(w->exception)) ui_lists_changed();
 }
 
 /* ------------------------------------------------------------------ settings & tray */
-
-static void load_exceptions(void) {
-    HANDLE f = CreateFileW(g_excFile, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
-    if (f == INVALID_HANDLE_VALUE) return;
-    DWORD size = GetFileSize(f, NULL), rd = 0;
-    if (size == INVALID_FILE_SIZE || size > (8u << 20)) { CloseHandle(f); return; }
-    char *buf = HeapAlloc(GetProcessHeap(), 0, size + 1);
-    if (!buf) { CloseHandle(f); return; }
-    ReadFile(f, buf, size, &rd, NULL); buf[rd] = 0; CloseHandle(f);
-    char *p = buf;
-    if (rd >= 3 && (BYTE)p[0] == 0xEF && (BYTE)p[1] == 0xBB && (BYTE)p[2] == 0xBF) p += 3;
-    while (*p) {
-        char *e = p; while (*e && *e != '\r' && *e != '\n') e++;
-        char save = *e; *e = 0;
-        WCHAR w[MAXK + 1];
-        int n = MultiByteToWideChar(CP_UTF8, 0, p, -1, w, MAXK + 1);
-        if (n > 1 && w[0] != L'#') core_add_exception(w);
-        *e = save; p = e; while (*p == '\r' || *p == '\n') p++;
-    }
-    HeapFree(GetProcessHeap(), 0, buf);
-}
 
 static void save_settings(void) {
     WritePrivateProfileStringW(L"main", L"Enabled", g_enabled ? L"1" : L"0", g_ini);
@@ -512,8 +386,10 @@ static void save_settings(void) {
 static const WCHAR *RUN_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const WCHAR *APPROVED_RUN = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 static const WCHAR *APPROVED_DIR = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
-#define RUN_NAME L"LayoutSwitcher"
-#define LNK_NAME L"LayoutSwitcher.lnk"
+#define RUN_NAME L"NeTaMova"
+#define LNK_NAME L"NeTaMova.lnk"
+#define OLD_RUN_NAME L"LayoutSwitcher"       /* version 1.0 */
+#define OLD_LNK_NAME L"LayoutSwitcher.lnk"
 
 static void exe_path(WCHAR *p) { GetModuleFileNameW(NULL, p, MAX_PATH); }
 
@@ -576,7 +452,7 @@ static HRESULT make_lnk(const WCHAR *lnk, const WCHAR *target) {
     return hr;
 }
 
-static void autostart_set(int on) {
+static void autostart_set_ex(int on, int quiet) {
     WCHAR path[MAX_PATH], lnk[MAX_PATH]; exe_path(path);
     int haveLnk = startup_lnk(lnk);
     HKEY k;
@@ -598,11 +474,12 @@ static void autostart_set(int on) {
     set_approved(APPROVED_DIR, LNK_NAME);
 
     if (autostart_get()) {
+        if (quiet) return;
         WCHAR dl[MAX_PATH]; GetEnvironmentVariableW(L"USERPROFILE", dl, MAX_PATH); wcscat(dl, L"\\Downloads\\");
         if (!_wcsnicmp(path, dl, wcslen(dl)))
             MessageBoxW(g_wnd, L"Автозапуск увімкнено.\n\nПорада: програма лежить у папці «Завантаження». "
                 L"Якщо її звідти перемістити або видалити, автозапуск перестане працювати — "
-                L"краще покладіть exe в постійну папку (наприклад, Документи\\LayoutSwitcher) "
+                L"краще покладіть exe в постійну папку (наприклад, Документи\\НеТаМова) "
                 L"і ввімкніть автозапуск ще раз уже звідти.", APP_NAME, MB_ICONINFORMATION);
         return;
     }
@@ -611,24 +488,29 @@ static void autostart_set(int on) {
         L"Реєстр (HKCU\\…\\Run): помилка %ld\nЯрлик у папці «Автозавантаження»: помилка 0x%08lX\n\n"
         L"Схоже, на цьому комп'ютері автозапуск програм заборонений політикою компанії. "
         L"Програму можна запускати вручну після входу в Windows.", err, (unsigned long)hr);
-    MessageBoxW(g_wnd, msg, APP_NAME, MB_ICONWARNING);
+    if (!quiet) MessageBoxW(g_wnd, msg, APP_NAME, MB_ICONWARNING);
 }
+static void autostart_set(int on) { autostart_set_ex(on, 0); }
 
-/* Tray icons: "UA" / "EN" on a yellow tile, grey when paused. */
-static HICON make_icon(int lang, int enabled) {
-    int sz = GetSystemMetrics(SM_CXSMICON);
-    BITMAPINFO bi; ZeroMemory(&bi, sizeof bi);
-    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = sz; bi.bmiHeader.biHeight = -sz;
-    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
-    void *bits; HDC dc = GetDC(NULL);
-    HBITMAP color = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
-    ReleaseDC(NULL, dc);
-    draw_label((uint32_t *)bits, sz, lang, enabled);
-    HBITMAP mask = CreateBitmap(sz, sz, 1, 1, NULL);
-    ICONINFO ii = { TRUE, 0, 0, mask, color };
-    HICON ic = CreateIconIndirect(&ii);
-    DeleteObject(color); DeleteObject(mask);
-    return ic;
+/* Version 1.0 was called LayoutSwitcher: move its autostart entries to the new name. */
+static void migrate_old_autostart(void) {
+    int had = 0; HKEY k;
+    if (!RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &k)) {
+        if (RegQueryValueExW(k, OLD_RUN_NAME, NULL, NULL, NULL, NULL) == ERROR_SUCCESS) {
+            had = approved(APPROVED_RUN, OLD_RUN_NAME);
+            RegDeleteValueW(k, OLD_RUN_NAME);
+        }
+        RegCloseKey(k);
+    }
+    WCHAR dir[MAX_PATH], lnk[MAX_PATH];
+    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_STARTUP, NULL, 0, dir))) {
+        swprintf(lnk, MAX_PATH, L"%ls\\%ls", dir, OLD_LNK_NAME);
+        if (GetFileAttributesW(lnk) != INVALID_FILE_ATTRIBUTES) {
+            had |= approved(APPROVED_DIR, OLD_LNK_NAME);
+            DeleteFileW(lnk);
+        }
+    }
+    if (had && !autostart_get()) autostart_set_ex(1, 1);
 }
 
 static void update_tray(void) {
@@ -665,8 +547,7 @@ static void poll_layout(void) {
             g_fgExcluded = app_excluded(g_menuApp);
         }
     }
-    FILETIME ft;   /* the list was edited in Notepad: reload it */
-    if (file_time(g_appsFile, &ft) && CompareFileTime(&ft, &g_appsTime)) { load_apps(); g_fgExcluded = app_excluded(g_menuApp); }
+    if (lists_poll()) g_fgExcluded = app_excluded(g_menuApp);   /* a list was edited in Notepad */
     update_tray();
 }
 
@@ -684,7 +565,7 @@ static void show_menu(HWND w) {
     }
     AppendMenuW(m, MF_STRING, ID_APPS_EDIT, L"Програми-виключення…");
     AppendMenuW(m, MF_STRING, ID_EXCEPTIONS, L"Слова-виключення…");
-    AppendMenuW(m, MF_STRING, ID_ABOUT, L"Довідка");
+    AppendMenuW(m, MF_STRING, ID_ABOUT, L"Про програму");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, ID_EXIT, L"Вихід");
     POINT p; GetCursorPos(&p);
@@ -693,22 +574,6 @@ static void show_menu(HWND w) {
     PostMessageW(w, WM_NULL, 0, 0);
     DestroyMenu(m);
 }
-
-static const WCHAR *ABOUT_TEXT =
-    L"Перемикач розкладки — автоматично виправляє слова, набрані не в тій розкладці "
-    L"(українська ↔ англійська), і перемикає мову.\n\n"
-    L"• ghbdsn + пробіл → привіт\n"
-    L"• руддщ + пробіл → hello\n\n"
-    L"Pause/Break або двічі Shift — перемкнути останнє слово вручну.\n"
-    L"Якщо слово виправлено помилково, одразу натисніть Pause (або двічі Shift): "
-    L"слово повернеться і більше не виправлятиметься (список — у exceptions.txt).\n\n"
-    L"У полях для паролів програма нічого не змінює.\n"
-    L"У віддаленому робочому столі, Citrix, віртуальних машинах, Java-програмах і менеджерах паролів "
-    L"програма вимкнена (список — меню «Програми-виключення»). Будь-яку програму можна вимкнути "
-    L"пунктом «Вимкнути в …» у меню, поки вона активна.\n"
-    L"Іконка в треї показує поточну мову: UA або EN; сіра — пауза.\n"
-    L"Подвійний клік по іконці в треї — пауза/увімкнення.\n"
-    L"Програма портативна: налаштування зберігаються поруч з exe.";
 
 static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     static UINT taskbarCreated;
@@ -732,23 +597,13 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case ID_ENABLE: g_enabled = !g_enabled; save_settings(); update_tray(); break;
         case ID_DSHIFT: g_doubleShift = !g_doubleShift; save_settings(); break;
         case ID_AUTOSTART: autostart_set(!autostart_get()); break;
-        case ID_EXCEPTIONS: {
-            HANDLE f = CreateFileW(g_excFile, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
-            if (f != INVALID_HANDLE_VALUE) {
-                const char *hdr = "\xEF\xBB\xBF# Слова, які ніколи не виправляти (по одному на рядок, як набрано)\r\n";
-                DWORD wr; WriteFile(f, hdr, (DWORD)strlen(hdr), &wr, NULL); CloseHandle(f);
-            }
-            ShellExecuteW(w, L"open", L"notepad.exe", g_excFile, NULL, SW_SHOWNORMAL);
-            MessageBoxW(w, L"Після редагування файлу перезапустіть програму, щоб зміни застосувалися.", APP_NAME, MB_ICONINFORMATION);
-            break;
-        }
+        case ID_EXCEPTIONS: ui_show_words(); break;
         case ID_APP_TOGGLE:
-            toggle_app(g_menuApp); g_fgExcluded = app_excluded(g_menuApp); update_tray(); break;
-        case ID_APPS_EDIT:
-            load_apps();   /* creates the file with the default list if it is missing */
-            ShellExecuteW(w, L"open", L"notepad.exe", g_appsFile, NULL, SW_SHOWNORMAL);
+            apps_set(g_menuApp, !app_excluded(g_menuApp));
+            g_fgExcluded = app_excluded(g_menuApp); update_tray(); ui_lists_changed();
             break;
-        case ID_ABOUT: MessageBoxW(w, ABOUT_TEXT, APP_NAME, MB_ICONINFORMATION); break;
+        case ID_APPS_EDIT: ui_show_apps(); break;
+        case ID_ABOUT: ui_show_about(); break;
         case ID_EXIT: DestroyWindow(w); break;
         }
         return 0;
@@ -764,32 +619,30 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     (void)prev; (void)cmd; (void)show;
     g_inst = inst;
-    HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\LayoutSwitcher_single_instance");
+    HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\NeTaMova_single_instance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        MessageBoxW(NULL, L"Програма вже запущена — шукайте жовту іконку UA/EN у треї.", APP_NAME, MB_ICONINFORMATION);
+        MessageBoxW(NULL, L"НеТаМова вже запущена — шукайте бірюзовий значок UA/EN у треї.", APP_NAME, MB_ICONINFORMATION);
         return 0;
     }
 
     GetModuleFileNameW(NULL, g_dir, MAX_PATH);
     WCHAR *slash = wcsrchr(g_dir, L'\\'); if (slash) slash[1] = 0;
     swprintf(g_ini, MAX_PATH, L"%lssettings.ini", g_dir);
-    swprintf(g_excFile, MAX_PATH, L"%lsexceptions.txt", g_dir);
-    swprintf(g_appsFile, MAX_PATH, L"%lsexcluded_apps.txt", g_dir);
-    InitializeCriticalSection(&g_appsLock);
-    load_apps();
     g_enabled = GetPrivateProfileIntW(L"main", L"Enabled", 1, g_ini);
     g_doubleShift = GetPrivateProfileIntW(L"main", L"DoubleShift", 1, g_ini);
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);   /* for the Startup-folder shortcut */
     core_init();
-    load_exceptions();
+    lists_init(g_dir);
+    ui_init(inst);
+    migrate_old_autostart();
 
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = wnd_proc; wc.hInstance = inst; wc.lpszClassName = APP_CLASS;
     RegisterClassW(&wc);
     g_wnd = CreateWindowExW(0, APP_CLASS, APP_NAME, 0, 0, 0, 0, 0, NULL, NULL, inst, NULL);
 
-    for (int l = 0; l < 2; l++) for (int e = 0; e < 2; e++) g_icons[l][e] = make_icon(l, e);
+    for (int l = 0; l < 2; l++) for (int e = 0; e < 2; e++) g_icons[l][e] = ui_tile_icon(l, e, GetSystemMetrics(SM_CXSMICON));
     g_nid.cbSize = sizeof g_nid; g_nid.hWnd = g_wnd; g_nid.uID = 1;
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     g_nid.uCallbackMessage = WM_TRAY; g_nid.hIcon = g_icons[ICON_UA][1];

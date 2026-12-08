@@ -16,8 +16,6 @@ typedef struct {
 static Model g_en = { EN_ALPHA, EN_ALPHA_N, EN_TRI, EN_DICT, EN_DICT_WORDS, 0, 0, 0 };
 static Model g_uk = { UK_ALPHA, UK_ALPHA_N, UK_TRI, UK_DICT, UK_DICT_WORDS, 0, 0, 0 };
 
-/* exceptions: simple open-addressing set of lowercase strings */
-static wchar_t **g_exc; static unsigned g_excSize, g_excCount;
 
 static Model *model(Lang l) { return l == LANG_EN ? &g_en : l == LANG_UK ? &g_uk : 0; }
 
@@ -140,7 +138,14 @@ int core_should_switch(Lang cur, const wchar_t *curStr, Lang alt, const wchar_t 
     return 0;
 }
 
-/* ---- exceptions ---- */
+/* ---- exceptions ----
+   One writer (the UI thread) and readers on other threads: the set is copy-on-write and
+   published by swapping one pointer, so a reader always sees a complete table. A replaced
+   table is freed one generation later, long after any reader has finished with it. */
+typedef struct { wchar_t **slots; unsigned size, count; } ExcTable;
+static ExcTable *volatile g_tab;
+static ExcTable *g_old;
+
 static unsigned hash_w(const wchar_t *s) {
     unsigned h = 2166136261u;
     for (; *s; s++) { h ^= (unsigned)lower(*s); h *= 16777619u; }
@@ -150,29 +155,54 @@ static int eq_ci(const wchar_t *a, const wchar_t *b) {
     for (; *a && *b; a++, b++) if (lower(*a) != lower(*b)) return 0;
     return *a == *b;
 }
-int core_is_exception(const wchar_t *w) {
-    if (!g_excSize) return 0;
-    unsigned h = hash_w(w) & (g_excSize - 1);
-    while (g_exc[h]) { if (eq_ci(g_exc[h], w)) return 1; h = (h + 1) & (g_excSize - 1); }
+static int tab_has(const ExcTable *t, const wchar_t *w) {
+    if (!t || !t->size) return 0;
+    unsigned h = hash_w(w) & (t->size - 1);
+    while (t->slots[h]) { if (eq_ci(t->slots[h], w)) return 1; h = (h + 1) & (t->size - 1); }
     return 0;
 }
-void core_add_exception(const wchar_t *w) {
-    if (!w[0] || core_is_exception(w)) return;
-    if ((g_excCount + 1) * 2 >= g_excSize) {
-        unsigned ns = g_excSize ? g_excSize * 2 : 64;
-        wchar_t **old = g_exc; unsigned os = g_excSize;
-        g_exc = calloc(ns, sizeof(wchar_t *)); g_excSize = ns;
-        for (unsigned i = 0; i < os; i++) if (old[i]) {
-            unsigned h = hash_w(old[i]) & (ns - 1);
-            while (g_exc[h]) h = (h + 1) & (ns - 1);
-            g_exc[h] = old[i];
-        }
-        free(old);
-    }
+static void tab_put(ExcTable *t, wchar_t *w) {
+    unsigned h = hash_w(w) & (t->size - 1);
+    while (t->slots[h]) h = (h + 1) & (t->size - 1);
+    t->slots[h] = w; t->count++;
+}
+static ExcTable *tab_new(unsigned want) {
+    ExcTable *t = calloc(1, sizeof *t);
+    t->size = 64; while (t->size < want * 2 + 2) t->size <<= 1;
+    t->slots = calloc(t->size, sizeof(wchar_t *));
+    return t;
+}
+static wchar_t *dup_lower(const wchar_t *w) {
     size_t n = wcslen(w);
     wchar_t *c = malloc((n + 1) * sizeof(wchar_t));
     for (size_t i = 0; i <= n; i++) c[i] = lower(w[i]);
-    unsigned h = hash_w(c) & (g_excSize - 1);
-    while (g_exc[h]) h = (h + 1) & (g_excSize - 1);
-    g_exc[h] = c; g_excCount++;
+    return c;
+}
+static void tab_free(ExcTable *t) {
+    if (!t) return;
+    for (unsigned i = 0; i < t->size; i++) free(t->slots[i]);
+    free(t->slots); free(t);
+}
+static void publish(ExcTable *t) {
+    ExcTable *prev = g_tab;
+    g_tab = t;
+    tab_free(g_old);
+    g_old = prev;
+}
+
+int core_is_exception(const wchar_t *w) { return tab_has(g_tab, w); }
+
+void core_add_exception(const wchar_t *w) {
+    if (!w[0] || core_is_exception(w)) return;
+    ExcTable *cur = g_tab;
+    ExcTable *t = tab_new((cur ? cur->count : 0) + 1);
+    if (cur) for (unsigned i = 0; i < cur->size; i++) if (cur->slots[i]) tab_put(t, dup_lower(cur->slots[i]));
+    tab_put(t, dup_lower(w));
+    publish(t);
+}
+
+void core_set_exceptions(const wchar_t *const *words, int n) {
+    ExcTable *t = tab_new((unsigned)n);
+    for (int i = 0; i < n; i++) if (words[i][0] && !tab_has(t, words[i])) tab_put(t, dup_lower(words[i]));
+    publish(t);
 }

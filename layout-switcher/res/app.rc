@@ -2,18 +2,19 @@
 1 ICON "app.ico"
 1 24 "app.manifest"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,1,0,0
+PRODUCTVERSION 1,1,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
     BLOCK "042204B0"
     BEGIN
-      VALUE "FileDescription", "Layout Switcher (UA/EN)"
-      VALUE "ProductName", "Layout Switcher"
-      VALUE "FileVersion", "1.0.0"
-      VALUE "ProductVersion", "1.0.0"
-      VALUE "OriginalFilename", "LayoutSwitcher.exe"
+      VALUE "FileDescription", "NeTaMova - UA/EN layout switcher"
+      VALUE "ProductName", "NeTaMova"
+      VALUE "FileVersion", "1.1.0"
+      VALUE "ProductVersion", "1.1.0"
+      VALUE "CompanyName", "Fedir Kavinskyi"
+      VALUE "OriginalFilename", "NeTaMova.exe"
     END
   END
   BLOCK "VarFileInfo"
