@@ -850,9 +850,8 @@ class MainActivity : AppCompatActivity() {
             ui.row(r.title(), r.schedule(), ui.tile(R.drawable.ic_report, ui.c(R.color.accent_ink), ui.c(R.color.accent_soft)),
                 ui.switch(r.enabled) { b -> Reports.save(this, r.copy(enabled = b)) }) { reportSheet(r) }
         } + ui.row("Додати звіт", left = ui.tile(R.drawable.ic_plus, ui.ink2, ui.chip), titleColor = ui.ink2) { reportSheet(null) } +
-            ui.row("Пошта для звітів", right = ui.value(prefs.reportEmail.ifEmpty { "Не вказано" })) { emailDialog() }
+            ui.row("Пошта для звітів", right = ui.value(if (prefs.reportEmail.isEmpty()) "Немає" else "Додано")) { emailDialog() }
         content.addView(ui.group(rows))
-        content.addView(ui.text("У сповіщенні звіту кнопка «На пошту» відкриє готовий лист", 12.5, ui.ink3).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0) })
 
         content.addView(ui.section("Що показувати"))
         content.addView(ui.group(Categories.all.map { cat ->
