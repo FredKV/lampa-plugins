@@ -28,7 +28,7 @@
 #define MAXK       48
 #define TAP_MS     400
 
-enum { ID_ENABLE = 100, ID_DSHIFT, ID_AUTOSTART, ID_EXCEPTIONS, ID_ABOUT, ID_EXIT };
+enum { ID_ENABLE = 100, ID_DSHIFT, ID_AUTOSTART, ID_EXCEPTIONS, ID_APP_TOGGLE, ID_APPS_EDIT, ID_ABOUT, ID_EXIT };
 
 typedef struct { DWORD vk, scan; BYTE shift, caps; } Key;
 
@@ -56,7 +56,29 @@ static HICON g_icons[2][2];    /* [ICON_UA/ICON_EN][paused/enabled] */
 static HICON g_shownIcon;
 static int g_langIcon = ICON_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
-static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH], g_excFile[MAX_PATH];
+static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH], g_excFile[MAX_PATH], g_appsFile[MAX_PATH];
+
+/* Programs where the switcher is completely off (remote desktops, VMs, password managers...).
+   Guarded by g_appsLock: read by the hook thread, changed by the UI thread. */
+#define MAXAPPS 256
+static WCHAR g_apps[MAXAPPS][64]; static int g_appsN;
+static CRITICAL_SECTION g_appsLock;
+static volatile LONG g_appsVer;
+static FILETIME g_appsTime;
+static WCHAR g_menuApp[64];      /* the program the tray menu offers to switch off/on */
+static int g_fgExcluded;         /* UI thread: is the active program excluded */
+
+static const char *DEFAULT_APPS =
+    "\xEF\xBB\xBF# Програми, у яких перемикач розкладки повністю вимкнений.\r\n"
+    "# Один exe-файл на рядок. Рядки з # — коментарі. Зміни застосовуються автоматично.\r\n"
+    "\r\n"
+    "# Віддалений робочий стіл: поля паролів усередині не видно\r\n"
+    "mstsc.exe\r\nmsrdc.exe\r\nRDCMan.exe\r\nmRemoteNG.exe\r\n"
+    "# Citrix\r\nwfica32.exe\r\nCDViewer.exe\r\n"
+    "# Віддалений доступ\r\nTeamViewer.exe\r\nAnyDesk.exe\r\nrustdesk.exe\r\n"
+    "# Віртуальні машини\r\nvmware.exe\r\nvmplayer.exe\r\nvmware-vmx.exe\r\nVirtualBoxVM.exe\r\nvmconnect.exe\r\n"
+    "# Програми на Java (поля паролів у них не розпізнаються)\r\njava.exe\r\njavaw.exe\r\n"
+    "# Менеджери паролів\r\nKeePass.exe\r\nKeePassXC.exe\r\n1Password.exe\r\nBitwarden.exe\r\n";
 
 /* hook-thread state */
 static Key g_cur[MAXK]; static int g_curN;
@@ -158,6 +180,108 @@ static int fill_record(Record *r, HWND fg) {
     return r->curStr[0] && r->altStr[0];
 }
 
+/* ---- excluded programs ---- */
+
+static void exe_of_window(HWND w, WCHAR *out, int cap) {
+    out[0] = 0;
+    DWORD pid = 0; GetWindowThreadProcessId(w, &pid);
+    if (!pid) return;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!h) return;
+    WCHAR path[MAX_PATH]; DWORD n = MAX_PATH;
+    if (QueryFullProcessImageNameW(h, 0, path, &n)) {
+        WCHAR *b = wcsrchr(path, L'\\');
+        lstrcpynW(out, b ? b + 1 : path, cap);
+    }
+    CloseHandle(h);
+}
+
+static int app_excluded(const WCHAR *exe) {
+    if (!exe[0]) return 0;
+    int r = 0;
+    EnterCriticalSection(&g_appsLock);
+    for (int i = 0; i < g_appsN && !r; i++) if (!lstrcmpiW(g_apps[i], exe)) r = 1;
+    LeaveCriticalSection(&g_appsLock);
+    return r;
+}
+
+/* hook thread: cached per foreground window and list version */
+static int fg_excluded(HWND fg) {
+    static HWND cachedFg; static LONG cachedVer = -1; static int cached;
+    if (fg != cachedFg || cachedVer != g_appsVer) {
+        WCHAR exe[64]; exe_of_window(fg, exe, 64);
+        cached = app_excluded(exe); cachedFg = fg; cachedVer = g_appsVer;
+    }
+    return cached;
+}
+
+static int file_time(const WCHAR *path, FILETIME *ft) {
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &d)) return 0;
+    *ft = d.ftLastWriteTime; return 1;
+}
+
+static void load_apps(void) {
+    HANDLE f = CreateFileW(g_appsFile, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+    if (f != INVALID_HANDLE_VALUE) {            /* first run: write the default list */
+        DWORD wr; WriteFile(f, DEFAULT_APPS, (DWORD)strlen(DEFAULT_APPS), &wr, NULL); CloseHandle(f);
+    }
+    static WCHAR tmp[MAXAPPS][64]; int n = 0;
+    f = CreateFileW(g_appsFile, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        char buf[32768]; DWORD rd = 0;
+        ReadFile(f, buf, sizeof buf - 1, &rd, NULL); buf[rd] = 0; CloseHandle(f);
+        char *p = buf;
+        if (rd >= 3 && (BYTE)p[0] == 0xEF && (BYTE)p[1] == 0xBB && (BYTE)p[2] == 0xBF) p += 3;
+        while (*p && n < MAXAPPS) {
+            char *e = p; while (*e && *e != '\r' && *e != '\n') e++;
+            char save = *e; *e = 0;
+            while (*p == ' ' || *p == '\t') p++;
+            char *t = p + strlen(p); while (t > p && (t[-1] == ' ' || t[-1] == '\t')) *--t = 0;
+            if (*p && *p != '#' && MultiByteToWideChar(CP_UTF8, 0, p, -1, tmp[n], 64) > 1) n++;
+            *e = save; p = e; while (*p == '\r' || *p == '\n') p++;
+        }
+    }
+    EnterCriticalSection(&g_appsLock);
+    memcpy(g_apps, tmp, sizeof(tmp[0]) * n); g_appsN = n;
+    LeaveCriticalSection(&g_appsLock);
+    file_time(g_appsFile, &g_appsTime);
+    InterlockedIncrement(&g_appsVer);
+}
+
+/* Adds or removes one program, keeping the rest of the file (comments included) as it is. */
+static void toggle_app(const WCHAR *exe) {
+    if (!exe[0]) return;
+    char name[256];
+    if (WideCharToMultiByte(CP_UTF8, 0, exe, -1, name, sizeof name, NULL, NULL) <= 1) return;
+    if (!app_excluded(exe)) {
+        HANDLE f = CreateFileW(g_appsFile, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD wr; WriteFile(f, "\r\n", 2, &wr, NULL); WriteFile(f, name, (DWORD)strlen(name), &wr, NULL);
+            CloseHandle(f);
+        }
+    } else {
+        HANDLE f = CreateFileW(g_appsFile, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE) return;
+        static char in[32768], out[32768]; DWORD rd = 0, o = 0;
+        ReadFile(f, in, sizeof in - 1, &rd, NULL); in[rd] = 0; CloseHandle(f);
+        char *p = in;
+        while (*p) {
+            char *e = p; while (*e && *e != '\n') e++;
+            if (*e == '\n') e++;
+            char line[512]; int len = (int)(e - p); if (len > 511) len = 511;
+            memcpy(line, p, len); line[len] = 0;
+            char *t = line + len; while (t > line && (t[-1] == '\r' || t[-1] == '\n' || t[-1] == ' ' || t[-1] == '\t')) *--t = 0;
+            char *h = line; while (*h == ' ' || *h == '\t') h++;
+            if (lstrcmpiA(h, name)) { memcpy(out + o, p, e - p); o += (DWORD)(e - p); }
+            p = e;
+        }
+        f = CreateFileW(g_appsFile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (f != INVALID_HANDLE_VALUE) { DWORD wr; WriteFile(f, out, o, &wr, NULL); CloseHandle(f); }
+    }
+    load_apps();
+}
+
 /* Password fields are never touched. Two checks:
    - classic Win32 edit boxes with ES_PASSWORD (asked directly, cheap);
    - everything else (browsers, modern apps) via UI Automation "IsPassword",
@@ -194,7 +318,7 @@ static DWORD WINAPI password_watch_thread(LPVOID arg) {
 
 /* Manual conversion: Pause/Break or double Shift. */
 static void manual_convert(HWND fg) {
-    if (in_password_field(fg)) { reset_all(); return; }
+    if (fg_excluded(fg) || in_password_field(fg)) { reset_all(); return; }
     if (g_curN > 0) {
         if (fill_record(&g_last, fg)) { g_lastValid = 1; toggle_record(&g_last, fg); }
         g_curN = 0;
@@ -238,7 +362,7 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
     HWND fg = GetForegroundWindow();
     if (fg != g_lastFg) { reset_all(); g_lastFg = fg; }
     /* nothing typed into a password field is recorded or changed */
-    if (in_password_field(fg)) { reset_all(); return CallNextHookEx(NULL, code, wp, lp); }
+    if (fg_excluded(fg) || in_password_field(fg)) { reset_all(); return CallNextHookEx(NULL, code, wp, lp); }
 
     int ctrl = down(VK_CONTROL), alt = down(VK_MENU), win = down(VK_LWIN) || down(VK_RWIN);
 
@@ -418,12 +542,15 @@ static HICON make_icon(int lang, int enabled) {
 }
 
 static void update_tray(void) {
-    HICON ic = g_icons[g_langIcon][g_enabled ? 1 : 0];
-    if (ic == g_shownIcon) return;
+    int active = g_enabled && !g_fgExcluded;
+    HICON ic = g_icons[g_langIcon][active];
+    WCHAR tip[128];
+    swprintf(tip, 128, L"%ls — %ls%ls%ls", APP_NAME, g_langIcon == ICON_EN ? L"англійська" : L"українська",
+             !g_enabled ? L" (на паузі)" : g_fgExcluded ? L"\nвимкнено в " : L"", g_enabled && g_fgExcluded ? g_menuApp : L"");
+    if (ic == g_shownIcon && !wcscmp(tip, g_nid.szTip)) return;
     g_shownIcon = ic;
     g_nid.hIcon = ic;
-    swprintf(g_nid.szTip, 128, L"%ls — %ls%ls", APP_NAME,
-             g_langIcon == ICON_EN ? L"англійська" : L"українська", g_enabled ? L"" : L" (на паузі)");
+    wcscpy(g_nid.szTip, tip);
     Shell_NotifyIconW(NIM_MODIFY, &g_nid);
 }
 
@@ -438,8 +565,12 @@ static void poll_layout(void) {
             int l = lang_of(fg_layout(fg));
             if (l == LANG_EN) g_langIcon = ICON_EN;
             else if (l == LANG_UK) g_langIcon = ICON_UA;
+            exe_of_window(fg, g_menuApp, 64);
+            g_fgExcluded = app_excluded(g_menuApp);
         }
     }
+    FILETIME ft;   /* the list was edited in Notepad: reload it */
+    if (file_time(g_appsFile, &ft) && CompareFileTime(&ft, &g_appsTime)) { load_apps(); g_fgExcluded = app_excluded(g_menuApp); }
     update_tray();
 }
 
@@ -449,6 +580,12 @@ static void show_menu(HWND w) {
     AppendMenuW(m, MF_STRING | (g_doubleShift ? MF_CHECKED : 0), ID_DSHIFT, L"Подвійний Shift = виправити слово");
     AppendMenuW(m, MF_STRING | (autostart_get() ? MF_CHECKED : 0), ID_AUTOSTART, L"Запускати разом з Windows");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    if (g_menuApp[0]) {
+        WCHAR t[128];
+        swprintf(t, 128, L"Вимкнути в «%ls»", g_menuApp);
+        AppendMenuW(m, MF_STRING | (app_excluded(g_menuApp) ? MF_CHECKED : 0), ID_APP_TOGGLE, t);
+    }
+    AppendMenuW(m, MF_STRING, ID_APPS_EDIT, L"Програми-виключення…");
     AppendMenuW(m, MF_STRING, ID_EXCEPTIONS, L"Слова-виключення…");
     AppendMenuW(m, MF_STRING, ID_ABOUT, L"Довідка");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
@@ -469,6 +606,9 @@ static const WCHAR *ABOUT_TEXT =
     L"Якщо слово виправлено помилково, одразу натисніть Pause (або двічі Shift): "
     L"слово повернеться і більше не виправлятиметься (список — у exceptions.txt).\n\n"
     L"У полях для паролів програма нічого не змінює.\n"
+    L"У віддаленому робочому столі, Citrix, віртуальних машинах, Java-програмах і менеджерах паролів "
+    L"програма вимкнена (список — меню «Програми-виключення»). Будь-яку програму можна вимкнути "
+    L"пунктом «Вимкнути в …» у меню, поки вона активна.\n"
     L"Іконка в треї показує поточну мову: UA або EN; сіра — пауза.\n"
     L"Подвійний клік по іконці в треї — пауза/увімкнення.\n"
     L"Програма портативна: налаштування зберігаються поруч з exe.";
@@ -505,6 +645,12 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             MessageBoxW(w, L"Після редагування файлу перезапустіть програму, щоб зміни застосувалися.", APP_NAME, MB_ICONINFORMATION);
             break;
         }
+        case ID_APP_TOGGLE:
+            toggle_app(g_menuApp); g_fgExcluded = app_excluded(g_menuApp); update_tray(); break;
+        case ID_APPS_EDIT:
+            load_apps();   /* creates the file with the default list if it is missing */
+            ShellExecuteW(w, L"open", L"notepad.exe", g_appsFile, NULL, SW_SHOWNORMAL);
+            break;
         case ID_ABOUT: MessageBoxW(w, ABOUT_TEXT, APP_NAME, MB_ICONINFORMATION); break;
         case ID_EXIT: DestroyWindow(w); break;
         }
@@ -523,7 +669,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     g_inst = inst;
     HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\LayoutSwitcher_single_instance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        MessageBoxW(NULL, L"Програма вже запущена — шукайте іконку-прапорець у треї.", APP_NAME, MB_ICONINFORMATION);
+        MessageBoxW(NULL, L"Програма вже запущена — шукайте жовту іконку UA/EN у треї.", APP_NAME, MB_ICONINFORMATION);
         return 0;
     }
 
@@ -531,6 +677,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     WCHAR *slash = wcsrchr(g_dir, L'\\'); if (slash) slash[1] = 0;
     swprintf(g_ini, MAX_PATH, L"%lssettings.ini", g_dir);
     swprintf(g_excFile, MAX_PATH, L"%lsexceptions.txt", g_dir);
+    swprintf(g_appsFile, MAX_PATH, L"%lsexcluded_apps.txt", g_dir);
+    InitializeCriticalSection(&g_appsLock);
+    load_apps();
     g_enabled = GetPrivateProfileIntW(L"main", L"Enabled", 1, g_ini);
     g_doubleShift = GetPrivateProfileIntW(L"main", L"DoubleShift", 1, g_ini);
 
