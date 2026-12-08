@@ -16,6 +16,7 @@
 #include <shellapi.h>
 #include <ole2.h>
 #include <uiautomation.h>
+#include <shlobj.h>
 #include <stdio.h>
 #include <wchar.h>
 #include "core.h"
@@ -54,6 +55,7 @@ static HINSTANCE g_inst;
 static NOTIFYICONDATAW g_nid;
 static HICON g_icons[2][2];    /* [ICON_UA/ICON_EN][paused/enabled] */
 static HICON g_shownIcon;
+static int g_trayAdded;          /* the tray may not be ready yet right after logon */
 static int g_langIcon = ICON_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
 static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH], g_excFile[MAX_PATH], g_appsFile[MAX_PATH];
@@ -502,26 +504,114 @@ static void save_settings(void) {
     WritePrivateProfileStringW(L"main", L"DoubleShift", g_doubleShift ? L"1" : L"0", g_ini);
 }
 
+/* ---- start with Windows ----
+   Two ways, so that it works even where one is blocked by a company policy:
+   1) HKCU\...\Run value; 2) a shortcut in the user's Startup folder.
+   Windows also keeps an on/off switch for each entry (Task Manager > Startup apps,
+   "StartupApproved"); when the user turns autostart on here, that switch is set to "on". */
 static const WCHAR *RUN_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static const WCHAR *APPROVED_RUN = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+static const WCHAR *APPROVED_DIR = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
+#define RUN_NAME L"LayoutSwitcher"
+#define LNK_NAME L"LayoutSwitcher.lnk"
 
-static int autostart_get(void) {
-    HKEY k; WCHAR v[MAX_PATH * 2]; DWORD sz = sizeof v, type;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_READ, &k)) return 0;
-    LONG r = RegQueryValueExW(k, L"LayoutSwitcher", NULL, &type, (BYTE *)v, &sz);
+static void exe_path(WCHAR *p) { GetModuleFileNameW(NULL, p, MAX_PATH); }
+
+static int startup_lnk(WCHAR *out) {
+    WCHAR dir[MAX_PATH];
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_STARTUP, NULL, 0, dir))) return 0;
+    swprintf(out, MAX_PATH, L"%ls\\%ls", dir, LNK_NAME);
+    return 1;
+}
+
+/* 1 = enabled or no record, 0 = switched off in Task Manager */
+static int approved(const WCHAR *key, const WCHAR *name) {
+    HKEY k; BYTE v[16]; DWORD sz = sizeof v;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_READ, &k)) return 1;
+    LONG r = RegQueryValueExW(k, name, NULL, NULL, v, &sz);
     RegCloseKey(k);
-    return r == ERROR_SUCCESS;
+    return r != ERROR_SUCCESS || sz < 1 || (v[0] & 1) == 0;   /* 02/06 = on, 03/07 = off */
+}
+static void set_approved(const WCHAR *key, const WCHAR *name) {
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &k)) return;
+    if (RegQueryValueExW(k, name, NULL, NULL, NULL, NULL) == ERROR_SUCCESS) {
+        BYTE on[12] = { 2 };
+        RegSetValueExW(k, name, 0, REG_BINARY, on, sizeof on);
+    }
+    RegCloseKey(k);
+}
+
+/* Run value present, pointing at this exe, not switched off */
+static int run_ok(void) {
+    HKEY k; WCHAR v[MAX_PATH * 2], want[MAX_PATH + 4], path[MAX_PATH]; DWORD sz = sizeof v - sizeof(WCHAR), type;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_READ, &k)) return 0;
+    LONG r = RegQueryValueExW(k, RUN_NAME, NULL, &type, (BYTE *)v, &sz);
+    RegCloseKey(k);
+    if (r != ERROR_SUCCESS) return 0;
+    v[sz / sizeof(WCHAR)] = 0;
+    exe_path(path); swprintf(want, MAX_PATH + 4, L"\"%ls\"", path);
+    return !lstrcmpiW(v, want) && approved(APPROVED_RUN, RUN_NAME);
+}
+
+static int lnk_ok(void) {
+    WCHAR lnk[MAX_PATH];
+    return startup_lnk(lnk) && GetFileAttributesW(lnk) != INVALID_FILE_ATTRIBUTES && approved(APPROVED_DIR, LNK_NAME);
+}
+
+static int autostart_get(void) { return run_ok() || lnk_ok(); }
+
+static HRESULT make_lnk(const WCHAR *lnk, const WCHAR *target) {
+    IShellLinkW *sl = NULL; IPersistFile *pf = NULL;
+    HRESULT hr = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (void **)&sl);
+    if (FAILED(hr)) return hr;
+    WCHAR dir[MAX_PATH]; lstrcpynW(dir, target, MAX_PATH);
+    WCHAR *sl_ = wcsrchr(dir, L'\\'); if (sl_) *sl_ = 0;
+    IShellLinkW_SetPath(sl, target);
+    IShellLinkW_SetWorkingDirectory(sl, dir);
+    IShellLinkW_SetDescription(sl, APP_NAME);
+    hr = IShellLinkW_QueryInterface(sl, &IID_IPersistFile, (void **)&pf);
+    if (SUCCEEDED(hr)) { hr = IPersistFile_Save(pf, lnk, TRUE); IPersistFile_Release(pf); }
+    IShellLinkW_Release(sl);
+    return hr;
 }
 
 static void autostart_set(int on) {
+    WCHAR path[MAX_PATH], lnk[MAX_PATH]; exe_path(path);
+    int haveLnk = startup_lnk(lnk);
     HKEY k;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_SET_VALUE, &k)) return;
-    if (on) {
-        WCHAR path[MAX_PATH], v[MAX_PATH + 4];
-        GetModuleFileNameW(NULL, path, MAX_PATH);
-        swprintf(v, MAX_PATH + 4, L"\"%ls\"", path);
-        RegSetValueExW(k, L"LayoutSwitcher", 0, REG_SZ, (BYTE *)v, (DWORD)((wcslen(v) + 1) * sizeof(WCHAR)));
-    } else RegDeleteValueW(k, L"LayoutSwitcher");
-    RegCloseKey(k);
+    if (!on) {
+        if (!RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_SET_VALUE, &k)) { RegDeleteValueW(k, RUN_NAME); RegCloseKey(k); }
+        if (haveLnk) DeleteFileW(lnk);
+        return;
+    }
+    /* 1) registry */
+    LONG err = RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_SET_VALUE, &k);
+    if (!err) {
+        WCHAR v[MAX_PATH + 4]; swprintf(v, MAX_PATH + 4, L"\"%ls\"", path);
+        err = RegSetValueExW(k, RUN_NAME, 0, REG_SZ, (BYTE *)v, (DWORD)((wcslen(v) + 1) * sizeof(WCHAR)));
+        RegCloseKey(k);
+    }
+    set_approved(APPROVED_RUN, RUN_NAME);
+    /* 2) Startup folder shortcut (also replaces a shortcut to an old location of the exe) */
+    HRESULT hr = haveLnk ? make_lnk(lnk, path) : E_FAIL;
+    set_approved(APPROVED_DIR, LNK_NAME);
+
+    if (autostart_get()) {
+        WCHAR dl[MAX_PATH]; GetEnvironmentVariableW(L"USERPROFILE", dl, MAX_PATH); wcscat(dl, L"\\Downloads\\");
+        if (!_wcsnicmp(path, dl, wcslen(dl)))
+            MessageBoxW(g_wnd, L"Автозапуск увімкнено.\n\nПорада: програма лежить у папці «Завантаження». "
+                L"Якщо її звідти перемістити або видалити, автозапуск перестане працювати — "
+                L"краще покладіть exe в постійну папку (наприклад, Документи\\LayoutSwitcher) "
+                L"і ввімкніть автозапуск ще раз уже звідти.", APP_NAME, MB_ICONINFORMATION);
+        return;
+    }
+    WCHAR msg[700];
+    swprintf(msg, 700, L"Не вдалося ввімкнути автозапуск.\n\n"
+        L"Реєстр (HKCU\\…\\Run): помилка %ld\nЯрлик у папці «Автозавантаження»: помилка 0x%08lX\n\n"
+        L"Схоже, на цьому комп'ютері автозапуск програм заборонений політикою компанії. "
+        L"Програму можна запускати вручну після входу в Windows.", err, (unsigned long)hr);
+    MessageBoxW(g_wnd, msg, APP_NAME, MB_ICONWARNING);
 }
 
 /* Tray icons: "UA" / "EN" on a yellow tile, grey when paused. */
@@ -547,11 +637,12 @@ static void update_tray(void) {
     WCHAR tip[128];
     swprintf(tip, 128, L"%ls — %ls%ls%ls", APP_NAME, g_langIcon == ICON_EN ? L"англійська" : L"українська",
              !g_enabled ? L" (на паузі)" : g_fgExcluded ? L"\nвимкнено в " : L"", g_enabled && g_fgExcluded ? g_menuApp : L"");
-    if (ic == g_shownIcon && !wcscmp(tip, g_nid.szTip)) return;
+    if (g_trayAdded && ic == g_shownIcon && !wcscmp(tip, g_nid.szTip)) return;
     g_shownIcon = ic;
     g_nid.hIcon = ic;
     wcscpy(g_nid.szTip, tip);
-    Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+    if (!g_trayAdded) g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
+    else if (!Shell_NotifyIconW(NIM_MODIFY, &g_nid)) g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
 }
 
 /* Follows the layout of the active window so the icon shows the current language. */
@@ -660,7 +751,7 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         PostQuitMessage(0);
         return 0;
     }
-    if (msg == taskbarCreated && taskbarCreated) { Shell_NotifyIconW(NIM_ADD, &g_nid); g_shownIcon = NULL; update_tray(); return 0; }
+    if (msg == taskbarCreated && taskbarCreated) { g_trayAdded = 0; update_tray(); return 0; }
     return DefWindowProcW(w, msg, wp, lp);
 }
 
@@ -683,6 +774,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     g_enabled = GetPrivateProfileIntW(L"main", L"Enabled", 1, g_ini);
     g_doubleShift = GetPrivateProfileIntW(L"main", L"DoubleShift", 1, g_ini);
 
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);   /* for the Startup-folder shortcut */
     core_init();
     load_exceptions();
 
@@ -696,8 +788,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     g_nid.uCallbackMessage = WM_TRAY; g_nid.hIcon = g_icons[ICON_UA][1];
     wcscpy(g_nid.szTip, APP_NAME);
-    Shell_NotifyIconW(NIM_ADD, &g_nid);
-    poll_layout();
+    g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
+    poll_layout();   /* the timer keeps retrying until the icon is in the tray */
 
     CreateThread(NULL, 0, password_watch_thread, NULL, 0, NULL);
     CreateThread(NULL, 0, hook_thread, NULL, 0, NULL);
