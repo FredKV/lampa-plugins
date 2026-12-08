@@ -10,7 +10,6 @@
 #include <gdiplus.h>
 #include <stdio.h>
 #include <wchar.h>
-#include <math.h>
 #include "app.h"
 
 /* ------------------------------------------------------------------ colours */
@@ -25,7 +24,6 @@
 #define C_GREY     0x5C5C5C
 #define C_GREY2    0x6B6B6B
 #define C_HOVER    0xF5F5F5
-#define C_CLAY     0xD97757
 #define C_CLAYTXT  0xB85C3C
 #define C_PAUSED   0x8A9099
 static COLORREF rgb(DWORD c) { return RGB((c >> 16) & 255, (c >> 8) & 255, c & 255); }
@@ -157,16 +155,6 @@ static void rtext(Ctx *c, int *x, int y, int h, const WCHAR *s, int font, DWORD 
     int w = text_w(c, s, font);
     *x -= w;
     text(c, *x, y, w + 2, h, s, font, col, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-}
-
-static void asterisk(Ctx *c, float cx, float cy, float r) {   /* a plain 8-ray sparkle, not a logo */
-    float w = 1.25f * c->p->dpi / 96;   /* thin strokes: thick ones merge into a blot at this size */
-    float inner = r * 0.22f;             /* small open centre keeps the rays apart */
-    for (int i = 0; i < 8; i++) {
-        float a = 3.14159265f * i / 4, ca = cosf(a), sa = sinf(a);
-        float len = (i % 2) ? r * 0.72f : r;   /* diagonal rays a little shorter */
-        line(c, cx + ca * inner, cy + sa * inner, cx + ca * len, cy + sa * len, C_CLAY, w);
-    }
 }
 
 static void cross(Ctx *c, int x, int y, int sz, DWORD col) {
@@ -334,9 +322,7 @@ static void paint_about(Ctx *c) {
     text(c, ax, y, cw, lh, APP_AUTHOR, F_BOLD, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     ax = x0;
     text(c, ax, y + lh, S(120), lh, L"Створено з ", F_BODY, C_GREY, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    ax += text_w(c, L"Створено з ", F_BODY) + S(2);
-    asterisk(c, ax + S(7), y + lh + lh / 2.0f, (float)S(7));
-    ax += S(18);
+    ax += text_w(c, L"Створено з ", F_BODY);
     text(c, ax, y + lh, S(80), lh, L"Claude", F_BOLD, C_CLAYTXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     button(c, x0 + cw - S(110), y + S(4), S(110), S(34), L"Закрити", 1, A_CLOSE);
 }
