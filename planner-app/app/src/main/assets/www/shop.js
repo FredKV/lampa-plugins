@@ -231,12 +231,14 @@ Object.assign(A, {
   shopPick: d => {
     const f = U.sf, o = f && f.offers && f.offers[+d.k]; if (!o) return;
     S.shop.push({ id: uid(), name: f.name, qty: o.buy || f.qty, buy: o.title, price: o.cost, dish: f.dish || 'Інше', store: o.store, url: o.url || '', bought: false, kind: getKind('sfKind'), ...(shopSh() ? { sh: true } : {}) });
-    save(); closeSheet(); render(); toast(`Додано: ${f.name} · ${o.store} · ${money(o.cost)}`);
+    save(); render(); Cat.gate('sfName').then(() => { closeSheet(); toast(`Додано: ${f.name} · ${o.store} · ${money(o.cost)}`); });
   },
   shopAddPlain: () => {
+    if (U.sfBusy) return; // подвійний натиск, поки кіт ще визирає
     const name = $('#sfName').value.trim(); if (!name) return invalid('sfName', 'Що купити?');
     const it = { id: uid(), name, qty: $('#sfQty').value.trim(), buy: '', price: 0, dish: (U.sf && U.sf.dish) || 'Інше', store: '', url: '', bought: false, kind: getKind('sfKind'), ...(shopSh() ? { sh: true } : {}) };
-    S.shop.push(it); save(); closeSheet(); render(); toast(it.sh ? 'Додано у спільний список' : 'Додано до покупок');
+    S.shop.push(it); save(); render(); U.sfBusy = true;
+    Cat.gate('sfName').then(() => { U.sfBusy = false; closeSheet(); toast(it.sh ? 'Додано у спільний список' : 'Додано до покупок'); });
     shopAvgPrice(it); // середня ціна підтягнеться сама
   },
   shopMode: d => { U.shopMode = d.v; render(); },
@@ -289,7 +291,7 @@ Object.assign(A, {
     if (data.from) shopRememberFrom(data.from);
     if (d.id) { const it = S.shop.find(x => x.id === d.id); if (round2(price) !== round2(num(it.price))) data.avg = false; Object.assign(it, data); }
     else S.shop.push({ id: uid(), buy: '', url: '', bought: false, ...data, ...(shopSh() ? { sh: true } : {}) });
-    save(); closeSheet(); render();
+    save(); render(); Cat.gate('sName').then(closeSheet);
   },
   shopDel: d => { S.shop = S.shop.filter(x => x.id !== d.id); save(); closeSheet(); render(); },
   shopClear: () => { const sh = shopSh(); S.shop = S.shop.filter(i => !(i.bought && !!i.sh === sh)); save(); render(); },
@@ -327,22 +329,31 @@ const Cat = {
     }));
   },
   /** кіт виринає з-за верхнього краю відкритого вікна (або нижньої панелі), підморгує й ховається */
+  /** перед закриттям вікна: якщо кіт уже визирає — дочекатися; якщо назва котяча, а кіт ще не виходив — показати й дочекатися */
+  async gate(inputId) {
+    clearTimeout(window.__catT);
+    const el = $('#' + inputId), v = el ? String(el.value || '').toLowerCase() : '', m = v.match(CAT_RE);
+    if (!this.busy && m) { const seen = el.__catSeen || (el.__catSeen = new Set()); if (!seen.has(m[2])) { seen.add(m[2]); this.peek(); } }
+    if (this.done) await this.done;
+  },
   async peek() {
     if (this.busy) return; this.busy = true;
-    try { await this.load(); } catch (e) { this.busy = false; return; }
+    let fin; this.done = new Promise(r => { fin = r; });
+    const end = () => { this.busy = false; this.done = null; fin(); };
+    try { await this.load(); } catch (e) { return end(); }
     const wrap = $('#sheetWrap'), sheet = $('#sheet'), open = wrap.classList.contains('open') && !wrap.classList.contains('as-modal');
+    if (!open) return end(); // вікно вже закрите — кіт не вилазить будь-де
     const url = URL.createObjectURL(this.blob); // нова адреса щоразу — анімація стартує з першого кадру
     const img = document.createElement('img'); img.className = 'cat-peek'; img.alt = ''; img.src = url;
     const H = 72; // висота кота на екрані
-    if (open) wrap.insertBefore(img, sheet); else { img.classList.add('cat-free'); document.body.appendChild(img); }
+    wrap.insertBefore(img, sheet);
     const place = () => {
       if (!img.isConnected) return;
-      if (open) { const r = sheet.getBoundingClientRect(), w = wrap.getBoundingClientRect(); img.style.top = (r.top - w.top - H + 3) + 'px'; }
-      else { const tb = $('#tabbar'), r = tb && tb.getBoundingClientRect(); img.style.top = ((r && r.height && r.top < innerHeight ? r.top : innerHeight) - H + 3) + 'px'; }
+      const r = sheet.getBoundingClientRect(), w = wrap.getBoundingClientRect(); img.style.top = (r.top - w.top - H + 3) + 'px';
       requestAnimationFrame(place);
     };
     place();
-    setTimeout(() => { img.remove(); URL.revokeObjectURL(url); this.busy = false; }, 1100); // увесь рух — у самій анімації: виїзд з нуля, підморгування, схов
+    setTimeout(() => { img.remove(); URL.revokeObjectURL(url); end(); }, 1100); // увесь рух — у самій анімації: виїзд з нуля, підморгування, схов
   }
 };
 /* у вікні товару: щойно назва — щось для кота, кіт визирає (раз на кожне нове слово) */

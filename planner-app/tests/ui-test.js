@@ -1588,6 +1588,16 @@ async function pickDate(p, id, v) {
       await w(1600); r.gone = !$('.cat-peek'); closeSheet(); go('home'); return r;
     });
     ok(cat.yes && cat.no && cat.shown && cat.inSheet && cat.src === 'blob:' && cat.gone, 'кіт визирає з-за вікна, коли додаєш щось для кота, і ховається ' + JSON.stringify(cat));
+    const cf = await q.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms));
+      go('shop'); shopAddSheet(); await w(400);
+      const i = $('#sfName'); i.value = 'Корм для кішки'; i.dispatchEvent(new Event('input', { bubbles: true }));
+      $('#sheetBody [data-a=shopAddPlain]').click(); $('#sheetBody [data-a=shopAddPlain]').click(); await w(200);
+      const r = { open: $('#sheetWrap').classList.contains('open'), cat: !!$('#sheetWrap > .cat-peek'), free: !!$('body > .cat-peek') };
+      await w(1200); r.closed = !$('#sheetWrap').classList.contains('open'); r.n = S.shop.filter(x => x.name === 'Корм для кішки').length; r.left = !!$('.cat-peek');
+      go('home'); return r;
+    });
+    ok(cf.open && cf.cat && !cf.free && cf.closed && cf.n === 1 && !cf.left, 'швидко ввів і натиснув «Додати»: вікно чекає, поки кіт сховається ' + JSON.stringify(cf));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }
