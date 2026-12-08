@@ -106,6 +106,20 @@ class MainActivity : AppCompatActivity() {
         handleIntent(intent)
     }
 
+    private var pendingEvent = -1L
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2 && pendingEvent >= 0) {
+            val e = db.event(pendingEvent)
+            pendingEvent = -1
+            if (e != null) {
+                if (Phones.forEvent(this, e).isEmpty() && Phones.canReadContacts(this)) toast("У контактах немає «${e.sender}»")
+                eventSheet(e)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (mode != 2) setPeriod(mode)
@@ -503,6 +517,24 @@ class MainActivity : AppCompatActivity() {
                 setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11))
             }, ui.lp(t = 14))
         }
+        // Телефони: відправник, контакт з тим самим іменем або номер з тексту
+        val nums = Phones.forEvent(this, e)
+        val callRows = nums.map { n ->
+            ui.row("Подзвонити", Phones.pretty(n.number) + if (n.who.isNotEmpty()) " · " + n.who else "",
+                ui.tile(R.drawable.ic_phone, ui.c(R.color.green), ui.c(R.color.green_bg)),
+                ui.icon(R.drawable.ic_right, ui.ink3, 18)) {
+                startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + n.number)))
+            }
+        }.toMutableList()
+        if (nums.isEmpty() && e.sender.isNotBlank() && !Phones.canReadContacts(this)) {
+            callRows += ui.row("Знайти номер у контактах", "Потрібен доступ до контактів",
+                ui.tile(R.drawable.ic_phone, ui.ink2, ui.chip)) {
+                d.dismiss(); pendingEvent = e.id
+                requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 2)
+            }
+        }
+        if (callRows.isNotEmpty()) box.addView(ui.group(callRows), ui.lp(t = 16))
+
         val btns = ui.hbox()
         btns.addView(ui.button("Поділитися") { d.dismiss(); shareText(Share.one(e)) }, ui.lp(0, ui.WRAP, weight = 1f))
         btns.addView(ui.button("Копіювати", false) {
