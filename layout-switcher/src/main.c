@@ -559,9 +559,10 @@ static void show_menu(HWND w) {
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     if (g_menuApp[0]) {
         WCHAR t[128];
-        if (!lstrcmpiW(g_menuApp, L"explorer.exe")) swprintf(t, 128, L"Вимкнути в Провіднику Windows (explorer.exe)");
-        else swprintf(t, 128, L"Вимкнути в «%ls»", g_menuApp);
-        AppendMenuW(m, MF_STRING | (app_excluded(g_menuApp) ? MF_CHECKED : 0), ID_APP_TOGGLE, t);
+        const WCHAR *nm = app_friendly_name(g_menuApp);
+        int ex = app_excluded(g_menuApp);
+        swprintf(t, 128, ex ? L"Прибрати «%ls» з виключень" : L"Додати «%ls» у виключення", nm ? nm : g_menuApp);
+        AppendMenuW(m, MF_STRING, ID_APP_TOGGLE, t);
     }
     AppendMenuW(m, MF_STRING, ID_APPS_EDIT, L"Програми-виключення…");
     AppendMenuW(m, MF_STRING, ID_EXCEPTIONS, L"Слова-виключення…");
