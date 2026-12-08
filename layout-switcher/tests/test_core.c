@@ -1,0 +1,39 @@
+/* Linux test: simulates typing with US/Ukrainian (Enhanced) key mapping. */
+#include "../src/core.h"
+#include <stdio.h>
+#include <locale.h>
+static const wchar_t *EN = L"qwertyuiop[]asdfghjkl;'zxcvbnm,.`QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>~&?/";
+static const wchar_t *UK = L"йцукенгшщзхїфівапролджєячсмитьбю'ЙЦУКЕНГШЩЗХЇФІВАПРОЛДЖЄЯЧСМИТЬБЮ₴?,.";
+static void conv(const wchar_t *s, wchar_t *o, const wchar_t *from, const wchar_t *to) {
+    for (; *s; s++) { const wchar_t *p = wcschr(from, *s); *o++ = p ? to[p - from] : *s; } *o = 0;
+}
+static int fails;
+static void t(const wchar_t *typed, Lang cur, int expect) {
+    wchar_t alt[64]; Lang a = cur == LANG_EN ? LANG_UK : LANG_EN;
+    conv(typed, alt, cur == LANG_EN ? EN : UK, cur == LANG_EN ? UK : EN);
+    int r = core_should_switch(cur, typed, a, alt);
+    if (r != expect) fails++;
+    printf("%s %-14ls -> %-14ls switch=%d (rank %d/%d score %d/%d)\n", r == expect ? "ok  " : "FAIL",
+           typed, alt, r, core_rank(cur, typed), core_rank(a, alt), core_score(cur, typed), core_score(a, alt));
+}
+int main(void) {
+    setlocale(LC_ALL, "C.UTF-8");
+    core_init();
+    /* Ukrainian typed on the English layout -> switch */
+    t(L"ghbdsn", LANG_EN, 1); t(L"pfd;lb", LANG_EN, 1); t(L"yt", LANG_EN, 1); t(L"nf", LANG_EN, 1);
+    t(L"lzre.", LANG_EN, 1); t(L"Rb]d", LANG_EN, 1); t(L"gjujlf", LANG_EN, 1); t(L"ghjuhfvf", LANG_EN, 1);
+    t(L"dsl", LANG_EN, 1); t(L"vj;tim", LANG_EN, 1); t(L"GHBDSN", LANG_EN, 1); t(L"ckfdf", LANG_EN, 1);
+    t(L"Erhf]yf", LANG_EN, 1); t(L"pfdnhf", LANG_EN, 1); t(L"hj,jnf", LANG_EN, 1); t(L"ghbdsn&", LANG_EN, 1); t(L"ghbdsn?", LANG_EN, 1); t(L"e-mail", LANG_EN, 0); t(L"gmail.com", LANG_EN, 0); t(L"(ghbdsn)", LANG_EN, 1);
+    /* English typed on the Ukrainian layout -> switch */
+    t(L"руддщ", LANG_UK, 1); t(L"цщкдв", LANG_UK, 1); t(L"еру", LANG_UK, 1); t(L"ершіс", LANG_UK, 0); t(L"ерші", LANG_UK, 1);
+    t(L"зкщпкфь", LANG_UK, 1); t(L"Ьшскщіщае", LANG_UK, 1); t(L"рщц", LANG_UK, 1); t(L"фтв", LANG_UK, 1);
+    /* correct words -> leave alone */
+    t(L"hello", LANG_EN, 0); t(L"the", LANG_EN, 0); t(L"her", LANG_EN, 0); t(L"Kyiv", LANG_EN, 0);
+    t(L"word.", LANG_EN, 0); t(L"don't", LANG_EN, 0); t(L"NATO", LANG_EN, 0); t(L"OK", LANG_EN, 0);
+    t(L"git", LANG_EN, 0); t(L"localhost", LANG_EN, 0); t(L"Fedir", LANG_EN, 0); t(L"tv", LANG_EN, 0);
+    t(L"привіт", LANG_UK, 0); t(L"завжди", LANG_UK, 0); t(L"п'ять", LANG_UK, 0); t(L"рук", LANG_UK, 0);
+    t(L"Київ", LANG_UK, 0); t(L"ЗСУ", LANG_UK, 0); t(L"кіт", LANG_UK, 0); t(L"Франківськ", LANG_UK, 0);
+    core_add_exception(L"ghbdsn"); t(L"ghbdsn", LANG_EN, 0);
+    printf("%d failures\n", fails);
+    return fails != 0;
+}
