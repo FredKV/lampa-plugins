@@ -779,15 +779,13 @@ class MainActivity : AppCompatActivity() {
             content.addView(ui.group(on.map { chatRow(it) }))
         }
         if (off.isNotEmpty()) {
-            val h = ui.hbox().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                setOnClickListener { othersOpen = !othersOpen; render() }
-            }
-            h.addView(ui.section("Інші чати · ${off.size}").apply { setPadding(ui.dp(22), ui.dp(18), ui.dp(6), ui.dp(8)) })
-            h.addView(ui.icon(if (othersOpen) R.drawable.ic_down else R.drawable.ic_right, ui.ink3, 16).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(10) })
-            content.addView(h)
-            if (othersOpen) content.addView(ui.group(off.map { chatRow(it) }))
+            // Одна картка: заголовок-перемикач, а під ним (якщо розгорнуто) самі чати
+            val head = ui.row("Інші чати", plural(off.size, "чат", "чати", "чатів") + " · не відстежуються",
+                left = ui.tile(R.drawable.ic_chat, ui.c(R.color.gray), ui.c(R.color.gray_bg)),
+                right = ui.icon(R.drawable.ic_down, ui.ink3, 18).apply { rotation = if (othersOpen) 180f else 0f }
+            ) { othersOpen = !othersOpen; render() }
+            content.addView(ui.group(listOf(head) + if (othersOpen) off.map { chatRow(it) } else emptyList()),
+                ui.lp(t = if (on.isNotEmpty()) 14 else 0))
         }
         if (chats.isEmpty()) {
             content.addView(ui.text("Групи зʼявляться з першим сповіщенням\nабо після завантаження історії", 14, ui.ink3).apply {

@@ -113,10 +113,13 @@ object Rules {
      * Підрозділ (СЕЕМ): з початку тексту, з імені автора, зі звичного СЕЕМ автора,
      * а тоді — з будь-якого місця тексту.
      */
-    fun branch(text: String, sender: String, usual: () -> String? = { null }): String {
+    /**
+     * СЕЕМ повідомлення: назва на початку → продовження попереднього повідомлення автора →
+     * звичний СЕЕМ автора → назва деінде в тексті → назва в імені автора.
+     */
+    fun branch(text: String, sender: String, cont: String? = null, usual: () -> String? = { null }): String {
         val t = text.lowercase()
-        return first(t.take(60)) ?: first(sender.lowercase())
-            ?: usual() ?: first(t) ?: ""
+        return first(t.take(60)) ?: cont ?: usual() ?: first(t) ?: first(sender.lowercase()) ?: ""
     }
 
     /** Назва підрозділу, що трапляється в тексті найраніше. */

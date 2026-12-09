@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 8) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 9) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -50,11 +50,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         db.execSQL("DROP TABLE IF EXISTS senders")
         db.execSQL("CREATE TABLE IF NOT EXISTS who(chat_key TEXT NOT NULL, sender TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, nohead INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_key, sender))")
         db.execSQL("CREATE TABLE IF NOT EXISTS who_branch(chat_key TEXT NOT NULL, sender TEXT NOT NULL, branch TEXT NOT NULL, head INTEGER NOT NULL DEFAULT 0, mentions INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_key, sender, branch))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS said(chat_key TEXT NOT NULL, sender TEXT NOT NULL, branch TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(chat_key, sender))")
     }
 
     /** До 4-ї версії була інша (шкільна) схема — починаємо з чистого аркуша. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion in 4..7) {
+        if (oldVersion in 4..8) {
             if (oldVersion == 4) db.execSQL("ALTER TABLE chats ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
             // окремі «Відновлено» більше не показуємо
             if (oldVersion <= 5) db.execSQL("DELETE FROM events WHERE category='resolved'")
@@ -115,6 +116,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         writableDatabase.delete("seen", null, null)
         writableDatabase.delete("who", null, null)
         writableDatabase.delete("who_branch", null, null)
+        writableDatabase.delete("said", null, null)
     }
 
     fun setProfile(key: String, profile: String) {
@@ -173,6 +175,16 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         return Who(n, nohead, rows.filter { it.second > 0 }.map { it.first to it.second }, rows.count { it.third > 0 })
     }
 
+    /** Про який СЕЕМ автор писав востаннє і коли. */
+    fun said(db: SQLiteDatabase, chat: String, sender: String): Pair<String, Long>? =
+        db.rawQuery("SELECT branch, ts FROM said WHERE chat_key=? AND sender=?", arrayOf(chat, sender)).use { c ->
+            if (c.moveToFirst()) c.getString(0) to c.getLong(1) else null
+        }
+
+    fun setSaid(db: SQLiteDatabase, chat: String, sender: String, branch: String, ts: Long) {
+        db.execSQL("INSERT OR REPLACE INTO said(chat_key, sender, branch, ts) VALUES(?, ?, ?, ?)", arrayOf<Any>(chat, sender, branch, ts))
+    }
+
     fun cleanupSeen() {
         writableDatabase.delete("seen", "ts<?", arrayOf((System.currentTimeMillis() - 30 * 86_400_000L).toString()))
     }
@@ -216,6 +228,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
 
     fun touch(db: SQLiteDatabase, id: Long, ts: Long) {
         db.execSQL("UPDATE events SET last_ts=MAX(last_ts, ?) WHERE id=?", arrayOf<Any>(ts, id))
+    }
+
+    /** Продовження того ж повідомлення: дописуємо текст до події. */
+    fun append(db: SQLiteDatabase, id: Long, text: String, ts: Long) {
+        db.execSQL("UPDATE events SET text=text || ? , last_ts=MAX(last_ts, ?) WHERE id=?", arrayOf<Any>("\n" + text, ts, id))
     }
 
     fun resolve(db: SQLiteDatabase, id: Long, note: String) {

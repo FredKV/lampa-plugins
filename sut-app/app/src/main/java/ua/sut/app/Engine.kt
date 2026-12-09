@@ -5,6 +5,7 @@ import android.content.Context
 /** Перетворює повідомлення групи на події. */
 object Engine {
     private const val WINDOW = 14 * 86_400_000L
+    private const val FOLLOW = 30 * 60_000L
     private val open = setOf(Categories.BREAKDOWN, Categories.CANCEL, Categories.SHORTAGE, Categories.INCIDENT)
 
     data class In(val sender: String, val text: String, val ts: Long)
@@ -26,13 +27,21 @@ object Engine {
             for (m in msgs.sortedBy { it.ts }) {
                 val text = Rules.clean(m.text)
                 if (!db.firstSeen(w, Db.hash("${chat.key}|${m.sender}|$text|${m.ts / 60_000}"), m.ts)) continue
+                // Продовження: автор щойно писав про конкретний СЕЕМ, а тут СЕЕМ на початку не названо
+                val head = Rules.branchHead(text)
+                val cont = if (head != null) null else db.said(w, chat.key, m.sender)?.takeIf { m.ts - it.second in 0..FOLLOW }?.first
+                (head ?: cont)?.let { db.setSaid(w, chat.key, m.sender, it, m.ts) }
                 val cat = Rules.classify(chat.profile, text) ?: continue
                 val who = db.who(w, chat.key, m.sender)
                 // «Механізми»: координатор відповідає про вже відому проблему, СЕЕМ не названо — не подія
                 if (chat.profile == Profiles.MECH && who.coordinator && Rules.branch(text, "").isEmpty() && !Rules.restricts(text)) continue
-                val branch = Rules.branch(text, m.sender) { who.usual }
+                val branch = Rules.branch(text, m.sender, cont) { who.usual }
                 val recent = db.recent(w, chat.key, m.ts - WINDOW)
                 fun same(e: Event) = e.sender == m.sender || (branch.isNotEmpty() && e.branch == branch)
+                if (cont != null && cat != Categories.RESOLVED) {
+                    val prev = recent.firstOrNull { !it.done && it.sender == m.sender && it.branch == cont && m.ts - it.lastTs in 0..FOLLOW }
+                    if (prev != null) { db.append(w, prev.id, text, m.ts); continue }
+                }
 
                 if (cat == Categories.RESOLVED) {
                     val target = recent.filter { !it.done && it.category in open && same(it) && it.ts <= m.ts }
