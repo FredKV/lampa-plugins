@@ -447,7 +447,7 @@ class MainActivity : AppCompatActivity() {
         val br = prefs.branches.sorted()
         val sub = if (br.isEmpty()) periodLabel()
             else periodLabel() + " · " + br.take(2).joinToString(", ") + if (br.size > 2) " +${br.size - 2}" else ""
-        header(sub, "Події",
+        header(sub, "Суть",
             ui.roundButton(R.drawable.ic_search) { searching = true; query = ""; render() },
             ui.roundButton(R.drawable.ic_calendar) { pickRange() },
             ui.roundButton(R.drawable.ic_share) {
@@ -1085,15 +1085,6 @@ class MainActivity : AppCompatActivity() {
         sheet { box, d ->
             box.addView(ui.text("Завантажити історію", 21, ui.ink, ui.bold))
             box.addView(ui.text("Події з минулих повідомлень групи", 14, ui.ink3), ui.lp(t = 4))
-            box.addView(sheetSection("Як експортувати"))
-            val steps = listOf("Відкрийте групу в WhatsApp", "⋮ → Ще → Експорт чату", "Без медіа → виберіть «Суть»")
-            box.addView(ui.group(steps.mapIndexed { i, st ->
-                ui.row(st, left = ui.text("${i + 1}", 14, ui.c(R.color.accent_ink), ui.bold).apply {
-                    gravity = Gravity.CENTER; background = ui.round(ui.c(R.color.accent_soft), 14)
-                    layoutParams = LinearLayout.LayoutParams(ui.dp(28), ui.dp(28))
-                })
-            }).apply { background = ui.round(ui.c(R.color.bg), 22) })
-            box.addView(sheetSection("Або вручну"))
             box.addView(ui.group(listOf(
                 ui.row("Вибрати файл", "Збережений експорт .txt або .zip",
                     left = ui.tile(R.drawable.ic_download, ui.c(R.color.green), ui.c(R.color.green_bg)),
@@ -1101,7 +1092,7 @@ class MainActivity : AppCompatActivity() {
                 ui.row("Вставити текст", "Скопійовані повідомлення",
                     left = ui.tile(R.drawable.ic_copy, ui.c(R.color.blue), ui.c(R.color.blue_bg)),
                     right = ui.icon(R.drawable.ic_right, ui.ink3, 18)) { d.dismiss(); pasteDialog() },
-            )).apply { background = ui.round(ui.c(R.color.bg), 22) })
+            )).apply { background = ui.round(ui.c(R.color.bg), 22) }, ui.lp(t = 20))
         }
     }
 
