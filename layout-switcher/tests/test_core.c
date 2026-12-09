@@ -42,6 +42,23 @@ int main(void) {
                !core_context_switch(LANG_EN, L"I", LANG_UK, L"Ш") && !core_context_switch(LANG_EN, L"think", LANG_UK, L"ершті") &&
                !core_context_switch(LANG_EN, L"r", LANG_UK, L"к");
       printf("%s context rule\n", ok ? "ok  " : "FAIL"); if (!ok) fails++; }
+    /* autocorrect */
+    { static const struct { const wchar_t *in, *out; int flags; } F[] = {
+        { L"пять", L"п'ять", 1 }, { L"мяч,", L"м'яч,", 1 }, { L"Компютер", L"Комп'ютер", 1 }, { L"ПРивіт", L"Привіт", 1 },
+        { L"пРИВІТ", L"Привіт", 1 }, { L"dont", L"don't", 1 }, { L"im", L"I'm", 1 }, { L"i", L"I", 1 },
+        { L"its", 0, 1 }, { L"NATO", 0, 1 }, { L"iPhone", 0, 1 }, { L"привіт", 0, 7 }, { L"привит", 0, 1 },
+        { L"привит", L"привіт", 2 }, { L"thnaks", L"thanks", 2 }, { L"якщоти", L"якщо ти", 4 }, { L"яне", L"я не", 4 },
+        { L"проза", 0, 7 }, { L"прибою", 0, 4 }, { L"e-mail", 0, 7 }, { L"Kyiv", 0, 7 } };
+      for (unsigned i = 0; i < sizeof F / sizeof F[0]; i++) {
+          wchar_t o[64]; int caps; Lang l = F[i].in[0] >= 0x400 || F[i].in[1] >= 0x400 ? LANG_UK : LANG_EN;
+          int r = core_fix_word(l, F[i].in, F[i].flags, o, 64, &caps);
+          int ok = F[i].out ? (r && !wcscmp(o, F[i].out)) : !r;
+          if (!ok) fails++;
+          printf("%s fix %ls -> %ls\n", ok ? "ok  " : "FAIL", F[i].in, r ? o : L"(none)");
+      }
+      int ok = core_sentence_end(L"кінець.") && core_sentence_end(L"так?") && !core_sentence_end(L"т.д.") &&
+               !core_sentence_end(L"напр.") && !core_sentence_end(L"Т.") && !core_sentence_end(L"1.") && !core_sentence_end(L"...");
+      printf("%s sentence ends\n", ok ? "ok  " : "FAIL"); if (!ok) fails++; }
     core_add_exception(L"ghbdsn"); t(L"ghbdsn", LANG_EN, 0);
     printf("%d failures\n", fails);
     return fails != 0;

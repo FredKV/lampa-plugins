@@ -16,6 +16,13 @@ int  core_context_switch(Lang cur, const wchar_t *curStr, Lang alt, const wchar_
 void core_add_exception(const wchar_t *word);
 int  core_is_exception(const wchar_t *word);
 void core_set_exceptions(const wchar_t *const *words, int n);   /* replaces the whole set */
+/* Autocorrect. flags: FIX_BASIC (apostrophes, "ПРивіт", "пРИВІТ", English "i"),
+   FIX_TYPOS (one wrong letter), FIX_SPACES (two words typed together).
+   Returns 1 with the corrected word in out; *capsOff = CapsLock was left on by mistake. */
+enum { FIX_BASIC = 1, FIX_TYPOS = 2, FIX_SPACES = 4 };
+int  core_fix_word(Lang lang, const wchar_t *word, int flags, wchar_t *out, int cap, int *capsOff);
+int  core_sentence_end(const wchar_t *word);   /* the word ends a sentence: capitalize the next one */
+wchar_t core_upper(wchar_t c);
 /* Diagnostics for tests. */
 int  core_rank(Lang lang, const wchar_t *word);   /* 0 = not in dictionary */
 int  core_score(Lang lang, const wchar_t *word);  /* average cost per symbol, lower = more plausible */

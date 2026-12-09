@@ -34,9 +34,11 @@ int  app_excluded(const WCHAR *exe);   /* any thread */
 LONG apps_version(void);               /* any thread: changes whenever the program list changes */
 
 /* ---- tray menu: commands it sends to the owner window as WM_COMMAND ---- */
-enum { ID_ENABLE = 100, ID_DSHIFT, ID_AUTOSTART, ID_EXCEPTIONS, ID_APP_TOGGLE, ID_APPS_EDIT, ID_ABOUT, ID_EXIT };
+enum { ID_ENABLE = 100, ID_DSHIFT, ID_AUTOSTART, ID_EXCEPTIONS, ID_APP_TOGGLE, ID_APPS_EDIT, ID_ABOUT, ID_EXIT,
+       ID_FIX_BASIC, ID_FIX_TYPOS, ID_FIX_SPACES };
 typedef struct {
     int enabled, dshift, autostart;
+    int fixBasic, fixTypos, fixSpaces;   /* autocorrect switches */
     int lang;              /* 0 = UA, 1 = EN */
     int excluded;          /* the active program is in the exclusion list */
     WCHAR app[64];         /* its name for the user; "" = none */

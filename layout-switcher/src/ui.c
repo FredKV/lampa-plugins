@@ -254,7 +254,7 @@ static void make_fonts(Panel *p) {
 }
 
 #define MENU_W 340
-static int menu_height(const Panel *p) { return 72 + (p->menu.app[0] ? 78 : 4) + 2 * 36 + 11 + 3 * 36 + 11 + 36 + 6; }
+static int menu_height(const Panel *p) { return 72 + (p->menu.app[0] ? 78 : 4) + 2 * 36 + 11 + 26 + 3 * 36 + 11 + 3 * 36 + 11 + 36 + 6; }
 static int panel_height(int kind) { return kind == P_ABOUT ? 388 : 520; }
 #define PANEL_W 440
 
@@ -595,6 +595,12 @@ static void paint_menu(Ctx *c) {
     menu_switch(c, &y, L"Подвійний Shift = виправити слово", m->dshift, ID_DSHIFT);
     menu_switch(c, &y, L"Запускати разом з Windows", m->autostart, ID_AUTOSTART);
     menu_sep(c, &y);
+    text(c, S(20), y, S(MENU_W - 40), S(26), L"АВТОВИПРАВЛЕННЯ", F_CAPS, C_GREY, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    y += S(26);
+    menu_switch(c, &y, L"Апострофи й великі літери", m->fixBasic, ID_FIX_BASIC);
+    menu_switch(c, &y, L"Помилки в словах", m->fixTypos, ID_FIX_TYPOS);
+    menu_switch(c, &y, L"Злиті слова (пропущений пробіл)", m->fixSpaces, ID_FIX_SPACES);
+    menu_sep(c, &y);
     menu_link(c, &y, MI_WORDS, L"Слова-виключення", count_on(words_model()), ID_EXCEPTIONS);
     menu_link(c, &y, MI_APPS, L"Програми-виключення", count_on(apps_model()), ID_APPS_EDIT);
     menu_link(c, &y, MI_ABOUT, L"Про програму", -1, ID_ABOUT);
@@ -609,6 +615,9 @@ static void menu_cmd(Panel *p, int cmd) {
     case ID_ENABLE:    p->menu.enabled = !p->menu.enabled; break;
     case ID_DSHIFT:    p->menu.dshift = !p->menu.dshift; break;
     case ID_AUTOSTART: p->menu.autostart = !p->menu.autostart; break;
+    case ID_FIX_BASIC:  p->menu.fixBasic = !p->menu.fixBasic; break;
+    case ID_FIX_TYPOS:  p->menu.fixTypos = !p->menu.fixTypos; break;
+    case ID_FIX_SPACES: p->menu.fixSpaces = !p->menu.fixSpaces; break;
     default:
         DestroyWindow(p->wnd);            /* frees p */
         PostMessageW(owner, WM_COMMAND, (WPARAM)cmd, 0);

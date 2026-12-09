@@ -41,6 +41,9 @@ typedef struct {
     int hasTerm; DWORD termVk; WCHAR termCur, termAlt;   /* terminator typed after the word */
     int converted;   /* the text on screen is currently altStr */
     int autoConv;    /* converted automatically (reverting adds an exception) */
+    int fixed;       /* autocorrected: the text on screen is fixStr */
+    int fixWord;     /* the fix changed the word itself, not just its first letter */
+    WCHAR fixStr[MAXK + 8];
 } Record;
 
 typedef struct {
@@ -49,6 +52,7 @@ typedef struct {
     int termKind; DWORD termVk; WCHAR termCh;   /* 0 none, 1 virtual key, 2 character */
     HKL switchTo; HWND fg;
     WCHAR exception[MAXK + 1];
+    int capsOff;     /* CapsLock was left on: switch it off */
 } Work;
 
 static HWND g_wnd;
@@ -59,6 +63,7 @@ static HICON g_shownIcon;
 static int g_trayAdded;          /* the tray may not be ready yet right after logon */
 static int g_langIcon = ICON_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
+static volatile LONG g_fix = FIX_BASIC;   /* autocorrect: FIX_BASIC | FIX_TYPOS | FIX_SPACES */
 static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH];
 
 static WCHAR g_menuApp[64];      /* the program the tray menu offers to switch off/on */
@@ -134,8 +139,22 @@ static void set_term(Work *w, const Record *r, int toAlt) {
 }
 
 /* Toggle the text of a record between curStr and altStr. */
+static const WCHAR *rec_shown(const Record *r) {
+    return r->fixed ? r->fixStr : r->converted ? r->altStr : r->curStr;
+}
+
 static void toggle_record(Record *r, HWND fg) {
     Work w; ZeroMemory(&w, sizeof w);
+    if (r->fixed) {                       /* undo an autocorrection: back to exactly what was typed */
+        w.backspaces = (int)wcslen(r->fixStr) + (r->hasTerm ? 1 : 0);
+        wcscpy(w.text, r->curStr);
+        set_term(&w, r, 0);
+        w.switchTo = r->hklCur; w.fg = fg;
+        if (r->autoConv || r->fixWord) wcscpy(w.exception, r->curStr);
+        r->fixed = r->fixWord = r->converted = r->autoConv = 0;
+        post_work(&w);
+        return;
+    }
     int toAlt = !r->converted;
     const WCHAR *onScreen = r->converted ? r->altStr : r->curStr;
     w.backspaces = (int)wcslen(onScreen) + (r->hasTerm ? 1 : 0);
@@ -160,7 +179,7 @@ static int fill_record(Record *r, HWND fg) {
     memcpy(r->keys, g_cur, sizeof(Key) * g_curN); r->n = g_curN;
     keys_to_str(r->keys, r->n, r->hklCur, r->curStr);
     keys_to_str(r->keys, r->n, r->hklAlt, r->altStr);
-    r->hasTerm = 0; r->converted = 0; r->autoConv = 0;
+    r->hasTerm = 0; r->converted = 0; r->autoConv = 0; r->fixed = 0; r->fixWord = 0;
     return r->curStr[0] && r->altStr[0];
 }
 
@@ -306,6 +325,9 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
 
     /* the word has ended */
     if (g_curN == 0) { g_lastValid = 0; return CallNextHookEx(NULL, code, wp, lp); }
+    /* what the previous word looks like on screen: does it end a sentence? */
+    WCHAR prevShown[MAXK + 8] = L"";
+    if (g_lastValid && g_last.hasTerm && g_last.termVk == VK_SPACE) wcscpy(prevShown, rec_shown(&g_last));
     /* the previous word, left as typed and followed by a space, joins the history */
     if (g_lastValid && !g_last.converted && g_last.hasTerm && g_last.termVk == VK_SPACE) {
         if (g_histN == HIST) { memmove(g_hist, g_hist + 1, sizeof(Record) * (HIST - 1)); g_histN--; }
@@ -318,8 +340,10 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
 
     int hasDigit = 0;
     for (int i = 0; r->curStr[i]; i++) if (iswdigit(r->curStr[i])) hasDigit = 1;
-    if (!hasDigit && core_should_switch(lang_of(r->hklCur), r->curStr, lang_of(r->hklAlt), r->altStr)) {
-        Work w; ZeroMemory(&w, sizeof w);
+    int sw = !hasDigit && core_should_switch(lang_of(r->hklCur), r->curStr, lang_of(r->hklAlt), r->altStr);
+
+    Work w; ZeroMemory(&w, sizeof w);
+    if (sw) {
         /* short words just before it, typed in the same wrong layout, are fixed too */
         int from = g_histN;
         while (from > 0) {
@@ -332,16 +356,41 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
             w.backspaces += (int)wcslen(g_hist[i].curStr) + 1;
             wcscat(w.text, g_hist[i].altStr); wcscat(w.text, L" ");
         }
+        if (from < g_histN) wcscpy(prevShown, g_hist[g_histN - 1].altStr);
         g_histN = 0;
-        w.backspaces += (int)wcslen(r->curStr);         /* the terminator was swallowed */
-        wcscat(w.text, r->altStr);
-        set_term(&w, r, 1);
-        w.switchTo = r->hklAlt; w.fg = fg;
-        r->converted = 1; r->autoConv = 1;
-        post_work(&w);
-        return 1;
     }
-    return CallNextHookEx(NULL, code, wp, lp);
+
+    /* autocorrect the word as it will stand */
+    const WCHAR *base = sw ? r->altStr : r->curStr;
+    WCHAR fixed[MAXK + 8]; wcscpy(fixed, base);
+    int flags = (int)g_fix, capsOff = 0, fixWord = 0;
+    if (flags && !hasDigit) {
+        WCHAR t[MAXK + 8];
+        if (core_fix_word(lang_of(sw ? r->hklAlt : r->hklCur), base, flags, t, MAXK + 8, &capsOff) && wcslen(t) <= MAXK + 4) {
+            wcscpy(fixed, t); fixWord = 1;
+        }
+        /* a capital letter after ". ", "! ", "? " (not after "т.д.", "напр.", "1.") */
+        if ((flags & FIX_BASIC) && prevShown[0] && core_sentence_end(prevShown) && IsCharLowerW(fixed[0])) {
+            int plain = 1;
+            for (int i = 0; fixed[i]; i++) {
+                WCHAR c = fixed[i];
+                if (IsCharUpperW(c) || wcschr(L"@/\\:_=<>#$%^&*+|~", c) || (c == L'.' && fixed[i + 1])) plain = 0;
+            }
+            if (plain) fixed[0] = core_upper(fixed[0]);
+        }
+    }
+    int changed = wcscmp(fixed, base) != 0;
+    if (!sw && !changed) return CallNextHookEx(NULL, code, wp, lp);
+
+    w.backspaces += (int)wcslen(r->curStr);             /* the terminator was swallowed */
+    wcscat(w.text, fixed);
+    set_term(&w, r, sw);
+    w.fg = fg;
+    if (sw) { w.switchTo = r->hklAlt; r->converted = 1; r->autoConv = 1; }
+    if (changed) { r->fixed = 1; r->fixWord = fixWord; wcscpy(r->fixStr, fixed); }
+    if (capsOff && r->n && r->keys[r->n - 1].caps) w.capsOff = 1;
+    post_work(&w);
+    return 1;
 }
 
 static LRESULT CALLBACK mouse_proc(int code, WPARAM wp, LPARAM lp) {
@@ -387,6 +436,7 @@ static void do_work(Work *w) {
     for (int i = 0; w->text[i]; i++) add_key(in, &n, 0, w->text[i], 1);
     if (w->termKind == 1) add_key(in, &n, (WORD)w->termVk, 0, 0);
     else if (w->termKind == 2) add_key(in, &n, 0, w->termCh, 1);
+    if (w->capsOff) add_key(in, &n, VK_CAPITAL, 0, 0);
     SendInput(n, in, sizeof(INPUT));
     if (w->exception[0] && words_add(w->exception)) ui_lists_changed();
 }
@@ -396,6 +446,9 @@ static void do_work(Work *w) {
 static void save_settings(void) {
     WritePrivateProfileStringW(L"main", L"Enabled", g_enabled ? L"1" : L"0", g_ini);
     WritePrivateProfileStringW(L"main", L"DoubleShift", g_doubleShift ? L"1" : L"0", g_ini);
+    WritePrivateProfileStringW(L"main", L"FixBasic", (g_fix & FIX_BASIC) ? L"1" : L"0", g_ini);
+    WritePrivateProfileStringW(L"main", L"FixTypos", (g_fix & FIX_TYPOS) ? L"1" : L"0", g_ini);
+    WritePrivateProfileStringW(L"main", L"FixSpaces", (g_fix & FIX_SPACES) ? L"1" : L"0", g_ini);
 }
 
 /* ---- start with Windows ----
@@ -575,6 +628,7 @@ static void poll_layout(void) {
 static void show_menu(HWND w) {
     UiMenu m; ZeroMemory(&m, sizeof m);
     m.enabled = g_enabled; m.dshift = g_doubleShift; m.autostart = autostart_get();
+    m.fixBasic = (g_fix & FIX_BASIC) != 0; m.fixTypos = (g_fix & FIX_TYPOS) != 0; m.fixSpaces = (g_fix & FIX_SPACES) != 0;
     m.lang = g_langIcon == ICON_EN; m.excluded = g_fgExcluded;
     if (g_menuApp[0]) {
         const WCHAR *nm = app_friendly_name(g_menuApp);
@@ -604,6 +658,9 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         switch (LOWORD(wp)) {
         case ID_ENABLE: g_enabled = !g_enabled; save_settings(); update_tray(); break;
         case ID_DSHIFT: g_doubleShift = !g_doubleShift; save_settings(); break;
+        case ID_FIX_BASIC:  g_fix ^= FIX_BASIC;  save_settings(); break;
+        case ID_FIX_TYPOS:  g_fix ^= FIX_TYPOS;  save_settings(); break;
+        case ID_FIX_SPACES: g_fix ^= FIX_SPACES; save_settings(); break;
         case ID_AUTOSTART: autostart_set(!autostart_get()); break;
         case ID_EXCEPTIONS: ui_show_words(); break;
         case ID_APP_TOGGLE:
@@ -638,6 +695,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     swprintf(g_ini, MAX_PATH, L"%lssettings.ini", g_dir);
     g_enabled = GetPrivateProfileIntW(L"main", L"Enabled", 1, g_ini);
     g_doubleShift = GetPrivateProfileIntW(L"main", L"DoubleShift", 1, g_ini);
+    g_fix = (GetPrivateProfileIntW(L"main", L"FixBasic", 1, g_ini) ? FIX_BASIC : 0) |
+            (GetPrivateProfileIntW(L"main", L"FixTypos", 0, g_ini) ? FIX_TYPOS : 0) |
+            (GetPrivateProfileIntW(L"main", L"FixSpaces", 0, g_ini) ? FIX_SPACES : 0);
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);   /* for the Startup-folder shortcut */
     core_init();
