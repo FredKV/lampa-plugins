@@ -1005,49 +1005,58 @@ class MainActivity : AppCompatActivity() {
         }.show()
     }
 
-    private fun emailDialog() {
-        val input = EditText(this).apply {
-            setText(prefs.reportEmail)
-            hint = "name@gmail.com"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            typeface = ui.regular
+    /** Шторка з одним полем вводу: значок, заголовок, пояснення, поле, «Зберегти» і, за потреби, посилання. */
+    private fun inputSheet(title: String, sub: String, tile: View, value: String, hint: String, type: Int,
+                           link: Pair<String, () -> Unit>? = null, onSave: (String) -> Unit) {
+        sheet { box, d ->
+            val top = ui.hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+            top.addView(tile)
+            val col = ui.vbox()
+            col.addView(ui.text(title, 19, ui.ink, ui.bold))
+            col.addView(ui.text(sub, 13.5, ui.ink3), ui.lp(t = 3))
+            top.addView(col, ui.lp(0, l = 14, weight = 1f))
+            box.addView(top)
+            val input = EditText(this).apply {
+                setText(value); this.hint = hint; inputType = type; isSingleLine = true
+                typeface = ui.regular; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextColor(ui.ink); setHintTextColor(ui.ink3)
+                background = ui.round(ui.c(R.color.bg), 18)
+                setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15))
+            }
+            box.addView(input, ui.lp(t = 20))
+            box.addView(ui.button("Зберегти") { d.dismiss(); onSave(input.text.toString().trim()) }, ui.lp(t = 16))
+            if (link != null) box.addView(ui.button(link.first, primary = false) { link.second() }, ui.lp(t = 10))
         }
-        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Пошта для звітів")
-            .setView(box)
-            .setPositiveButton("Зберегти") { _, _ -> prefs.reportEmail = input.text.toString(); render() }
-            .setNegativeButton("Скасувати", null)
-            .show()
+    }
+
+    private fun emailDialog() {
+        inputSheet("Пошта для звітів", "Сюди надсилаються звіти кнопкою «На пошту»",
+            ui.tile(R.drawable.ic_report, ui.c(R.color.green), ui.c(R.color.green_bg), 46, 22),
+            prefs.reportEmail, "name@gmail.com",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS) { v ->
+            prefs.reportEmail = v; render(); if (v.isNotEmpty()) notice("Пошту збережено")
+        }
     }
 
     private fun keyDialog(kind: String) {
         val gemini = kind == "gemini"
-        val input = EditText(this).apply {
-            setText(if (gemini) prefs.geminiKey else prefs.claudeKey)
-            hint = if (gemini) "AIza…" else "sk-ant-…"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            typeface = ui.regular
-        }
-        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(if (gemini) "Ключ Gemini" else "Ключ Claude")
-            .setView(box)
-            .setPositiveButton("Зберегти") { _, _ ->
-                val k = input.text.toString().trim()
-                if (gemini) prefs.geminiKey = k else prefs.claudeKey = k
-                render()
-                if (k.isNotEmpty()) lifecycleScope.launch {
-                    val err = withContext(Dispatchers.IO) { Ai.check(kind, k) }
-                    toast(if (err == null) "Ключ працює" else "Ключ не спрацював: $err")
-                }
-            }
-            .setNeutralButton("Де взяти") { _, _ ->
+        inputSheet(if (gemini) "Ключ Gemini" else "Ключ Claude",
+            if (gemini) "Безкоштовний, для підсумків у звітах" else "Запасний, якщо Gemini не відповів",
+            if (gemini) ui.tile(R.drawable.ic_spark, ui.c(R.color.blue), ui.c(R.color.blue_bg), 46, 22)
+            else ui.tile(R.drawable.ic_key, ui.c(R.color.amber), ui.c(R.color.amber_bg), 46, 22),
+            if (gemini) prefs.geminiKey else prefs.claudeKey, if (gemini) "AIza…" else "sk-ant-…",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            "Де взяти ключ" to {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
                     if (gemini) "https://aistudio.google.com/apikey" else "https://platform.claude.com/settings/keys")))
+            }) { k ->
+            if (gemini) prefs.geminiKey = k else prefs.claudeKey = k
+            render()
+            if (k.isNotEmpty()) lifecycleScope.launch {
+                val err = withContext(Dispatchers.IO) { Ai.check(kind, k) }
+                if (err == null) notice("Ключ працює") else toast("Ключ не спрацював: $err")
             }
-            .setNegativeButton("Скасувати", null)
-            .show()
+        }
     }
 
     private fun reportSheet(existing: Report?) {
