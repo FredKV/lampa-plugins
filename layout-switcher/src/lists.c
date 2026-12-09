@@ -2,6 +2,7 @@
  *   excluded_apps.txt — programs where the switcher is off. "## Group" lines start a group,
  *                       "~name.exe" is listed but switched back on, "# ..." are comments.
  *   exceptions.txt    — words that are never converted, one per line.
+ *   replacements.txt  — the user's replacements, "що пишу = на що замінити" per line.
  * The models are used on the UI thread; the active program set (app_excluded) is also read
  * by the keyboard hook thread, so it is guarded by a lock. */
 #define WIN32_LEAN_AND_MEAN
@@ -12,7 +13,9 @@
 #include "app.h"
 #include "core.h"
 
-static WCHAR g_appsFile[MAX_PATH], g_wordsFile[MAX_PATH];
+static WCHAR g_appsFile[MAX_PATH], g_wordsFile[MAX_PATH], g_repsFile[MAX_PATH];
+static Repl *g_reps; static int g_repN, g_repCap;
+static FILETIME g_repsTime;
 static LList g_appsL, g_wordsL;
 static FILETIME g_appsTime, g_wordsTime;
 
@@ -265,6 +268,104 @@ void words_delete(const WCHAR *w) {
     }
 }
 
+/* ------------------------------------------------------------------ replacements */
+
+static void reps_publish(void) {
+    const WCHAR **f = HeapAlloc(GetProcessHeap(), 0, (g_repN + 1) * sizeof(WCHAR *));
+    const WCHAR **t = HeapAlloc(GetProcessHeap(), 0, (g_repN + 1) * sizeof(WCHAR *));
+    if (!f || !t) { if (f) HeapFree(GetProcessHeap(), 0, f); if (t) HeapFree(GetProcessHeap(), 0, t); return; }
+    for (int i = 0; i < g_repN; i++) { f[i] = g_reps[i].from; t[i] = g_reps[i].to; }
+    core_set_replacements(f, t, g_repN);
+    HeapFree(GetProcessHeap(), 0, f); HeapFree(GetProcessHeap(), 0, t);
+}
+
+static void reps_push(const WCHAR *from, const WCHAR *to) {
+    if (g_repN == g_repCap) {
+        int nc = g_repCap ? g_repCap * 2 : 32;
+        Repl *nv = g_reps ? HeapReAlloc(GetProcessHeap(), 0, g_reps, nc * sizeof(Repl)) : HeapAlloc(GetProcessHeap(), 0, nc * sizeof(Repl));
+        if (!nv) return;
+        g_reps = nv; g_repCap = nc;
+    }
+    lstrcpynW(g_reps[g_repN].from, from, 32); lstrcpynW(g_reps[g_repN].to, to, 128); g_repN++;
+}
+
+static void reps_save(void) {
+    HANDLE f = CreateFileW(g_repsFile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD wr; WriteFile(f, "\xEF\xBB\xBF", 3, &wr, NULL);
+    static const WCHAR head[] = L"# Мої заміни НеТаМови: що пишу = на що замінити\r\n";
+    char hu[200]; int hn = WideCharToMultiByte(CP_UTF8, 0, head, -1, hu, sizeof hu, NULL, NULL);
+    if (hn > 1) WriteFile(f, hu, hn - 1, &wr, NULL);
+    for (int i = 0; i < g_repN; i++) {
+        WCHAR line[200]; swprintf(line, 200, L"%ls = %ls\r\n", g_reps[i].from, g_reps[i].to);
+        char u[600]; int n = WideCharToMultiByte(CP_UTF8, 0, line, -1, u, sizeof u, NULL, NULL);
+        if (n > 1) WriteFile(f, u, n - 1, &wr, NULL);
+    }
+    CloseHandle(f);
+    file_time(g_repsFile, &g_repsTime);
+}
+
+static void reps_reload(void) {
+    g_repN = 0;
+    if (GetFileAttributesW(g_repsFile) == INVALID_FILE_ATTRIBUTES) reps_save();
+    HANDLE f = CreateFileW(g_repsFile, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        DWORD size = GetFileSize(f, NULL), rd = 0;
+        char *buf = size != INVALID_FILE_SIZE && size < (1u << 20) ? HeapAlloc(GetProcessHeap(), 0, size + 1) : NULL;
+        if (buf) {
+            ReadFile(f, buf, size, &rd, NULL); buf[rd] = 0;
+            char *p = buf;
+            if (rd >= 3 && (BYTE)p[0] == 0xEF && (BYTE)p[1] == 0xBB && (BYTE)p[2] == 0xBF) p += 3;
+            while (*p) {
+                char *e = p; while (*e && *e != '\r' && *e != '\n') e++;
+                char save = *e; *e = 0;
+                WCHAR w[400];
+                if (MultiByteToWideChar(CP_UTF8, 0, p, -1, w, 400) && w[0] != L'#') {
+                    WCHAR *eq = wcschr(w, L'=');
+                    if (eq) {
+                        *eq = 0;
+                        WCHAR *a = w, *b = eq + 1;
+                        while (*a == L' ' || *a == L'\t') a++;
+                        while (*b == L' ' || *b == L'\t') b++;
+                        int na = (int)wcslen(a); while (na && (a[na - 1] == L' ' || a[na - 1] == L'\t')) a[--na] = 0;
+                        int nb = (int)wcslen(b); while (nb && (b[nb - 1] == L' ' || b[nb - 1] == L'\t')) b[--nb] = 0;
+                        if (*a && *b && !wcschr(a, L' ')) reps_push(a, b);
+                    }
+                }
+                *e = save; p = e;
+                if (*p == '\r') p++;
+                if (*p == '\n') p++;
+            }
+            HeapFree(GetProcessHeap(), 0, buf);
+        }
+        CloseHandle(f);
+    }
+    file_time(g_repsFile, &g_repsTime);
+    reps_publish();
+}
+
+int reps_count(void) { return g_repN; }
+const Repl *reps_get(int i) { return i >= 0 && i < g_repN ? &g_reps[i] : NULL; }
+
+int reps_add(const WCHAR *from, const WCHAR *to) {
+    if (!from[0] || !to[0] || wcschr(from, L' ')) return 0;
+    int i;
+    for (i = 0; i < g_repN; i++) if (!lstrcmpiW(g_reps[i].from, from)) break;
+    if (i < g_repN) { lstrcpynW(g_reps[i].from, from, 32); lstrcpynW(g_reps[i].to, to, 128); }
+    else reps_push(from, to);
+    reps_save();
+    reps_publish();
+    return 1;
+}
+
+void reps_delete(int i) {
+    if (i < 0 || i >= g_repN) return;
+    memmove(&g_reps[i], &g_reps[i + 1], (g_repN - i - 1) * sizeof(Repl));
+    g_repN--;
+    reps_save();
+    reps_publish();
+}
+
 /* ------------------------------------------------------------------ helpers */
 
 static HKL layout_for(int primaryLang) {
@@ -299,8 +400,10 @@ void lists_init(const WCHAR *dir) {
     InitializeCriticalSection(&g_lock);
     swprintf(g_appsFile, MAX_PATH, L"%lsexcluded_apps.txt", dir);
     swprintf(g_wordsFile, MAX_PATH, L"%lsexceptions.txt", dir);
+    swprintf(g_repsFile, MAX_PATH, L"%lsreplacements.txt", dir);
     apps_load();
     words_reload();
+    reps_reload();
 }
 
 /* Called every few hundred ms: picks up edits made to the files in Notepad. */
@@ -310,6 +413,8 @@ int lists_poll(void) {
     if (CompareFileTime(&ft, &g_appsTime)) { apps_load(); changed = 1; }
     file_time(g_wordsFile, &ft);
     if (CompareFileTime(&ft, &g_wordsTime)) { words_reload(); changed = 1; }
+    file_time(g_repsFile, &ft);
+    if (CompareFileTime(&ft, &g_repsTime)) { reps_reload(); changed = 1; }
     if (changed) ui_lists_changed();
     return changed;
 }

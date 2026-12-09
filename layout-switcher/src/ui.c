@@ -29,20 +29,24 @@
 static COLORREF rgb(DWORD c) { return RGB((c >> 16) & 255, (c >> 8) & 255, c & 255); }
 
 /* ------------------------------------------------------------------ panels */
-enum { P_ABOUT, P_WORDS, P_APPS, P_MENU, P_COUNT };
+enum { P_ABOUT, P_WORDS, P_APPS, P_REPL, P_MENU, P_FLY, P_COUNT };
 enum { F_BODY, F_SMALL, F_SMALLB, F_H1, F_H2, F_MONO, F_BTN, F_CAPS, F_TILE, F_KBD, F_BOLD, F_MNAME, F_MTILE, F_COUNT };
-enum { A_NONE, A_CLOSE, A_ADD, A_DEL, A_TOGGLE, A_OPENFILE, A_CMD };
+enum { A_NONE, A_CLOSE, A_ADD, A_DEL, A_TOGGLE, A_OPENFILE, A_CMD, A_FLYOUT };
 
 typedef struct { RECT r; int act, arg; } Hit;
-typedef struct {
-    int kind; HWND wnd, edit; UINT dpi;
+typedef struct Panel Panel;
+struct Panel {
+    int kind; HWND wnd, edit, edit2; UINT dpi;
     HFONT f[F_COUNT];
     int scroll, maxScroll;
     RECT list;                 /* the scrolling list card, in pixels */
     Hit hits[300]; int nh;
     int hover, pressed;        /* index into hits, -1 = none */
     UiMenu menu; HWND owner; int rounded;   /* P_MENU only */
-} Panel;
+    int flyRowY;                            /* P_MENU: top of the "Автовиправлення" row */
+    int flyKeys;                            /* P_MENU: the keyboard is in the autocorrect panel */
+    Panel *parent;                          /* P_FLY: its menu */
+};
 
 static HINSTANCE g_inst;
 static Panel *g_panels[P_COUNT];
@@ -251,21 +255,33 @@ static void make_fonts(Panel *p) {
     p->f[F_MNAME]  = mkfont(p, 15, FW_BOLD, L"Segoe UI");
     p->f[F_MTILE]  = mkfont(p, 14, FW_BOLD, L"Segoe UI");
     if (p->edit) SendMessageW(p->edit, WM_SETFONT, (WPARAM)p->f[F_BODY], TRUE);
+    if (p->edit2) SendMessageW(p->edit2, WM_SETFONT, (WPARAM)p->f[F_BODY], TRUE);
 }
 
 #define MENU_W 340
-static int menu_height(const Panel *p) { return 72 + (p->menu.app[0] ? 78 : 4) + 2 * 36 + 11 + 26 + 3 * 36 + 11 + 3 * 36 + 11 + 36 + 6; }
+static int menu_height(const Panel *p) { return 72 + (p->menu.app[0] ? 78 : 4) + 3 * 36 + 11 + 3 * 36 + 11 + 36 + 6; }
+#define FLY_W 370
+#define FLY_ROW 54
+static int fly_height(void) { return 44 + 5 * FLY_ROW + 11 + 36 + 40; }
 static int panel_height(int kind) { return kind == P_ABOUT ? 388 : 520; }
 #define PANEL_W 440
 
 static void place_edit(Panel *p) {
     if (!p->edit) return;
+    if (p->edit2) {   /* "що пишу" → "на що замінити" */
+        int full = PANEL_W - 48 - 8 - 84, w1 = 116;
+        SetWindowPos(p->edit, NULL, S(24), S(84), S(w1), S(32), SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(p->edit2, NULL, S(24 + w1 + 26), S(84), S(full - w1 - 26), S(32), SWP_NOZORDER | SWP_NOACTIVATE);
+        return;
+    }
     SetWindowPos(p->edit, NULL, S(24), S(84), S(PANEL_W - 48 - 8 - 84), S(32), SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 static void fit_window(Panel *p, const RECT *suggested) {
-    if (p->kind == P_MENU) {
-        if (suggested) SetWindowPos(p->wnd, NULL, suggested->left, suggested->top, S(MENU_W), S(menu_height(p)), SWP_NOZORDER | SWP_NOACTIVATE);
+    if (p->kind == P_MENU || p->kind == P_FLY) {
+        if (suggested) SetWindowPos(p->wnd, NULL, suggested->left, suggested->top,
+                                    S(p->kind == P_MENU ? MENU_W : FLY_W), S(p->kind == P_MENU ? menu_height(p) : fly_height()),
+                                    SWP_NOZORDER | SWP_NOACTIVATE);
         return;
     }
     RECT r = { 0, 0, S(PANEL_W), S(panel_height(p->kind)) };
@@ -410,6 +426,42 @@ static void paint_words(Ctx *c) {
     button(c, x + w - S(110), fy, S(110), S(34), L"Готово", 0, A_CLOSE);
 }
 
+
+static void paint_reps(Ctx *c) {
+    Panel *p = c->p;
+    paint_header(c, L"Мої заміни", L"Пишете зліва — програма ставить те, що справа.");
+    text(c, S(24 + 116), S(84), S(26), S(32), L"→", F_BODY, C_GREY, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    int x = S(24), w = S(PANEL_W - 48), rowH = S(44), n = reps_count();
+    int y = list_begin(c, 270);
+    for (int i = 0; i < n; i++) {
+        const Repl *r = reps_get(i);
+        if (i) fill_rect(c, x + S(14), y, w - S(28), 1, C_SEP);
+        if (row_visible(p, y, rowH)) {
+            text(c, x + S(14), y, S(110), rowH, r->from, F_MONO, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            text(c, x + S(128), y, S(20), rowH, L"→", F_BODY, C_GREY2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            text(c, x + S(150), y, w - S(150 + 48), rowH, r->to, F_BODY, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            int bx = x + w - S(40), by = y + (rowH - S(30)) / 2;
+            if (hot_next(p)) fill_round(c, bx, by, S(30), S(30), S(4), 0xECECEC);
+            cross(c, bx, by, S(30), C_GREY);
+            if (by >= p->list.top && by + S(30) <= p->list.bottom) add_hit(p, bx, by, S(30), S(30), A_DEL, i);
+        }
+        y += rowH;
+    }
+    if (!n) text(c, x, p->list.top, w, p->list.bottom - p->list.top,
+                 L"Поки що порожньо. Наприклад: актоп → ACTOP", F_BODY, C_GREY2, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    list_end(c, y);
+    int fy = p->list.bottom + S(12);
+    text(c, x, fy, w, S(40), L"Вбудований список брендів працює сам. Ваші заміни мають перевагу. Enter — додати, Tab — до другого поля.",
+         F_SMALL, C_GREY, DT_WORDBREAK);
+    fy += S(44);
+    WCHAR cnt[48];
+    int m10 = n % 10, m100 = n % 100;
+    swprintf(cnt, 48, L"%d %ls", n, (m10 == 1 && m100 != 11) ? L"заміна" :
+             (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? L"заміни" : L"замін");
+    text(c, x, fy, S(200), S(34), cnt, F_SMALL, C_GREY, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    button(c, x + w - S(110), fy, S(110), S(34), L"Готово", 0, A_CLOSE);
+}
+
 static void paint_apps(Ctx *c) {
     Panel *p = c->p;
     paint_header(c, L"Програми-виключення", L"У цих програмах перемикач повністю вимкнений.");
@@ -478,7 +530,7 @@ static void stroke_circle(Ctx *c, float cx, float cy, float r, DWORD col, float 
     GdipDeletePen(pen);
 }
 
-enum { MI_WORDS, MI_APPS, MI_ABOUT, MI_EXIT };
+enum { MI_WORDS, MI_APPS, MI_ABOUT, MI_EXIT, MI_FIX, MI_REPL };
 static void menu_icon(Ctx *c, int kind, int x, int y, DWORD col) {   /* 16x16 line icons */
     Panel *p = c->p;
     float k = p->dpi / 96.0f, w = 1.5f * k;
@@ -502,6 +554,16 @@ static void menu_icon(Ctx *c, int kind, int x, int y, DWORD col) {   /* 16x16 li
         stroke_circle(c, X(8), Y(8), 6 * k, col, w);
         line(c, X(8), Y(7.5f), X(8), Y(11), col, w);
         fill_circle(c, X(8), Y(5), 0.9f * k, col);
+        break;
+    case MI_FIX:     /* a pen with a small spark */
+        line(c, X(3), Y(13), X(10.5f), Y(5.5f), col, w); line(c, X(3), Y(13), X(5.5f), Y(13), col, w);
+        line(c, X(10.5f), Y(5.5f), X(12.5f), Y(7.5f), col, w); line(c, X(12.5f), Y(7.5f), X(5.5f), Y(13), col, w);
+        line(c, X(13), Y(1.5f), X(13), Y(4.5f), col, w * 0.8f); line(c, X(11.5f), Y(3), X(14.5f), Y(3), col, w * 0.8f);
+        break;
+    case MI_REPL:    /* "ab → AB" */
+        line(c, X(2), Y(5), X(10), Y(5), col, w); line(c, X(2), Y(11), X(7), Y(11), col, w);
+        line(c, X(12.5f), Y(3), X(12.5f), Y(13), col, w); line(c, X(10), Y(10.5f), X(12.5f), Y(13), col, w);
+        line(c, X(12.5f), Y(13), X(15), Y(10.5f), col, w);
         break;
     case MI_EXIT:
         line(c, X(6), Y(3), X(3), Y(3), col, w); line(c, X(3), Y(3), X(3), Y(13), col, w); line(c, X(3), Y(13), X(6), Y(13), col, w);
@@ -594,12 +656,21 @@ static void paint_menu(Ctx *c) {
 
     menu_switch(c, &y, L"Подвійний Shift = виправити слово", m->dshift, ID_DSHIFT);
     menu_switch(c, &y, L"Запускати разом з Windows", m->autostart, ID_AUTOSTART);
-    menu_sep(c, &y);
-    text(c, S(20), y, S(MENU_W - 40), S(26), L"АВТОВИПРАВЛЕННЯ", F_CAPS, C_GREY, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    y += S(26);
-    menu_switch(c, &y, L"Апострофи й великі літери", m->fixBasic, ID_FIX_BASIC);
-    menu_switch(c, &y, L"Помилки в словах", m->fixTypos, ID_FIX_TYPOS);
-    menu_switch(c, &y, L"Злиті слова (пропущений пробіл)", m->fixSpaces, ID_FIX_SPACES);
+    {   /* "Автовиправлення ‹": opens the panel beside the menu */
+        int hot = hot_next(p) || g_panels[P_FLY];
+        if (hot) fill_round(c, S(6), y, S(MENU_W - 12), S(36), S(6), C_MHOV);
+        add_hit(p, S(6), y, S(MENU_W - 12), S(36), A_FLYOUT, 0);
+        p->flyRowY = y;
+        menu_icon(c, MI_FIX, S(20), y + S(10), C_ACC);
+        text(c, S(48), y, S(MENU_W - 150), S(36), L"Автовиправлення", F_BODY, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        int on = !!m->fixBasic + !!m->fixBrands + !!m->fixBrandsCyr + !!m->fixTypos + !!m->fixSpaces;
+        WCHAR cnt[16]; swprintf(cnt, 16, L"%d з 5", on);
+        text(c, S(MENU_W - 120), y, S(80), S(36), cnt, F_SMALL, C_GREY, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        float k = p->dpi / 96.0f, cx = S(MENU_W - 26), cy = y + S(18);
+        line(c, cx + 2.5f * k, cy - 4.5f * k, cx - 2 * k, cy, C_ACC, 1.6f * k);
+        line(c, cx - 2 * k, cy, cx + 2.5f * k, cy + 4.5f * k, C_ACC, 1.6f * k);
+        y += S(36);
+    }
     menu_sep(c, &y);
     menu_link(c, &y, MI_WORDS, L"Слова-виключення", count_on(words_model()), ID_EXCEPTIONS);
     menu_link(c, &y, MI_APPS, L"Програми-виключення", count_on(apps_model()), ID_APPS_EDIT);
@@ -608,22 +679,93 @@ static void paint_menu(Ctx *c) {
     menu_link(c, &y, MI_EXIT, L"Вихід", -1, ID_EXIT);
 }
 
+
+/* ---- the autocorrect panel beside the menu ---- */
+static void fly_option(Ctx *c, int *y, const WCHAR *title, const WCHAR *sub, int on, int cmd) {
+    Panel *p = c->p;
+    int hot = hot_next(p);
+    if (hot) fill_round(c, S(6), *y, S(FLY_W - 12), S(FLY_ROW), S(6), C_MHOV);
+    text(c, S(20), *y + S(8), S(FLY_W - 90), S(20), title, F_BOLD, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    text(c, S(20), *y + S(29), S(FLY_W - 90), S(18), sub, F_SMALL, C_GREY, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    toggle(c, S(FLY_W - 20 - 40), *y + (S(FLY_ROW) - S(20)) / 2, on);
+    add_hit(p, S(6), *y, S(FLY_W - 12), S(FLY_ROW), A_CMD, cmd);
+    *y += S(FLY_ROW);
+}
+
+static void paint_fly(Ctx *c) {
+    Panel *p = c->p;
+    const UiMenu *m = &p->parent->menu;
+    int y = S(12);
+    menu_icon(c, MI_FIX, S(20), y + S(4), C_ACC);
+    text(c, S(46), y, S(FLY_W - 60), S(24), L"Автовиправлення", F_MNAME, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    y = S(44);
+    fly_option(c, &y, L"Апострофи й великі літери", L"пять → п'ять · ПРивіт → Привіт · після крапки", m->fixBasic, ID_FIX_BASIC);
+    fly_option(c, &y, L"Назви брендів", L"ikea → IKEA · iphone → iPhone · bmw → BMW", m->fixBrands, ID_FIX_BRANDS);
+    fly_option(c, &y, L"Бренди кирилицею → латиницею", L"Хюндай → Hyundai · ікея → IKEA (початкова форма)", m->fixBrandsCyr, ID_FIX_BRANDS_CYR);
+    fly_option(c, &y, L"Помилки в словах", L"привит → привіт · може зачепити рідкісне слово", m->fixTypos, ID_FIX_TYPOS);
+    fly_option(c, &y, L"Злиті слова", L"якщоти → якщо ти", m->fixSpaces, ID_FIX_SPACES);
+    menu_sep(c, &y);
+    menu_row(c, y, ID_REPLACEMENTS);
+    menu_icon(c, MI_REPL, S(20), y + S(10), C_ACC);
+    text(c, S(48), y, S(FLY_W - 130), S(36), L"Мої заміни…", F_BODY, C_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    WCHAR n[16]; swprintf(n, 16, L"%d", reps_count());
+    text(c, S(FLY_W - 90), y, S(70), S(36), n, F_BODY, C_GREY, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    y += S(36);
+    text(c, S(20), y + S(4), S(FLY_W - 40), S(32), L"Невдале виправлення — Pause або Shift×2 одразу після нього.",
+         F_SMALL, C_GREY, DT_LEFT | DT_WORDBREAK);
+}
+
+static void fly_close(void) { if (g_panels[P_FLY]) DestroyWindow(g_panels[P_FLY]->wnd); }
+
+static void fly_open(Panel *menu) {
+    if (g_panels[P_FLY]) return;
+    Panel *p = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof *p);
+    if (!p) return;
+    p->kind = P_FLY; p->hover = p->pressed = -1; p->dpi = menu->dpi; p->parent = menu;
+    HWND w = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, MENU_CLASS, APP_NAME, WS_POPUP,
+                             0, 0, 1, 1, menu->wnd, NULL, g_inst, p);
+    if (!w) { HeapFree(GetProcessHeap(), 0, p); return; }
+    g_panels[P_FLY] = p;
+    make_fonts(p);
+    if (pDwmSetWindowAttribute) {
+        DWORD round = 2;
+        p->rounded = SUCCEEDED(pDwmSetWindowAttribute(w, 33, &round, sizeof round));
+    }
+    RECT mr; GetWindowRect(menu->wnd, &mr);
+    int ww = S(FLY_W), wh = S(fly_height());
+    MONITORINFO mi; ZeroMemory(&mi, sizeof mi); mi.cbSize = sizeof mi;
+    GetMonitorInfoW(MonitorFromWindow(menu->wnd, MONITOR_DEFAULTTONEAREST), &mi);
+    RECT a = mi.rcWork;
+    int x = mr.left - ww - S(4);                       /* the tray is on the right: open to the left */
+    if (x < a.left) x = mr.right + S(4);
+    int y = mr.top + menu->flyRowY - S(44);
+    if (y + wh > a.bottom) y = a.bottom - wh;
+    if (y < a.top) y = a.top;
+    SetWindowPos(w, HWND_TOPMOST, x, y, ww, wh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    InvalidateRect(menu->wnd, NULL, FALSE);
+}
+
 /* A switch flips in place and the menu stays open; everything else closes it first. */
 static void menu_cmd(Panel *p, int cmd) {
-    HWND owner = p->owner;
+    Panel *m = p->kind == P_FLY ? p->parent : p;     /* the menu holds the state */
+    HWND owner = m->owner;
+    UiMenu *u = &m->menu;
     switch (cmd) {
-    case ID_ENABLE:    p->menu.enabled = !p->menu.enabled; break;
-    case ID_DSHIFT:    p->menu.dshift = !p->menu.dshift; break;
-    case ID_AUTOSTART: p->menu.autostart = !p->menu.autostart; break;
-    case ID_FIX_BASIC:  p->menu.fixBasic = !p->menu.fixBasic; break;
-    case ID_FIX_TYPOS:  p->menu.fixTypos = !p->menu.fixTypos; break;
-    case ID_FIX_SPACES: p->menu.fixSpaces = !p->menu.fixSpaces; break;
+    case ID_ENABLE:         u->enabled = !u->enabled; break;
+    case ID_DSHIFT:         u->dshift = !u->dshift; break;
+    case ID_AUTOSTART:      u->autostart = !u->autostart; break;
+    case ID_FIX_BASIC:      u->fixBasic = !u->fixBasic; break;
+    case ID_FIX_TYPOS:      u->fixTypos = !u->fixTypos; break;
+    case ID_FIX_SPACES:     u->fixSpaces = !u->fixSpaces; break;
+    case ID_FIX_BRANDS:     u->fixBrands = !u->fixBrands; break;
+    case ID_FIX_BRANDS_CYR: u->fixBrandsCyr = !u->fixBrandsCyr; break;
     default:
-        DestroyWindow(p->wnd);            /* frees p */
+        DestroyWindow(m->wnd);            /* frees the menu and the panel beside it */
         PostMessageW(owner, WM_COMMAND, (WPARAM)cmd, 0);
         return;
     }
-    InvalidateRect(p->wnd, NULL, FALSE);
+    InvalidateRect(m->wnd, NULL, FALSE);
+    if (g_panels[P_FLY]) InvalidateRect(g_panels[P_FLY]->wnd, NULL, FALSE);
     PostMessageW(owner, WM_COMMAND, (WPARAM)cmd, 0);
 }
 
@@ -637,10 +779,11 @@ static void paint(Panel *p) {
     GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
     GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
     Ctx c = { dc, g, p, NULL };
-    fill_rect(&c, 0, 0, cr.right, cr.bottom, p->kind == P_MENU ? C_MBG : C_BG);
+    int popup = p->kind == P_MENU || p->kind == P_FLY;
+    fill_rect(&c, 0, 0, cr.right, cr.bottom, popup ? C_MBG : C_BG);
     p->nh = 0;
-    if (p->kind == P_MENU) {
-        paint_menu(&c);
+    if (popup) {
+        if (p->kind == P_MENU) paint_menu(&c); else paint_fly(&c);
         if (!pDwmSetWindowAttribute || !p->rounded) {   /* Windows 10: square corners, draw a border */
             GdipSetSmoothingMode(g, SmoothingModeNone);
             GpPen *pen; GdipCreatePen1(ARGB_(0xC9CED4), 1.0f, UnitPixel, &pen);
@@ -650,6 +793,7 @@ static void paint(Panel *p) {
     }
     else if (p->kind == P_ABOUT) paint_about(&c);
     else if (p->kind == P_WORDS) paint_words(&c);
+    else if (p->kind == P_REPL) paint_reps(&c);
     else paint_apps(&c);
     GdipDeleteGraphics(g);
     BitBlt(wdc, 0, 0, cr.right, cr.bottom, dc, 0, 0, SRCCOPY);
@@ -665,7 +809,25 @@ static int hit_at(Panel *p, int x, int y) {
     return -1;
 }
 
+static void trim(WCHAR *s) {
+    WCHAR *a = s; while (*a == L' ' || *a == L'\t') a++;
+    if (a != s) memmove(s, a, (wcslen(a) + 1) * sizeof(WCHAR));
+    int n = (int)wcslen(s); while (n && (s[n - 1] == L' ' || s[n - 1] == L'\t')) s[--n] = 0;
+}
+
 static void do_add(Panel *p) {
+    if (p->kind == P_REPL) {
+        WCHAR f[40], t2[140];
+        GetWindowTextW(p->edit, f, 40); GetWindowTextW(p->edit2, t2, 140);
+        trim(f); trim(t2);
+        if (!f[0] || wcschr(f, L' ')) { SetFocus(p->edit); SendMessageW(p->edit, EM_SETSEL, 0, -1); return; }
+        if (!t2[0]) { SetFocus(p->edit2); return; }
+        reps_add(f, t2);
+        SetWindowTextW(p->edit, L""); SetWindowTextW(p->edit2, L"");
+        SetFocus(p->edit);
+        ui_lists_changed();
+        return;
+    }
     WCHAR t[64]; GetWindowTextW(p->edit, t, 64);
     WCHAR *s = t; while (*s == L' ') s++;
     int n = (int)wcslen(s); while (n && s[n - 1] == L' ') s[--n] = 0;
@@ -686,7 +848,12 @@ static void act(Panel *p, const Hit *h) {
     case A_ADD: do_add(p); break;
     case A_OPENFILE: apps_open_file(); break;
     case A_CMD: menu_cmd(p, h->arg); break;
+    case A_FLYOUT:
+        if (g_panels[P_FLY]) { if (p->flyKeys) { p->flyKeys = 0; fly_close(); } else { p->flyKeys = 1; g_panels[P_FLY]->hover = 0; InvalidateRect(g_panels[P_FLY]->wnd, NULL, FALSE); } }
+        else { fly_open(p); p->flyKeys = 1; if (g_panels[P_FLY]) g_panels[P_FLY]->hover = 0; }
+        break;
     case A_DEL: {
+        if (p->kind == P_REPL) { reps_delete(h->arg); ui_lists_changed(); break; }
         WCHAR t[64];
         const LList *L = p->kind == P_WORDS ? words_model() : apps_model();
         if (h->arg >= L->n) break;
@@ -709,6 +876,8 @@ static void act(Panel *p, const Hit *h) {
 static LRESULT CALLBACK edit_proc(HWND w, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref) {
     Panel *p = (Panel *)ref; (void)id;
     if (m == WM_KEYDOWN && wp == VK_RETURN) { do_add(p); return 0; }
+    if (m == WM_KEYDOWN && wp == VK_TAB && p->edit2) { SetFocus(w == p->edit ? p->edit2 : p->edit); return 0; }
+    if (m == WM_CHAR && wp == L'\t') return 0;
     if (m == WM_KEYDOWN && wp == VK_ESCAPE) { DestroyWindow(p->wnd); return 0; }
     if (m == WM_CHAR && (wp == L'\r' || wp == 27)) return 0;
     return DefSubclassProc(w, m, wp, lp);
@@ -731,13 +900,20 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     }
     case WM_MOUSEMOVE: {
         int h = hit_at(p, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
-        if (h != p->hover) { p->hover = h; InvalidateRect(w, NULL, FALSE); }
+        if (h != p->hover) {
+            p->hover = h; InvalidateRect(w, NULL, FALSE);
+            if (p->kind == P_MENU && h >= 0) {             /* the panel follows the mouse */
+                if (p->hits[h].act == A_FLYOUT) fly_open(p);
+                else { fly_close(); InvalidateRect(w, NULL, FALSE); }
+                p->flyKeys = 0;
+            }
+        }
         TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, w, 0 }; TrackMouseEvent(&t);
         return 0;
     }
     case WM_MOUSELEAVE: if (p->hover != -1) { p->hover = -1; InvalidateRect(w, NULL, FALSE); } return 0;
     case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT && p->hover >= 0 && p->kind != P_MENU) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
+        if (LOWORD(lp) == HTCLIENT && p->hover >= 0 && p->kind != P_MENU && p->kind != P_FLY) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
         break;
     case WM_LBUTTONDOWN: p->pressed = hit_at(p, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); SetCapture(w); return 0;
     case WM_LBUTTONUP: {
@@ -756,6 +932,9 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         InvalidateRect(w, NULL, FALSE);
         return 0;
     }
+    case WM_MOUSEACTIVATE:
+        if (p && p->kind == P_FLY) return MA_NOACTIVATE;   /* the menu keeps the focus */
+        break;
     case WM_ACTIVATE:
         if (p && p->kind == P_MENU && LOWORD(wp) == WA_INACTIVE) { PostMessageW(w, WM_CLOSE, 0, 0); return 0; }
         break;
@@ -764,12 +943,24 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
             if ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) {
                 POINT pt; GetCursorPos(&pt);
                 RECT wr; GetWindowRect(w, &wr);
-                if (!PtInRect(&wr, pt)) DestroyWindow(w);
+                RECT fr = { 0, 0, 0, 0 };
+                if (g_panels[P_FLY]) GetWindowRect(g_panels[P_FLY]->wnd, &fr);
+                if (!PtInRect(&wr, pt) && !PtInRect(&fr, pt)) DestroyWindow(w);
             }
             return 0;
         }
         break;
     case WM_KEYDOWN:
+        if (p->kind == P_MENU && p->flyKeys && g_panels[P_FLY]) {   /* arrows and Enter go to the panel */
+            Panel *f = g_panels[P_FLY];
+            if (wp == VK_DOWN || wp == VK_TAB) { f->hover = (f->hover + 1) % (f->nh ? f->nh : 1); InvalidateRect(f->wnd, NULL, FALSE); return 0; }
+            if (wp == VK_UP) { f->hover = f->hover <= 0 ? f->nh - 1 : f->hover - 1; InvalidateRect(f->wnd, NULL, FALSE); return 0; }
+            if ((wp == VK_RETURN || wp == VK_SPACE) && f->hover >= 0 && f->hover < f->nh) { Hit hh = f->hits[f->hover]; act(f, &hh); return 0; }
+            if (wp == VK_ESCAPE || wp == VK_RIGHT) { p->flyKeys = 0; fly_close(); InvalidateRect(w, NULL, FALSE); return 0; }
+        }
+        if (p->kind == P_MENU && p->nh && wp == VK_LEFT && p->hover >= 0 && p->hits[p->hover].act == A_FLYOUT) {
+            Hit hh = p->hits[p->hover]; act(p, &hh); return 0;
+        }
         if (p->kind == P_MENU && p->nh) {
             if (wp == VK_DOWN || wp == VK_TAB) { p->hover = (p->hover + 1) % p->nh; InvalidateRect(w, NULL, FALSE); return 0; }
             if (wp == VK_UP) { p->hover = p->hover <= 0 ? p->nh - 1 : p->hover - 1; InvalidateRect(w, NULL, FALSE); return 0; }
@@ -786,6 +977,7 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     }
     case WM_DESTROY:
         if (p->kind == P_MENU) KillTimer(w, 1);
+        if (p->kind == P_FLY && g_panels[P_MENU]) InvalidateRect(g_panels[P_MENU]->wnd, NULL, FALSE);
         g_panels[p->kind] = NULL;
         for (int i = 0; i < F_COUNT; i++) if (p->f[i]) DeleteObject(p->f[i]);
         HICON ic = (HICON)SendMessageW(w, WM_GETICON, ICON_SMALL, 0); if (ic) DestroyIcon(ic);
@@ -807,7 +999,8 @@ static void show_panel(int kind) {
     Panel *p = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof *p);
     if (!p) return;
     p->kind = kind; p->hover = p->pressed = -1; p->dpi = 96;
-    const WCHAR *title = kind == P_ABOUT ? L"Про програму" : kind == P_WORDS ? L"Слова-виключення" : L"Програми-виключення";
+    const WCHAR *title = kind == P_ABOUT ? L"Про програму" : kind == P_WORDS ? L"Слова-виключення" :
+                         kind == P_REPL ? L"Мої заміни" : L"Програми-виключення";
     WCHAR full[96]; swprintf(full, 96, L"%ls — %ls", title, APP_NAME);
     HWND w = CreateWindowExW(0, PANEL_CLASS, full, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                              CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, NULL, NULL, g_inst, p);
@@ -818,10 +1011,17 @@ static void show_panel(int kind) {
     if (kind != P_ABOUT) {
         p->edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
                                   0, 0, 10, 10, w, NULL, g_inst, NULL);
-        SendMessageW(p->edit, EM_LIMITTEXT, 60, 0);
+        SendMessageW(p->edit, EM_LIMITTEXT, kind == P_REPL ? 30 : 60, 0);
         SendMessageW(p->edit, EM_SETCUEBANNER, FALSE,
-                     (LPARAM)(kind == P_WORDS ? L"Нове слово, як набрано" : L"Наприклад, notepad.exe"));
+                     (LPARAM)(kind == P_WORDS ? L"Нове слово, як набрано" : kind == P_REPL ? L"що пишу" : L"Наприклад, notepad.exe"));
         SetWindowSubclass(p->edit, edit_proc, 1, (DWORD_PTR)p);
+        if (kind == P_REPL) {
+            p->edit2 = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+                                       0, 0, 10, 10, w, NULL, g_inst, NULL);
+            SendMessageW(p->edit2, EM_LIMITTEXT, 120, 0);
+            SendMessageW(p->edit2, EM_SETCUEBANNER, FALSE, (LPARAM)L"на що замінити");
+            SetWindowSubclass(p->edit2, edit_proc, 1, (DWORD_PTR)p);
+        }
     }
     make_fonts(p);
     fit_window(p, NULL);
@@ -835,6 +1035,7 @@ static void show_panel(int kind) {
 void ui_show_about(void) { show_panel(P_ABOUT); }
 void ui_show_words(void) { show_panel(P_WORDS); }
 void ui_show_apps(void)  { show_panel(P_APPS); }
+void ui_show_reps(void)  { show_panel(P_REPL); }
 
 
 void ui_show_menu(HWND owner, const UiMenu *m) {

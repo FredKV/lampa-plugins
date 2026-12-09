@@ -29,7 +29,8 @@ enum { ICON_UA = 0, ICON_EN = 1 };
 #define MAXK       48
 #define TAP_MS     400
 #define HIST       3      /* words kept before the current one, for "z yt" -> "я не" */
-#define WTEXT      ((MAXK + 2) * (HIST + 1))
+#define FIXCAP     160    /* a corrected word or a user replacement ("звпр" -> "З повагою, …") */
+#define WTEXT      ((MAXK + 2) * HIST + FIXCAP + 8)
 
 
 typedef struct { DWORD vk, scan; BYTE shift, caps; } Key;
@@ -43,7 +44,8 @@ typedef struct {
     int autoConv;    /* converted automatically (reverting adds an exception) */
     int fixed;       /* autocorrected: the text on screen is fixStr */
     int fixWord;     /* the fix changed the word itself, not just its first letter */
-    WCHAR fixStr[MAXK + 8];
+    int fixUser;     /* it was one of the user's own replacements */
+    WCHAR fixStr[FIXCAP];
 } Record;
 
 typedef struct {
@@ -63,7 +65,7 @@ static HICON g_shownIcon;
 static int g_trayAdded;          /* the tray may not be ready yet right after logon */
 static int g_langIcon = ICON_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
-static volatile LONG g_fix = FIX_BASIC;   /* autocorrect: FIX_BASIC | FIX_TYPOS | FIX_SPACES */
+static volatile LONG g_fix = FIX_BASIC | FIX_BRANDS;   /* autocorrect switches, FIX_* */
 static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH];
 
 static WCHAR g_menuApp[64];      /* the program the tray menu offers to switch off/on */
@@ -150,8 +152,8 @@ static void toggle_record(Record *r, HWND fg) {
         wcscpy(w.text, r->curStr);
         set_term(&w, r, 0);
         w.switchTo = r->hklCur; w.fg = fg;
-        if (r->autoConv || r->fixWord) wcscpy(w.exception, r->curStr);
-        r->fixed = r->fixWord = r->converted = r->autoConv = 0;
+        if (r->autoConv || (r->fixWord && !r->fixUser)) wcscpy(w.exception, r->curStr);
+        r->fixed = r->fixWord = r->fixUser = r->converted = r->autoConv = 0;
         post_work(&w);
         return;
     }
@@ -179,7 +181,7 @@ static int fill_record(Record *r, HWND fg) {
     memcpy(r->keys, g_cur, sizeof(Key) * g_curN); r->n = g_curN;
     keys_to_str(r->keys, r->n, r->hklCur, r->curStr);
     keys_to_str(r->keys, r->n, r->hklAlt, r->altStr);
-    r->hasTerm = 0; r->converted = 0; r->autoConv = 0; r->fixed = 0; r->fixWord = 0;
+    r->hasTerm = 0; r->converted = 0; r->autoConv = 0; r->fixed = 0; r->fixWord = 0; r->fixUser = 0;
     return r->curStr[0] && r->altStr[0];
 }
 
@@ -326,7 +328,7 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
     /* the word has ended */
     if (g_curN == 0) { g_lastValid = 0; return CallNextHookEx(NULL, code, wp, lp); }
     /* what the previous word looks like on screen: does it end a sentence? */
-    WCHAR prevShown[MAXK + 8] = L"";
+    WCHAR prevShown[FIXCAP] = L"";
     if (g_lastValid && g_last.hasTerm && g_last.termVk == VK_SPACE) wcscpy(prevShown, rec_shown(&g_last));
     /* the previous word, left as typed and followed by a space, joins the history */
     if (g_lastValid && !g_last.converted && g_last.hasTerm && g_last.termVk == VK_SPACE) {
@@ -340,7 +342,14 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
 
     int hasDigit = 0;
     for (int i = 0; r->curStr[i]; i++) if (iswdigit(r->curStr[i])) hasDigit = 1;
-    int sw = !hasDigit && core_should_switch(lang_of(r->hklCur), r->curStr, lang_of(r->hklAlt), r->altStr);
+    int flags = (int)g_fix, capsOff = 0, fixWord = 0, fixUser = 0;
+    WCHAR fixed[FIXCAP], t[FIXCAP];
+    /* the user's own replacement or a brand, typed as is: "актоп", "ikea", "Bosch" (2 = already right) */
+    int repl = core_replace(r->curStr, flags, t, FIXCAP);
+    /* ...or typed in the wrong layout: "frnjg" = "актоп", "lfqcjy" = "dyson" */
+    int sw = 0;
+    if (!repl && !hasDigit && (repl = core_replace(r->altStr, flags & ~FIX_BRANDS_CYR, t, FIXCAP)) != 0) sw = 1;
+    else if (!repl && !hasDigit) sw = core_should_switch(lang_of(r->hklCur), r->curStr, lang_of(r->hklAlt), r->altStr);
 
     Work w; ZeroMemory(&w, sizeof w);
     if (sw) {
@@ -362,22 +371,21 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
 
     /* autocorrect the word as it will stand */
     const WCHAR *base = sw ? r->altStr : r->curStr;
-    WCHAR fixed[MAXK + 8]; wcscpy(fixed, base);
-    int flags = (int)g_fix, capsOff = 0, fixWord = 0;
-    if (flags && !hasDigit) {
-        WCHAR t[MAXK + 8];
-        if (core_fix_word(lang_of(sw ? r->hklAlt : r->hklCur), base, flags, t, MAXK + 8, &capsOff) && wcslen(t) <= MAXK + 4) {
-            wcscpy(fixed, t); fixWord = 1;
+    wcscpy(fixed, base);
+    if (repl == 2) wcscpy(t, base);                                   /* already right: just switch */
+    if (repl == 1) { wcscpy(fixed, t); fixWord = 1; fixUser = core_replace(base, 0, t, FIXCAP) != 0; }
+    else if (!repl && flags && !hasDigit &&
+             core_fix_word(lang_of(sw ? r->hklAlt : r->hklCur), base, flags, t, FIXCAP, &capsOff) && wcslen(t) <= MAXK + 4) {
+        wcscpy(fixed, t); fixWord = 1;
+    }
+    /* a capital letter after ". ", "! ", "? " (not after "т.д.", "напр.", "1.") */
+    if ((flags & FIX_BASIC) && prevShown[0] && core_sentence_end(prevShown) && IsCharLowerW(fixed[0])) {
+        int plain = 1;
+        for (int i = 0; fixed[i] && !fixUser; i++) {
+            WCHAR c = fixed[i];
+            if (IsCharUpperW(c) || wcschr(L"@/\\:_=<>#$%^&*+|~", c) || (c == L'.' && fixed[i + 1])) plain = 0;
         }
-        /* a capital letter after ". ", "! ", "? " (not after "т.д.", "напр.", "1.") */
-        if ((flags & FIX_BASIC) && prevShown[0] && core_sentence_end(prevShown) && IsCharLowerW(fixed[0])) {
-            int plain = 1;
-            for (int i = 0; fixed[i]; i++) {
-                WCHAR c = fixed[i];
-                if (IsCharUpperW(c) || wcschr(L"@/\\:_=<>#$%^&*+|~", c) || (c == L'.' && fixed[i + 1])) plain = 0;
-            }
-            if (plain) fixed[0] = core_upper(fixed[0]);
-        }
+        if (plain && !hasDigit) fixed[0] = core_upper(fixed[0]);
     }
     int changed = wcscmp(fixed, base) != 0;
     if (!sw && !changed) return CallNextHookEx(NULL, code, wp, lp);
@@ -387,7 +395,7 @@ static LRESULT CALLBACK kb_proc(int code, WPARAM wp, LPARAM lp) {
     set_term(&w, r, sw);
     w.fg = fg;
     if (sw) { w.switchTo = r->hklAlt; r->converted = 1; r->autoConv = 1; }
-    if (changed) { r->fixed = 1; r->fixWord = fixWord; wcscpy(r->fixStr, fixed); }
+    if (changed) { r->fixed = 1; r->fixWord = fixWord; r->fixUser = fixUser; wcscpy(r->fixStr, fixed); }
     if (capsOff && r->n && r->keys[r->n - 1].caps) w.capsOff = 1;
     post_work(&w);
     return 1;
@@ -431,7 +439,7 @@ static void do_work(Work *w) {
         PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, 0, (LPARAM)w->switchTo);
         if (target != w->fg) PostMessageW(w->fg, WM_INPUTLANGCHANGEREQUEST, 0, (LPARAM)w->switchTo);
     }
-    INPUT in[2 * (WTEXT * 2 + 4)]; int n = 0;
+    INPUT in[2 * (WTEXT * 2 + 6)]; int n = 0;
     for (int i = 0; i < w->backspaces && i < WTEXT; i++) add_key(in, &n, VK_BACK, 0, 0);
     for (int i = 0; w->text[i]; i++) add_key(in, &n, 0, w->text[i], 1);
     if (w->termKind == 1) add_key(in, &n, (WORD)w->termVk, 0, 0);
@@ -449,6 +457,8 @@ static void save_settings(void) {
     WritePrivateProfileStringW(L"main", L"FixBasic", (g_fix & FIX_BASIC) ? L"1" : L"0", g_ini);
     WritePrivateProfileStringW(L"main", L"FixTypos", (g_fix & FIX_TYPOS) ? L"1" : L"0", g_ini);
     WritePrivateProfileStringW(L"main", L"FixSpaces", (g_fix & FIX_SPACES) ? L"1" : L"0", g_ini);
+    WritePrivateProfileStringW(L"main", L"FixBrands", (g_fix & FIX_BRANDS) ? L"1" : L"0", g_ini);
+    WritePrivateProfileStringW(L"main", L"FixBrandsCyr", (g_fix & FIX_BRANDS_CYR) ? L"1" : L"0", g_ini);
 }
 
 /* ---- start with Windows ----
@@ -629,6 +639,7 @@ static void show_menu(HWND w) {
     UiMenu m; ZeroMemory(&m, sizeof m);
     m.enabled = g_enabled; m.dshift = g_doubleShift; m.autostart = autostart_get();
     m.fixBasic = (g_fix & FIX_BASIC) != 0; m.fixTypos = (g_fix & FIX_TYPOS) != 0; m.fixSpaces = (g_fix & FIX_SPACES) != 0;
+    m.fixBrands = (g_fix & FIX_BRANDS) != 0; m.fixBrandsCyr = (g_fix & FIX_BRANDS_CYR) != 0;
     m.lang = g_langIcon == ICON_EN; m.excluded = g_fgExcluded;
     if (g_menuApp[0]) {
         const WCHAR *nm = app_friendly_name(g_menuApp);
@@ -661,6 +672,9 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case ID_FIX_BASIC:  g_fix ^= FIX_BASIC;  save_settings(); break;
         case ID_FIX_TYPOS:  g_fix ^= FIX_TYPOS;  save_settings(); break;
         case ID_FIX_SPACES: g_fix ^= FIX_SPACES; save_settings(); break;
+        case ID_FIX_BRANDS: g_fix ^= FIX_BRANDS; save_settings(); break;
+        case ID_FIX_BRANDS_CYR: g_fix ^= FIX_BRANDS_CYR; save_settings(); break;
+        case ID_REPLACEMENTS: ui_show_reps(); break;
         case ID_AUTOSTART: autostart_set(!autostart_get()); break;
         case ID_EXCEPTIONS: ui_show_words(); break;
         case ID_APP_TOGGLE:
@@ -697,7 +711,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     g_doubleShift = GetPrivateProfileIntW(L"main", L"DoubleShift", 1, g_ini);
     g_fix = (GetPrivateProfileIntW(L"main", L"FixBasic", 1, g_ini) ? FIX_BASIC : 0) |
             (GetPrivateProfileIntW(L"main", L"FixTypos", 0, g_ini) ? FIX_TYPOS : 0) |
-            (GetPrivateProfileIntW(L"main", L"FixSpaces", 0, g_ini) ? FIX_SPACES : 0);
+            (GetPrivateProfileIntW(L"main", L"FixSpaces", 0, g_ini) ? FIX_SPACES : 0) |
+            (GetPrivateProfileIntW(L"main", L"FixBrands", 1, g_ini) ? FIX_BRANDS : 0) |
+            (GetPrivateProfileIntW(L"main", L"FixBrandsCyr", 0, g_ini) ? FIX_BRANDS_CYR : 0);
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);   /* for the Startup-folder shortcut */
     core_init();

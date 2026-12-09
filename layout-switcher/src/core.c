@@ -458,3 +458,86 @@ int core_sentence_end(const wchar_t *w) {
     for (int i = 0; abbr[i]; i++) if (!wcscmp(lw, abbr[i])) return 0;
     return 1;
 }
+
+/* ================================================================== brands & user replacements */
+#include "brands_data.h"
+
+static const wchar_t *pair_find(const wchar_t *const (*t)[2], int n, const wchar_t *key) {
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2, c = wcscmp(key, t[mid][0]);
+        if (!c) return t[mid][1];
+        if (c < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return 0;
+}
+
+/* User replacements: copy-on-write like the exceptions (one writer, any reader). */
+typedef struct { wchar_t **from, **to; unsigned size; } ReplTable;
+static ReplTable *volatile g_rep;
+static ReplTable *g_repOld;
+static void rep_free(ReplTable *t) {
+    if (!t) return;
+    for (unsigned i = 0; i < t->size; i++) { free(t->from[i]); free(t->to[i]); }
+    free(t->from); free(t->to); free(t);
+}
+void core_set_replacements(const wchar_t *const *from, const wchar_t *const *to, int n) {
+    ReplTable *t = calloc(1, sizeof *t);
+    t->size = 64; while (t->size < (unsigned)n * 2 + 2) t->size <<= 1;
+    t->from = calloc(t->size, sizeof(wchar_t *)); t->to = calloc(t->size, sizeof(wchar_t *));
+    for (int i = 0; i < n; i++) {
+        if (!from[i][0] || !to[i][0]) continue;
+        wchar_t *k = dup_lower(from[i]);
+        unsigned h = hash_w(k) & (t->size - 1);
+        while (t->from[h] && wcscmp(t->from[h], k)) h = (h + 1) & (t->size - 1);
+        if (t->from[h]) { free(k); continue; }            /* the first one wins */
+        size_t m = wcslen(to[i]);
+        t->from[h] = k; t->to[h] = malloc((m + 1) * sizeof(wchar_t)); memcpy(t->to[h], to[i], (m + 1) * sizeof(wchar_t));
+    }
+    ReplTable *prev = g_rep;
+    g_rep = t;
+    rep_free(g_repOld);
+    g_repOld = prev;
+}
+static const wchar_t *rep_find(const wchar_t *key) {
+    const ReplTable *t = g_rep;
+    if (!t) return 0;
+    unsigned h = hash_w(key) & (t->size - 1);
+    while (t->from[h]) { if (!wcscmp(t->from[h], key)) return t->to[h]; h = (h + 1) & (t->size - 1); }
+    return 0;
+}
+
+int core_replace(const wchar_t *w, int flags, wchar_t *out, int cap) {
+    int n = (int)wcslen(w);
+    if (n < 1 || n >= MAXW || core_is_exception(w)) return 0;
+    int b = 0, e = n;
+    while (b < e && !iswalnum(w[b])) b++;
+    while (e > b && !iswalnum(w[e - 1])) e--;
+    if (e - b < 2) return 0;
+    wchar_t key[MAXW]; int ups = 0, cyr = 0;
+    for (int i = b; i < e; i++) {
+        key[i - b] = lower(w[i]);
+        if (is_upper(w[i])) ups++;
+        if (w[i] >= 0x400 && w[i] < 0x500) cyr = 1;
+    }
+    key[e - b] = 0;
+    int firstUp = is_upper(w[b]);
+    const wchar_t *to = rep_find(key);
+    int user = to != 0;
+    /* brands: typed in lower case, or with just a capital first letter ("ikea", "Ikea") */
+    if (!to && (ups == 0 || (ups == 1 && firstUp))) {
+        if (!cyr && (flags & FIX_BRANDS)) to = pair_find(BRAND_LAT, BRAND_LAT_N, key);
+        if (cyr && (flags & FIX_BRANDS_CYR)) to = pair_find(BRAND_CYR, BRAND_CYR_N, key);
+    }
+    if (!to) return 0;
+    int tl = (int)wcslen(to);
+    if (b + tl + (n - e) + 1 > cap) return 0;
+    int o = 0;
+    for (int i = 0; i < b; i++) out[o++] = w[i];
+    for (int i = 0; i < tl; i++) out[o++] = to[i];
+    if (user && firstUp) out[b] = core_upper(out[b]);   /* "Звпр" -> "З повагою…" */
+    o = b + tl;
+    for (int i = e; i < n; i++) out[o++] = w[i];
+    out[o] = 0;
+    return wcscmp(out, w) ? 1 : 2;                     /* 2: matched, nothing to change */
+}

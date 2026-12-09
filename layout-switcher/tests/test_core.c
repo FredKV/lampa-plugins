@@ -59,6 +59,23 @@ int main(void) {
       int ok = core_sentence_end(L"кінець.") && core_sentence_end(L"так?") && !core_sentence_end(L"т.д.") &&
                !core_sentence_end(L"напр.") && !core_sentence_end(L"Т.") && !core_sentence_end(L"1.") && !core_sentence_end(L"...");
       printf("%s sentence ends\n", ok ? "ok  " : "FAIL"); if (!ok) fails++; }
+    /* brands and user replacements */
+    { const wchar_t *f[] = { L"актоп", L"звпр" }, *to[] = { L"ACTOP", L"з повагою, Федір" };
+      core_set_replacements(f, to, 2);
+      static const struct { const wchar_t *in, *out; int flags; } R[] = {
+        { L"ikea", L"IKEA", FIX_BRANDS }, { L"Ikea,", L"IKEA,", FIX_BRANDS }, { L"iphone", L"iPhone", FIX_BRANDS },
+        { L"(dewalt)", L"(DeWalt)", FIX_BRANDS }, { L"skoda", L"Škoda", FIX_BRANDS }, { L"apple", 0, FIX_BRANDS },
+        { L"shell", 0, FIX_BRANDS }, { L"docker", 0, FIX_BRANDS }, { L"IKEA", 0, FIX_BRANDS },
+        { L"Хюндай", 0, FIX_BRANDS }, { L"Хюндай", L"Hyundai", FIX_BRANDS_CYR }, { L"ікея", L"IKEA", FIX_BRANDS_CYR },
+        { L"Хюндаю", 0, FIX_BRANDS_CYR }, { L"шкода", 0, FIX_BRANDS_CYR }, { L"актоп", L"ACTOP", 0 },
+        { L"Звпр.", L"З повагою, Федір.", 0 } };
+      for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++) {
+          wchar_t o[160]; int r = core_replace(R[i].in, R[i].flags, o, 160);
+          int ok = R[i].out ? (r == 1 && !wcscmp(o, R[i].out)) : r != 1;
+          if (!ok) fails++;
+          printf("%s replace %ls -> %ls\n", ok ? "ok  " : "FAIL", R[i].in, r == 1 ? o : L"(none)");
+      }
+      core_set_replacements(NULL, NULL, 0); }
     core_add_exception(L"ghbdsn"); t(L"ghbdsn", LANG_EN, 0);
     printf("%d failures\n", fails);
     return fails != 0;

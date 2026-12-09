@@ -20,6 +20,13 @@ void words_reload(void);
 /* "ghbdsn" -> "привіт": the same keys on the other layout ("" if unknown) */
 void convert_word(const WCHAR *in, WCHAR *out, int cap);
 
+/* ---- the user's replacements, replacements.txt (UI thread only) ---- */
+typedef struct { WCHAR from[32]; WCHAR to[128]; } Repl;
+int  reps_count(void);
+const Repl *reps_get(int i);
+int  reps_add(const WCHAR *from, const WCHAR *to);   /* replaces an existing "from" */
+void reps_delete(int i);
+
 /* ---- excluded programs (UI thread only) ---- */
 const LList *apps_model(void);
 void apps_set(const WCHAR *exe, int excluded);   /* adds the program if it is not listed */
@@ -35,10 +42,10 @@ LONG apps_version(void);               /* any thread: changes whenever the progr
 
 /* ---- tray menu: commands it sends to the owner window as WM_COMMAND ---- */
 enum { ID_ENABLE = 100, ID_DSHIFT, ID_AUTOSTART, ID_EXCEPTIONS, ID_APP_TOGGLE, ID_APPS_EDIT, ID_ABOUT, ID_EXIT,
-       ID_FIX_BASIC, ID_FIX_TYPOS, ID_FIX_SPACES };
+       ID_FIX_BASIC, ID_FIX_TYPOS, ID_FIX_SPACES, ID_FIX_BRANDS, ID_FIX_BRANDS_CYR, ID_REPLACEMENTS };
 typedef struct {
     int enabled, dshift, autostart;
-    int fixBasic, fixTypos, fixSpaces;   /* autocorrect switches */
+    int fixBasic, fixTypos, fixSpaces, fixBrands, fixBrandsCyr;   /* autocorrect switches */
     int lang;              /* 0 = UA, 1 = EN */
     int excluded;          /* the active program is in the exclusion list */
     WCHAR app[64];         /* its name for the user; "" = none */
@@ -50,6 +57,7 @@ HICON ui_tile_icon(int lang, int enabled, int size);   /* lang: 0 = UA, 1 = EN *
 void  ui_show_about(void);
 void  ui_show_words(void);
 void  ui_show_apps(void);
+void  ui_show_reps(void);
 void  ui_lists_changed(void);
 void  ui_show_menu(HWND owner, const UiMenu *m);   /* the tray menu, at the cursor */   /* repaint open windows */
 

@@ -1,0 +1,426 @@
+# Вбудований список брендів НеТаМови.
+# Формат:  Правильне написання | кирилиця, ще варіант
+# Латинські слова виправляються, якщо набрані малими літерами («ikea» → «IKEA»).
+# Латинські варіанти після | теж виправляються («skoda» → «Škoda»).
+# Кирилиця замінюється тільки в початковій формі й тільки з окремим перемикачем.
+# Назви, що збігаються зі звичайними англійськими словами (apple, shell, ups), генератор пропускає.
+
+## Авто
+Toyota | тойота, тойоту
+Hyundai | хюндай, хюндаї, хендай, хьюндай, хундай
+Kia | кіа
+Volkswagen | фольксваген
+Škoda | skoda
+BMW | бмв, бмв
+Mercedes-Benz
+Mercedes | мерседес
+Audi | ауді
+Porsche | порше
+Opel | опель
+Peugeot | пежо
+Citroën | citroen, сітроен, ситроен
+Renault | рено
+Dacia | дачія
+Nissan | ніссан, нісан
+Infiniti | інфініті
+Honda | хонда
+Acura | акура
+Mazda | мазда
+Mitsubishi | міцубісі, мітсубісі
+Subaru | субару
+Suzuki | сузукі
+Lexus | лексус
+Volvo | вольво
+Ford | форд
+Chevrolet | шевроле
+Cadillac | кадилак, каділак
+Jeep
+Dodge | додж
+Chrysler | крайслер
+Tesla | тесла
+Fiat | фіат
+Alfa
+Ferrari | феррарі
+Lamborghini | ламборгіні, ламборджині
+Maserati | мазераті
+Bentley | бентлі
+Rolls-Royce
+Bugatti | бугатті
+McLaren | макларен
+Jaguar
+Lada
+Daewoo | деу, дейву
+Chery | чері
+Geely | джилі
+BYD
+Haval | хавал
+Cupra | купра
+SEAT | сеат
+MINI
+Smart
+Land
+Rover
+Isuzu | ісузу
+Iveco | івеко
+MAN
+Scania | сканія
+DAF | даф
+Bogdan
+ZAZ | заз
+Harley-Davidson
+Yamaha | ямаха
+Kawasaki | кавасакі
+Ducati | дукаті
+KTM
+Michelin | мішлен
+Bridgestone | бріджстоун
+Continental | континенталь
+Pirelli | піреллі
+Goodyear | гудієр
+Nokian | нокіан
+Hankook | ханкук
+Bosch | бош
+Castrol | кастрол
+Mobil | мобіл
+Shell
+Liqui | ліквімолі
+WOG | вог
+OKKO | окко
+UPG
+
+## Інструмент і техніка для дому
+Makita | макіта
+DeWalt | девольт, деволт, девалт
+Milwaukee | мілвокі
+Metabo | метабо
+Hilti | хілті
+Stihl | штіль
+Husqvarna | хускварна
+Ryobi | ріобі
+Einhell | айнхель
+Hitachi | хітачі
+HiKOKI | хікокі
+Black+Decker
+Stanley | стенлі
+Festool | фестул
+Fiskars | фіскарс
+Kärcher | karcher, керхер, кархер
+Gardena | гардена
+Intertool | інтертул
+Dnipro-M | дніпро-м
+Vitals
+Procraft | прокрафт
+Sturm
+Worx | воркс
+AEG
+Rothenberger
+Knipex | кніпекс
+Wera
+Wiha
+Gedore | гедоре
+Tolsen | толсен
+Yato | ято
+Neo
+Topex | топекс
+Grohe | гроє, грое
+Hansgrohe | хансгроє
+Geberit | геберіт
+Cersanit | серсаніт
+Vaillant | вайлант
+Viessmann | віссман
+Buderus | будерус
+Ariston | арістон
+Electrolux | електролюкс
+Gorenje | горене
+Whirlpool
+Beko | беко
+Indesit | індезит
+Miele | міле
+Zanussi | зануссі
+Tefal | тефаль
+Philips | філіпс
+Braun | браун
+Rowenta | ровента
+Dyson | дайсон
+iRobot
+Roborock | роборок
+Delonghi
+DeLonghi | делонгі
+Krups | крупс
+Kenwood | кенвуд
+Redmond | редмонд
+Moulinex | мулінекс
+
+## Техніка, телефони, комп'ютери
+iPhone | айфон
+iPad | айпад
+iMac | аймак
+MacBook | макбук
+AirPods | ейрподс, аірподс
+iOS
+macOS
+Samsung | самсунг
+Xiaomi | сяомі, ксіаомі, сяоми, ксяомі
+Redmi | редмі
+Poco
+Huawei | хуавей, хуавєй
+Honor
+Oppo | оппо
+Vivo
+Realme | реалмі
+OnePlus | ванплас
+Motorola | моторола
+Nokia | нокіа
+Sony | соні
+LG
+Lenovo | леново
+ThinkPad | тінкпад
+Asus | асус
+Acer | асер
+HP
+Dell | делл
+MSI
+Gigabyte | гігабайт
+Intel | інтел
+AMD
+Nvidia | нвідіа, нвідія
+NVIDIA
+GeForce
+Radeon | радеон
+Logitech | логітек
+Razer
+SteelSeries
+HyperX
+Kingston | кінгстон
+Seagate | сігейт
+Toshiba | тошиба, тошіба
+WD
+SanDisk | сандиск
+Canon | кенон
+Nikon | нікон
+Fujifilm | фуджіфілм
+GoPro | гоупро
+DJI
+Epson | епсон
+Brother
+Kyocera | кіосера
+Xerox
+Ricoh | рікое
+Garmin | гармін
+Jabra
+JBL
+Bose | боуз
+Sennheiser | сенхайзер
+Marshall
+TP-Link
+Tp-Link
+Mikrotik
+MikroTik | мікротік
+Ubiquiti
+Cisco | циско, сіско
+Huawei
+Synology
+Hikvision | хіквіжн
+Dahua
+Ajax | аякс
+EcoFlow | екофлоу
+Bluetti | блуетті
+Anker | анкер
+Baseus | басеус
+Ugreen
+PlayStation | плейстейшн
+Xbox | іксбокс
+Nintendo | нінтендо
+Steam | стім
+Starlink | старлінк
+
+## Програми й сервіси
+Google | гугл
+Gmail | джимейл
+YouTube | ютуб, ютюб
+Android | андроїд
+Chrome
+Firefox
+Opera
+Microsoft | майкрософт
+Windows | віндовс
+Office
+Word
+Excel | ексель
+PowerPoint | повер-поінт, повербойнт
+Outlook | аутлук
+Teams
+OneDrive | ванддрайв
+SharePoint
+Skype | скайп
+Zoom | зум
+Viber | вайбер
+Telegram | телеграм
+WhatsApp | вотсап, ватсап, вацап
+Signal
+Discord | діскорд, дискорд
+Slack
+Facebook | фейсбук
+Instagram | інстаграм
+TikTok | тікток, тік-ток
+LinkedIn | лінкедін, лінкедин
+Twitter | твіттер
+Reddit | редіт
+Netflix | нетфлікс
+Spotify | спотіфай
+Apple Music
+Wikipedia | вікіпедія
+GitHub | гітхаб
+GitLab
+Jira | джира, джіра
+Confluence
+Notion | ноушн
+Trello | трелло
+Figma | фігма
+Photoshop | фотошоп
+Illustrator
+Adobe | адобі
+Acrobat
+AutoCAD | автокад
+SolidWorks | солідворкс
+Revit
+ArchiCAD | архікад
+SketchUp
+Blender
+1С
+BAS
+SAP
+Oracle | оракл
+PostgreSQL
+MySQL
+Linux | лінукс
+Ubuntu | убунту
+Debian
+Python | пайтон
+JavaScript
+TypeScript
+Java
+Docker | докер
+Kubernetes
+ChatGPT | чатгпт
+OpenAI
+Claude | клод
+Anthropic
+Gemini
+Copilot
+PayPal | пейпал
+Visa
+Mastercard | мастеркард
+Monobank
+monobank | монобанк
+PrivatBank
+Payoneer | пайонір
+Wise
+Revolut | револют
+Booking | букінг
+Airbnb | ейрбіенбі
+Uber | убер
+Bolt
+Uklon
+Glovo | глово
+Rozetka
+Prom
+OLX | олх, олікс
+AliExpress | аліекспрес, аліекспресс
+Amazon | амазон
+eBay | ібей
+Temu
+Shein
+Allo
+Comfy
+Foxtrot
+Citrus
+DHL
+FedEx | федекс
+Meest
+Ukrposhta
+
+## Магазини, їжа, одяг
+IKEA | ікея, ікеа
+JYSK | юск, джиск
+Leroy
+Metro
+Auchan | ашан
+Novus | новус
+Lidl | лідл
+Aldi | алді
+Zara
+H&M
+Bershka | бершка
+Pull&Bear
+Mango
+Reserved
+Uniqlo | юнікло
+Nike | найк, найкі
+Adidas | адідас
+Puma
+Reebok | рібок
+Asics | асікс
+NewBalance
+Converse
+Vans
+Columbia | колумбія
+Lacoste | лакост
+Levi's | левіс
+Gucci | гуччі
+Prada | прада
+Chanel | шанель
+Dior | діор
+Louis
+Rolex | ролекс
+Casio | касіо
+Seiko | сейко
+Swatch | свотч
+Ray-Ban
+Samsonite | самсоніт
+Coca-Cola
+Pepsi | пепсі
+Fanta | фанта
+Sprite
+Schweppes | швепс
+Nescafé | nescafe, нескафе
+Jacobs | якобз
+Lavazza | лавацца
+Starbucks | старбакс
+McDonald's | макдональдс, макдак
+KFC | кфс
+Burger
+Domino's
+Nestlé
+Nestle | нестле
+Danone | данон
+Heineken | хайнекен
+Carlsberg | карлсберг
+Stella
+Red Bull
+RedBull
+Monster
+Lego | лего
+LEGO
+Barbie | барбі
+Haribo | харібо
+Milka | мілка
+Nutella | нутела, нутелла
+Oreo | орео
+Lay's
+Pringles | прінглс
+Kinder | кіндер
+Gillette
+Colgate | колгейт
+Nivea | нівея
+L'Oréal | loreal, лореаль
+Garnier | гарньє
+Durex | дюрекс
+Pampers
+Huggies | хаггіс
+Ariel | аріель
+Persil | персіл
+Finish
+Vanish | ваніш
+Domestos | доместос
+Fairy
