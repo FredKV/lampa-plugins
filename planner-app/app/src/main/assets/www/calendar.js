@@ -102,7 +102,7 @@ function eventReminder(e, date) {
   if (e.remind === 'hour' && e.time) { const [h, mi] = e.time.split(':').map(Number); const d = parseYmd(date); d.setHours(h, mi - 60, 0, 0); at = d.getTime(); }
   else if (e.remind === 'prev') at = at9(addDays(date, -1), 18);
   else at = at9(date, 8);
-  return { id: 'ev-' + e.id + (e.repeat ? '-' + date : ''), at, title: e.important ? '⭐ ' + e.title : e.title, text: `${dateLabel(date)}${e.time ? ' о ' + e.time : ''}${e.note ? ' · ' + e.note : ''}` };
+  return { id: 'ev-' + e.id + (e.repeat ? '-' + date : ''), at, title: e.important ? '⭐ ' + e.title : e.title, text: `${remDay(date)}${e.time ? ' о ' + e.time : ''}${e.note ? ' · ' + e.note : ''}` };
 }
 REMINDER_PROVIDERS.push(() => {
   const out = [], from = addDays(today(), -1);

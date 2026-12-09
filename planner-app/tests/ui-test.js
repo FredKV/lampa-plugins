@@ -1611,6 +1611,13 @@ async function pickDate(p, id, v) {
       go('home'); return r;
     });
     ok(okb.bad && okb.go && okb.open && okb.color && okb.closed && okb.added, '«Додати» → галочка кольору тексту, вікно закривається після неї; при помилці напис лишається ' + JSON.stringify(okb));
+    const rd = await q.evaluate(() => {
+      const d = addDays(today(), 1); S.events.push({ id: 'evlnj', title: 'LNJ', date: d, time: '19:00', remind: 'day', important: true });
+      const rs = REMINDER_PROVIDERS.flatMap(f => f()).filter(x => x.id === 'ev-evlnj'); S.events = S.events.filter(e => e.id !== 'evlnj');
+      const r = rs[0] || {}, atDay = new Date(r.at);
+      return { raw: r.text, atFire: remDayText(r.text, atDay), dayBefore: remDayText(r.text, new Date(Date.now())), sameDay: ymd(atDay) === d };
+    });
+    ok(/\{\{day:/.test(rd.raw) && rd.sameDay && rd.atFire === 'Сьогодні о 19:00' && rd.dayBefore === 'Завтра о 19:00', 'нагадування про подію: «Сьогодні/Завтра» рахується в момент показу ' + JSON.stringify(rd));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

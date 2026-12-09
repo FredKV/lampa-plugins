@@ -807,6 +807,13 @@ const shareBtn = (action, id, extra = '') => `<button class="icon-btn" data-a="$
 /* ---------------- reminders (local notifications) ---------------- */
 const REMINDER_PROVIDERS = []; // () => [{id, at(ms), title, text}]
 function at9(dateStr, hour = 9) { const d = parseYmd(dateStr); d.setHours(hour, 0, 0, 0); return d.getTime(); }
+/** день у тексті нагадування: «Сьогодні / Завтра / 9 грудня…» рахує телефон у момент показу, а не при збереженні
+ *  (нагадування могло прийти пізніше — тихий режим, енергозбереження). Поза Android — звичайна дата. */
+const remDay = date => `{{day:${date}}}`;
+const remDayText = (text, now = new Date()) => String(text || '').replace(/\{\{day:(\d{4}-\d{2}-\d{2})\}\}/g, (m, d) => {
+  const k = Math.round((parseYmd(d) - parseYmd(ymd(now))) / 864e5);
+  return k === 0 ? 'Сьогодні' : k === 1 ? 'Завтра' : k === -1 ? 'Вчора' : (() => { const x = parseYmd(d); return `${x.getDate()} ${MONTHS_GEN[x.getMonth()]}, ${WD_FULL[x.getDay()]}`; })();
+});
 function syncReminders() {
   if (!Bridge || !Bridge.setReminders) return;
   let list = [];

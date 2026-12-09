@@ -70,7 +70,7 @@ REMINDER_PROVIDERS.push(() => S.tasks.filter(t => !t.done && t.due && t.due >= t
       { id: 'task-' + t.id, at: d.getTime(), title: ic + t.title, text: `Сьогодні крайній термін${t.time ? ' — до ' + t.time : ''}${note}` }];
   }
   return [{ id: 'task-' + t.id, at: d.getTime(), title: ic + t.title,
-    text: t.time ? `${dateLabel(t.due)} о ${t.time}${note}` : `${t.w ? 'Задача' : 'План'} на сьогодні${note}` }];
+    text: t.time ? `${remDay(t.due)} о ${t.time}${note}` : `${t.w ? 'Задача' : 'План'} на сьогодні${note}` }];
 }));
 Object.assign(A, {
   planFilter: d => { U.planFilter = d.v; render(); },

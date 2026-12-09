@@ -144,8 +144,32 @@ final class Reminders {
 
     static void show(Context c, int id, String channel, String title, String text, String page) { show(c, id, channel, title, text, page, null); }
 
+    private static final String[] MONTHS_GEN = {"січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"};
+    private static final String[] WD_FULL = {"неділя", "понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота"};
+
+    /** {{day:YYYY-MM-DD}} → «Сьогодні / Завтра / Вчора / 9 грудня, середа» відносно моменту показу. */
+    static String fillDays(String text) {
+        if (text == null || !text.contains("{{day:")) return text;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{\\{day:(\\d{4})-(\\d{2})-(\\d{2})\\}\\}").matcher(text);
+        StringBuffer sb = new StringBuffer();
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar t0 = java.util.Calendar.getInstance();
+        t0.set(now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH), 12, 0, 0);
+        while (m.find()) {
+            java.util.Calendar d = java.util.Calendar.getInstance();
+            d.set(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) - 1, Integer.parseInt(m.group(3)), 12, 0, 0);
+            long k = Math.round((d.getTimeInMillis() - t0.getTimeInMillis()) / 86400000.0);
+            String s = k == 0 ? "Сьогодні" : k == 1 ? "Завтра" : k == -1 ? "Вчора"
+                    : d.get(java.util.Calendar.DAY_OF_MONTH) + " " + MONTHS_GEN[d.get(java.util.Calendar.MONTH)] + ", " + WD_FULL[d.get(java.util.Calendar.DAY_OF_WEEK) - 1];
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(s));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
     static void show(Context c, int id, String channel, String title, String text, String page, Intent src) {
         ensureChannels(c);
+        text = fillDays(text); title = fillDays(title);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
         Intent open = new Intent(c, MainActivity.class);
