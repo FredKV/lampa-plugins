@@ -92,12 +92,19 @@ class MainActivity : AppCompatActivity() {
         root.addView(nav, ui.lp())
         setContentView(root)
 
+        var firstInsets = true
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, ins ->
             val bars = ins.getInsets(WindowInsetsCompat.Type.systemBars())
-            topInset = bars.top
+            // Клавіатура піднімає екран разом з нижньою панеллю — панель не ховається
+            val lift = (ins.getInsets(WindowInsetsCompat.Type.ime()).bottom - bars.bottom).coerceAtLeast(0)
+            root.setPadding(0, 0, 0, lift)
             content.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(24))
-            nav.setPadding(0, ui.dp(8), 0, bars.bottom + ui.dp(8))
-            render()
+            nav.setPadding(0, ui.dp(8), 0, (if (lift > 0) 0 else bars.bottom) + ui.dp(8))
+            if (firstInsets || bars.top != topInset) {
+                firstInsets = false
+                topInset = bars.top
+                render()
+            }
             ins
         }
         WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars =
@@ -885,13 +892,25 @@ class MainActivity : AppCompatActivity() {
             },
             ui.row("Видалити всі події", titleColor = ui.red) {
                 MaterialAlertDialogBuilder(this).setMessage("Видалити всі події? Групи залишаться.")
-                    .setPositiveButton("Видалити") { _, _ -> db.deleteAllEvents(); render() }
+                    .setPositiveButton("Видалити") { _, _ ->
+                        db.deleteAllEvents(); render()
+                        MaterialAlertDialogBuilder(this).setTitle("Події видалено")
+                            .setMessage("Усі події видалено. Щоб побачити їх знову, завантажте історії груп.")
+                            .setPositiveButton("Добре", null).show()
+                    }
                     .setNegativeButton("Скасувати", null).show()
             },
         )))
-        content.addView(ui.text("Федір Кавінський · створено з Claude", 12, ui.ink3).apply {
-            gravity = Gravity.CENTER; setPadding(0, ui.dp(22), 0, 0)
-        })
+        // Підпис внизу: назва з версією, автор, «Створено Claude» (Claude — теракотовим)
+        val about = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(26), 0, ui.dp(8)) }
+        about.addView(ui.text("Суть " + packageManager.getPackageInfo(packageName, 0).versionName, 14, ui.ink, ui.bold)
+            .apply { gravity = Gravity.CENTER })
+        about.addView(ui.text("Автор: Федір Кавінський", 13, ui.ink3).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0) })
+        val made = android.text.SpannableString("Створено Claude")
+        made.setSpan(android.text.style.ForegroundColorSpan(ui.c(R.color.claude)), 9, 15, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        made.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 9, 15, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        about.addView(ui.text(made, 13, ui.ink3).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(2), 0, 0) })
+        content.addView(about)
     }
 
     private val startModes = listOf(0, 1, 3, 4, 5)

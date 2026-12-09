@@ -28,4 +28,5 @@
     <color name="gray_bg">#EEF0EF</color>
     <color name="icon_bg">#2F4A3D</color>
     <color name="mark">#FFE7A3</color>
+    <color name="claude">#D97757</color>
 </resources>
