@@ -250,6 +250,40 @@ class MainActivity : AppCompatActivity() {
         return d
     }
 
+    /** Підтвердження небезпечної дії: шторка з іконкою, поясненням і двома кнопками. */
+    private fun confirm(title: String, sub: String, action: String, onYes: () -> Unit) {
+        sheet { box, d ->
+            val top = ui.hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+            top.addView(ui.tile(R.drawable.ic_trash, ui.red, ui.c(R.color.red_bg), 46, 22))
+            top.addView(ui.text(title, 19, ui.ink, ui.bold), ui.lp(0, l = 14, weight = 1f))
+            box.addView(top)
+            box.addView(ui.text(sub, 14, ui.ink3), ui.lp(t = 14))
+            box.addView(ui.button(action) { d.dismiss(); onYes() }.apply {
+                background = ui.round(ui.red, 16); setTextColor(ui.c(R.color.on_accent))
+            }, ui.lp(t = 22))
+            box.addView(ui.button("Скасувати", primary = false) { d.dismiss() }, ui.lp(t = 10))
+        }
+    }
+
+    /** Коротке повідомлення над нижньою панеллю, зникає саме. */
+    private fun notice(s: String) {
+        val host = findViewById<FrameLayout>(android.R.id.content)
+        val pill = ui.hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = ui.round(ui.ink, 22)
+            setPadding(ui.dp(16), ui.dp(12), ui.dp(20), ui.dp(12))
+            elevation = ui.dp(6).toFloat()
+            addView(ui.icon(R.drawable.ic_check, ui.c(R.color.on_ink), 18))
+            addView(ui.text(s, 14.5, ui.c(R.color.on_ink), ui.medium), ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, l = 10))
+            alpha = 0f; translationY = ui.dp(12).toFloat()
+        }
+        host.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = nav.height + ui.dp(16) })
+        pill.animate().alpha(1f).translationY(0f).setDuration(180).withEndAction {
+            pill.animate().alpha(0f).setStartDelay(1600).setDuration(250).withEndAction { host.removeView(pill) }
+        }
+    }
+
     private fun sheetSection(s: String) = ui.text(s.uppercase(), 12, ui.ink3, ui.medium).apply {
         letterSpacing = 0.06f; setPadding(0, ui.dp(20), 0, ui.dp(10))
     }
@@ -828,9 +862,10 @@ class MainActivity : AppCompatActivity() {
                 box.addView(ui.row("Сповіщення", right = ui.switch(c.notify) { b -> db.setNotify(c.key, b) }))
                 box.addView(ui.divider())
                 box.addView(ui.row("Прибрати групу і події", titleColor = ui.red) {
-                    MaterialAlertDialogBuilder(this).setMessage("Прибрати «${c.title}» разом з подіями?")
-                        .setPositiveButton("Прибрати") { _, _ -> db.deleteChat(c.key, true); d.dismiss(); render() }
-                        .setNegativeButton("Скасувати", null).show()
+                    d.dismiss()
+                    confirm("Прибрати групу?", "«${c.title}» і всі її події зникнуть з програми.", "Прибрати") {
+                        db.deleteChat(c.key, true); render(); notice("Групу прибрано")
+                    }
                 })
             }
             draw()
@@ -889,14 +924,9 @@ class MainActivity : AppCompatActivity() {
                 }.show()
             },
             ui.row("Видалити всі події", titleColor = ui.red) {
-                MaterialAlertDialogBuilder(this).setMessage("Видалити всі події? Групи залишаться.")
-                    .setPositiveButton("Видалити") { _, _ ->
-                        db.deleteAllEvents(); render()
-                        MaterialAlertDialogBuilder(this).setTitle("Події видалено")
-                            .setMessage("Усі події видалено. Щоб побачити їх знову, завантажте історії груп.")
-                            .setPositiveButton("Добре", null).show()
-                    }
-                    .setNegativeButton("Скасувати", null).show()
+                confirm("Видалити всі події?", "Групи й налаштування залишаться. Події можна повернути, завантаживши історії груп.", "Видалити") {
+                    db.deleteAllEvents(); render(); notice("Події видалено")
+                }
             },
         )))
         // Підпис внизу: назва з версією, автор, «Створено Claude» (Claude — теракотовим)
@@ -1052,29 +1082,48 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Імпорт історії
 
     private fun importIntro() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Історія чату")
-            .setMessage("WhatsApp: група → ⋮ → Ще → Експорт чату → Без медіа → Суть")
-            .setPositiveButton("Вибрати файл") { _, _ -> pickFile.launch(arrayOf("*/*")) }
-            .setNeutralButton("Вставити текст") { _, _ -> pasteDialog() }
-            .setNegativeButton("Скасувати", null)
-            .show()
+        sheet { box, d ->
+            box.addView(ui.text("Завантажити історію", 21, ui.ink, ui.bold))
+            box.addView(ui.text("Події з минулих повідомлень групи", 14, ui.ink3), ui.lp(t = 4))
+            box.addView(sheetSection("Як експортувати"))
+            val steps = listOf("Відкрийте групу в WhatsApp", "⋮ → Ще → Експорт чату", "Без медіа → виберіть «Суть»")
+            box.addView(ui.group(steps.mapIndexed { i, st ->
+                ui.row(st, left = ui.text("${i + 1}", 14, ui.c(R.color.accent_ink), ui.bold).apply {
+                    gravity = Gravity.CENTER; background = ui.round(ui.c(R.color.accent_soft), 14)
+                    layoutParams = LinearLayout.LayoutParams(ui.dp(28), ui.dp(28))
+                })
+            }).apply { background = ui.round(ui.c(R.color.bg), 22) })
+            box.addView(sheetSection("Або вручну"))
+            box.addView(ui.group(listOf(
+                ui.row("Вибрати файл", "Збережений експорт .txt або .zip",
+                    left = ui.tile(R.drawable.ic_download, ui.c(R.color.green), ui.c(R.color.green_bg)),
+                    right = ui.icon(R.drawable.ic_right, ui.ink3, 18)) { d.dismiss(); pickFile.launch(arrayOf("*/*")) },
+                ui.row("Вставити текст", "Скопійовані повідомлення",
+                    left = ui.tile(R.drawable.ic_copy, ui.c(R.color.blue), ui.c(R.color.blue_bg)),
+                    right = ui.icon(R.drawable.ic_right, ui.ink3, 18)) { d.dismiss(); pasteDialog() },
+            )).apply { background = ui.round(ui.c(R.color.bg), 22) })
+        }
     }
 
     private fun pasteDialog() {
-        val input = EditText(this).apply {
-            minLines = 6; maxLines = 12; gravity = Gravity.TOP; typeface = ui.regular
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
-            getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)
-                ?.toString()?.takeIf { it.length > 20 }?.let { setText(it) }
-        }
-        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
-        MaterialAlertDialogBuilder(this).setTitle("Вставити текст").setView(box)
-            .setPositiveButton("Далі") { _, _ ->
-                val t = input.text.toString()
-                if (t.isNotBlank()) importParsed(Importer.parseText("", t))
+        sheet { box, d ->
+            box.addView(ui.text("Вставити текст", 21, ui.ink, ui.bold))
+            box.addView(ui.text("Скопіюйте повідомлення з групи і вставте сюди", 14, ui.ink3), ui.lp(t = 4))
+            val input = EditText(this).apply {
+                minLines = 7; maxLines = 12; gravity = Gravity.TOP; typeface = ui.regular
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f); setTextColor(ui.ink); setHintTextColor(ui.ink3)
+                hint = "Текст повідомлень"
+                background = ui.round(ui.c(R.color.bg), 18)
+                setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+                getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)
+                    ?.toString()?.takeIf { it.length > 20 }?.let { setText(it) }
             }
-            .setNegativeButton("Скасувати", null).show()
+            box.addView(input, ui.lp(t = 18))
+            box.addView(ui.button("Далі") {
+                val t = input.text.toString()
+                if (t.isNotBlank()) { d.dismiss(); importParsed(Importer.parseText("", t)) }
+            }, ui.lp(t = 18))
+        }
     }
 
     private fun importUri(uri: Uri) {
