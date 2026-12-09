@@ -923,6 +923,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.theme = i; applyTheme(i)
                 }.show()
             },
+            ui.row("Значок", right = ui.value(iconNames[currentIcon()])) { iconSheet() },
             ui.row("Видалити всі події", titleColor = ui.red) {
                 confirm("Видалити всі події?", "Групи й налаштування залишаться. Події можна повернути, завантаживши історії груп.", "Видалити") {
                     db.deleteAllEvents(); render(); notice("Події видалено")
@@ -943,6 +944,47 @@ class MainActivity : AppCompatActivity() {
 
     private val startModes = listOf(0, 1, 3, 4, 5)
     private val startNames = arrayOf("Сьогодні", "Тиждень", "Місяць", "Рік", "Усі")
+    // ---------- значок програми: увімкнений лише один activity-alias ----------
+    private val iconNames = arrayOf("Зелений", "Темний", "Світлий")
+    private val iconAliases = arrayOf("IconGreen", "IconDark", "IconLight")
+    private val iconRes = arrayOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_dark, R.mipmap.ic_launcher_light)
+
+    private fun currentIcon(): Int = iconAliases.indexOfFirst {
+        val st = packageManager.getComponentEnabledSetting(android.content.ComponentName(this, "$packageName.$it"))
+        st == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+            (st == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && it == "IconGreen")
+    }.coerceAtLeast(0)
+
+    private fun setIcon(i: Int) {
+        // спершу вмикаємо новий, потім вимикаємо інші — щоб ярлик не зникав
+        val pm = packageManager
+        fun set(alias: String, on: Boolean) = pm.setComponentEnabledSetting(android.content.ComponentName(this, "$packageName.$alias"),
+            if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP)
+        set(iconAliases[i], true)
+        iconAliases.forEachIndexed { k, a -> if (k != i) set(a, false) }
+    }
+
+    private fun iconSheet() {
+        sheet { box, d ->
+            box.addView(ui.text("Значок", 21, ui.ink, ui.bold))
+            box.addView(ui.text("Як програма виглядає на робочому столі", 14, ui.ink3), ui.lp(t = 4))
+            val cur = currentIcon()
+            box.addView(ui.group(iconNames.indices.map { i ->
+                val img = android.widget.ImageView(this).apply {
+                    setImageDrawable(androidx.core.content.ContextCompat.getDrawable(this@MainActivity, iconRes[i]))
+                    clipToOutline = true; background = ui.round(ui.c(R.color.icon_bg), 14)
+                    layoutParams = LinearLayout.LayoutParams(ui.dp(44), ui.dp(44))
+                }
+                ui.row(iconNames[i], left = img,
+                    right = if (i == cur) ui.icon(R.drawable.ic_check, ui.c(R.color.accent_ink), 20) else null) {
+                    d.dismiss()
+                    if (i != cur) { setIcon(i); render(); notice("Значок зміниться за кілька секунд") }
+                }
+            }).apply { background = ui.round(ui.c(R.color.bg), 22) }, ui.lp(t = 20))
+        }
+    }
+
     private val themeNames = arrayOf("Світла", "Темна", "Як у системі")
 
     private fun pickTime(min: Int, done: (Int) -> Unit) {
