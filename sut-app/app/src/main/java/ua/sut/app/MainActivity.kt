@@ -878,14 +878,6 @@ class MainActivity : AppCompatActivity() {
                     prefs.startMode = startModes[i]; setPeriod(startModes[i]); render()
                 }.show()
             },
-            ui.row("Пишуть за кілька СЕЕМ", right = ui.value(prefs.sharedNames().size.let { if (it == 0) "Немає" else "$it" })) {
-                namesDialog("Пишуть за кілька СЕЕМ", "Їхнім повідомленням без назви СЕЕМ не підставляти СЕЕМ, з якого вони пишуть найчастіше",
-                    prefs.sharedSenders) { prefs.sharedSenders = it }
-            },
-            ui.row("Координатори", right = ui.value(prefs.coordinatorNames().size.let { if (it == 0) "Немає" else "$it" })) {
-                namesDialog("Координатори", "Ті, хто вирішує проблеми з транспортом. Їхні повідомлення без назви СЕЕМ не стають подіями",
-                    prefs.coordinators) { prefs.coordinators = it }
-            },
             ui.row("Тема", right = ui.value(themeNames[prefs.theme])) {
                 MaterialAlertDialogBuilder(this).setTitle("Тема").setItems(themeNames) { _, i ->
                     prefs.theme = i; applyTheme(i)
@@ -922,24 +914,6 @@ class MainActivity : AppCompatActivity() {
                 else -> { prefs.quietOn = true; render() }
             }
         }.show()
-    }
-
-    /** Список прізвищ через кому (зберігається лише на телефоні). */
-    private fun namesDialog(title: String, message: String, value: String, save: (String) -> Unit) {
-        val input = EditText(this).apply {
-            setText(value)
-            hint = "Прізвища через кому"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            typeface = ui.regular
-        }
-        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setMessage(message)
-            .setView(box)
-            .setPositiveButton("Зберегти") { _, _ -> save(input.text.toString()); render() }
-            .setNegativeButton("Скасувати", null)
-            .show()
     }
 
     private fun emailDialog() {

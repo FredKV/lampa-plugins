@@ -40,7 +40,7 @@ object Rules {
     private val engFixed = rx("""замінено опор|опор\S* замінено|увімкнено під напругу|живлення відновлено|відновлено живлення|заживлено|опору замінили|замінили опору""")
 
     // Довідка, оголошення, наради — не події
-    private val noise = rx("""^(інформація для|до уваги|шановні|нагадую|доброго (дня|ранку)\s*$)|прошу фіксувати|у разі значних|з 1 жовтня ліквідовано""")
+    private val noise = rx("""^(інформація для|до уваги|шановні|нагадую|доброго (дня|ранку)\s*$)|надавати інформацію|прошу фіксувати|у разі значних|з 1 жовтня ліквідовано""")
 
     private val question = rx("""^((яка|який|які|чи|коли|скільки|чому)\s|на планові роботи впливає|відомі терміни|терміни ремонту відомі|ремонт \S+ впливає)|прошу вказати|надайте інформацію|прошу надати інформацію""")
 
@@ -97,16 +97,14 @@ object Rules {
         "богородчан" to "Богородчанська СЕЕМ",
     )
 
-    /** Ці люди пишуть за кілька СЕЕМ — їхній «звичний» СЕЕМ не запам'ятовуємо. */
-    // Прізвища задає користувач у налаштуваннях (зберігаються лише на телефоні)
-    @Volatile var sharedNames: List<String> = emptyList()
-    fun sharedSender(sender: String) = has(sharedNames, sender)
+    /** Усі СЕЕМ, згадані в тексті. */
+    fun branchesIn(text: String): Set<String> {
+        val t = text.lowercase()
+        return branches.filter { it.first in t }.map { it.second }.toSet()
+    }
 
-    // Координатори, що вирішують проблеми (задає користувач): їхні відповіді без назви СЕЕМ — не події
-    @Volatile var coordinatorNames: List<String> = emptyList()
-    fun coordinator(sender: String) = has(coordinatorNames, sender)
-
-    private fun has(names: List<String>, sender: String) = sender.lowercase().let { s -> names.any { it.isNotEmpty() && it in s } }
+    /** Розпорядження про обмеження виїзду — показуємо, хоч би хто писав. */
+    fun restricts(text: String) = restrict.containsMatchIn(text.lowercase())
 
     /** СЕЕМ, названий на початку повідомлення. */
     fun branchHead(text: String) = first(text.lowercase().take(60))
@@ -118,7 +116,7 @@ object Rules {
     fun branch(text: String, sender: String, usual: () -> String? = { null }): String {
         val t = text.lowercase()
         return first(t.take(60)) ?: first(sender.lowercase())
-            ?: (if (sharedSender(sender)) null else usual()) ?: first(t) ?: ""
+            ?: usual() ?: first(t) ?: ""
     }
 
     /** Назва підрозділу, що трапляється в тексті найраніше. */

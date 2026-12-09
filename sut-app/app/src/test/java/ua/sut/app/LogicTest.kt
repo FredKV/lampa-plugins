@@ -225,9 +225,15 @@ class LogicTest {
         assertEquals("Снятинська СЕЕМ", Rules.branch("Сятинв ремонті автомобіль ОВБ", ""))
         assertEquals("Галицька СЕЕМ", Rules.branch("Галия ТЗ виділено крім ПАТУ", ""))
         assertEquals("Тлумач", Rules.branch("Берем в терміновий ремонт.", "Іван Тест") { "Тлумач" })
-        Rules.sharedNames = listOf("прізвищеко")
-        assertEquals("", Rules.branch("Берем в терміновий ремонт.", "Петро Прізвищеко") { "Тлумач" })
-        Rules.sharedNames = emptyList()
+        // Координатор: пише здебільшого без СЕЕМ і згадує багато різних СЕЕМ
+        val coord = Db.Who(20, 15, listOf("Долинська СЕЕМ" to 3, "Косівська СЕЕМ" to 2), 5)
+        assertTrue(coord.coordinator); assertNull(coord.usual)
+        // Пише за один СЕЕМ — звичний СЕЕМ є
+        val one = Db.Who(40, 2, listOf("Тлумацька СЕЕМ" to 38), 1)
+        assertEquals("Тлумацька СЕЕМ", one.usual)
+        // Пише за кілька СЕЕМ — звичного немає
+        val many = Db.Who(40, 10, listOf("Галицька СЕЕМ" to 20, "Калуська СЕЕМ" to 10), 2)
+        assertNull(many.usual); assertEquals(false, many.coordinator)
     }
 
     @Test fun rulesSecondReview() {

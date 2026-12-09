@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 7) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 8) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -42,14 +42,19 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         createSenders(db)
     }
 
-    /** З якого СЕЕМ зазвичай пише людина: скільки разів її повідомлення починалось з назви СЕЕМ. */
-    private fun createSenders(db: SQLiteDatabase) = db.execSQL(
-        "CREATE TABLE IF NOT EXISTS senders(sender TEXT NOT NULL, branch TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(sender, branch))"
-    )
+    /**
+     * Що відомо про авторів у кожній групі: скільки повідомлень, скільки без назви СЕЕМ на початку,
+     * з якого СЕЕМ починались (head) і які СЕЕМ згадували взагалі (any).
+     */
+    private fun createSenders(db: SQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS senders")
+        db.execSQL("CREATE TABLE IF NOT EXISTS who(chat_key TEXT NOT NULL, sender TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, nohead INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_key, sender))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS who_branch(chat_key TEXT NOT NULL, sender TEXT NOT NULL, branch TEXT NOT NULL, head INTEGER NOT NULL DEFAULT 0, mentions INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_key, sender, branch))")
+    }
 
     /** До 4-ї версії була інша (шкільна) схема — починаємо з чистого аркуша. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion in 4..6) {
+        if (oldVersion in 4..7) {
             if (oldVersion == 4) db.execSQL("ALTER TABLE chats ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
             // окремі «Відновлено» більше не показуємо
             if (oldVersion <= 5) db.execSQL("DELETE FROM events WHERE category='resolved'")
@@ -108,7 +113,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
     fun deleteAllEvents() {
         writableDatabase.delete("events", null, null)
         writableDatabase.delete("seen", null, null)
-        writableDatabase.delete("senders", null, null)
+        writableDatabase.delete("who", null, null)
+        writableDatabase.delete("who_branch", null, null)
     }
 
     fun setProfile(key: String, profile: String) {
@@ -134,19 +140,37 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
     fun wasSeen(db: SQLiteDatabase, h: String): Boolean =
         db.rawQuery("SELECT 1 FROM seen WHERE hash=?", arrayOf(h)).use { it.moveToFirst() }
 
-    fun learnSender(db: SQLiteDatabase, sender: String, branch: String) {
-        db.execSQL("INSERT OR IGNORE INTO senders(sender, branch, n) VALUES(?, ?, 0)", arrayOf(sender, branch))
-        db.execSQL("UPDATE senders SET n=n+1 WHERE sender=? AND branch=?", arrayOf(sender, branch))
+    /** Враховує одне повідомлення автора. */
+    fun learnSender(db: SQLiteDatabase, chat: String, sender: String, head: String?, mentioned: Set<String>) {
+        db.execSQL("INSERT OR IGNORE INTO who(chat_key, sender) VALUES(?, ?)", arrayOf(chat, sender))
+        db.execSQL("UPDATE who SET n=n+1, nohead=nohead+? WHERE chat_key=? AND sender=?", arrayOf<Any>(if (head == null) 1 else 0, chat, sender))
+        for (b in mentioned + listOfNotNull(head)) {
+            db.execSQL("INSERT OR IGNORE INTO who_branch(chat_key, sender, branch) VALUES(?, ?, ?)", arrayOf(chat, sender, b))
+            db.execSQL("UPDATE who_branch SET head=head+?, mentions=mentions+? WHERE chat_key=? AND sender=? AND branch=?",
+                arrayOf<Any>(if (b == head) 1 else 0, if (b in mentioned) 1 else 0, chat, sender, b))
+        }
     }
 
-    /** Звичний СЕЕМ автора: щонайменше 3 повідомлення і 60% з них — з одного СЕЕМ. */
-    fun usualBranch(db: SQLiteDatabase, sender: String): String? {
-        val rows = db.rawQuery("SELECT branch, n FROM senders WHERE sender=? ORDER BY n DESC", arrayOf(sender)).use { c ->
-            buildList { while (c.moveToNext()) add(c.getString(0) to c.getInt(1)) }
+    class Who(val n: Int, val nohead: Int, val heads: List<Pair<String, Int>>, val mentioned: Int) {
+        /** Координатор: зазвичай пише без назви СЕЕМ і згадує щонайменше 4 різні СЕЕМ. */
+        val coordinator get() = n >= 5 && nohead * 10 >= n * 6 && mentioned >= 4
+        /** Звичний СЕЕМ: щонайменше 5 повідомлень з назвою на початку, і 90% з них — з одного СЕЕМ. */
+        val usual: String? get() {
+            if (coordinator) return null
+            val total = heads.sumOf { it.second }
+            val top = heads.maxByOrNull { it.second } ?: return null
+            return if (total >= 5 && top.second * 10 >= total * 9) top.first else null
         }
-        val top = rows.firstOrNull() ?: return null
-        val total = rows.sumOf { it.second }
-        return if (top.second >= 3 && top.second * 10 >= total * 6) top.first else null
+    }
+
+    fun who(db: SQLiteDatabase, chat: String, sender: String): Who {
+        val (n, nohead) = db.rawQuery("SELECT n, nohead FROM who WHERE chat_key=? AND sender=?", arrayOf(chat, sender)).use { c ->
+            if (c.moveToFirst()) c.getInt(0) to c.getInt(1) else 0 to 0
+        }
+        val rows = db.rawQuery("SELECT branch, head, mentions FROM who_branch WHERE chat_key=? AND sender=?", arrayOf(chat, sender)).use { c ->
+            buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getInt(1), c.getInt(2))) }
+        }
+        return Who(n, nohead, rows.filter { it.second > 0 }.map { it.first to it.second }, rows.count { it.third > 0 })
     }
 
     fun cleanupSeen() {

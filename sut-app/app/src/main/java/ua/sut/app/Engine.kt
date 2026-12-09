@@ -13,26 +13,24 @@ object Engine {
     @Synchronized
     fun process(ctx: Context, chat: Chat, msgs: List<In>, notify: Boolean): Int {
         val db = Db.get(ctx)
-        Rules.sharedNames = Prefs(ctx).sharedNames()
-        Rules.coordinatorNames = Prefs(ctx).coordinatorNames()
         val w = db.writableDatabase
         val added = ArrayList<Long>()
         w.beginTransaction()
         try {
-            // Спершу вчимося, з якого СЕЕМ пише кожен автор (лише нові повідомлення)
+            // Спершу вчимося, хто як пише (лише нові повідомлення): з якого СЕЕМ і чи це координатор
             for (m in msgs) {
-                if (Rules.sharedSender(m.sender)) continue
                 val text = Rules.clean(m.text)
-                val b = Rules.branchHead(text) ?: continue
-                if (!db.wasSeen(w, Db.hash("${chat.key}|${m.sender}|$text|${m.ts / 60_000}"))) db.learnSender(w, m.sender, b)
+                if (db.wasSeen(w, Db.hash("${chat.key}|${m.sender}|$text|${m.ts / 60_000}"))) continue
+                db.learnSender(w, chat.key, m.sender, Rules.branchHead(text), Rules.branchesIn(text))
             }
             for (m in msgs.sortedBy { it.ts }) {
                 val text = Rules.clean(m.text)
                 if (!db.firstSeen(w, Db.hash("${chat.key}|${m.sender}|$text|${m.ts / 60_000}"), m.ts)) continue
                 val cat = Rules.classify(chat.profile, text) ?: continue
-                // Координатор відповідає про вже відому проблему, СЕЕМ не названо — не подія
-                if (Rules.coordinator(m.sender) && Rules.branch(text, "").isEmpty()) continue
-                val branch = Rules.branch(text, m.sender) { db.usualBranch(w, m.sender) }
+                val who = db.who(w, chat.key, m.sender)
+                // «Механізми»: координатор відповідає про вже відому проблему, СЕЕМ не названо — не подія
+                if (chat.profile == Profiles.MECH && who.coordinator && Rules.branch(text, "").isEmpty() && !Rules.restricts(text)) continue
+                val branch = Rules.branch(text, m.sender) { who.usual }
                 val recent = db.recent(w, chat.key, m.ts - WINDOW)
                 fun same(e: Event) = e.sender == m.sender || (branch.isNotEmpty() && e.branch == branch)
 
