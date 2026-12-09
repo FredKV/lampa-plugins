@@ -77,12 +77,27 @@ object Rules {
         "коломи" to "Коломия", "городенк" to "Городенка", "верхови" to "Верховина", "косів" to "Косів", "косов" to "Косів",
         "калуш" to "Калуш", "тлумач" to "Тлумач", "лисец" to "Лисець", "богородчан" to "Богородчани",
         "тисмени" to "Тисмениця", "бурштин" to "Бурштин",
+        // часті помилки в назвах
+        "коллми" to "Коломия", "коломі" to "Коломия", "сятин" to "Снятин", "снятн" to "Снятин", "галия" to "Галич",
+        "рогатн" to "Рогатин", "надвіран" to "Надвірна", "городнк" to "Городенка", "тлумча" to "Тлумач",
     )
 
-    /** Підрозділ (СЕЕМ) з тексту або з імені автора. */
-    fun branch(text: String, sender: String): String {
+    /** Ці люди пишуть за кілька СЕЕМ — їхній «звичний» СЕЕМ не запам'ятовуємо. */
+    // Прізвища задає користувач у налаштуваннях (зберігаються лише на телефоні)
+    @Volatile var sharedNames: List<String> = emptyList()
+    fun sharedSender(sender: String) = sender.lowercase().let { s -> sharedNames.any { it.isNotEmpty() && it in s } }
+
+    /** СЕЕМ, названий на початку повідомлення. */
+    fun branchHead(text: String) = first(text.lowercase().take(60))
+
+    /**
+     * Підрозділ (СЕЕМ): з початку тексту, з імені автора, зі звичного СЕЕМ автора,
+     * а тоді — з будь-якого місця тексту.
+     */
+    fun branch(text: String, sender: String, usual: () -> String? = { null }): String {
         val t = text.lowercase()
-        return first(t.take(60)) ?: first(sender.lowercase()) ?: first(t) ?: ""
+        return first(t.take(60)) ?: first(sender.lowercase())
+            ?: (if (sharedSender(sender)) null else usual()) ?: first(t) ?: ""
     }
 
     /** Назва підрозділу, що трапляється в тексті найраніше. */

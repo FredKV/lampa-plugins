@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 6) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 7) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -39,14 +39,21 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
                done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')"""
         )
         db.execSQL("CREATE INDEX ev_ts ON events(ts, last_ts)")
+        createSenders(db)
     }
+
+    /** З якого СЕЕМ зазвичай пише людина: скільки разів її повідомлення починалось з назви СЕЕМ. */
+    private fun createSenders(db: SQLiteDatabase) = db.execSQL(
+        "CREATE TABLE IF NOT EXISTS senders(sender TEXT NOT NULL, branch TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(sender, branch))"
+    )
 
     /** До 4-ї версії була інша (шкільна) схема — починаємо з чистого аркуша. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion in 4..5) {
+        if (oldVersion in 4..6) {
             if (oldVersion == 4) db.execSQL("ALTER TABLE chats ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
             // окремі «Відновлено» більше не показуємо
-            db.execSQL("DELETE FROM events WHERE category='resolved'")
+            if (oldVersion <= 5) db.execSQL("DELETE FROM events WHERE category='resolved'")
+            createSenders(db)
             return
         }
         listOf("messages", "items", "chats", "seen", "events").forEach { db.execSQL("DROP TABLE IF EXISTS $it") }
@@ -101,6 +108,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
     fun deleteAllEvents() {
         writableDatabase.delete("events", null, null)
         writableDatabase.delete("seen", null, null)
+        writableDatabase.delete("senders", null, null)
     }
 
     fun setProfile(key: String, profile: String) {
@@ -122,6 +130,24 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
     fun firstSeen(db: SQLiteDatabase, h: String, ts: Long): Boolean =
         db.insertWithOnConflict("seen", null, ContentValues().apply { put("hash", h); put("ts", ts) },
             SQLiteDatabase.CONFLICT_IGNORE) != -1L
+
+    fun wasSeen(db: SQLiteDatabase, h: String): Boolean =
+        db.rawQuery("SELECT 1 FROM seen WHERE hash=?", arrayOf(h)).use { it.moveToFirst() }
+
+    fun learnSender(db: SQLiteDatabase, sender: String, branch: String) {
+        db.execSQL("INSERT OR IGNORE INTO senders(sender, branch, n) VALUES(?, ?, 0)", arrayOf(sender, branch))
+        db.execSQL("UPDATE senders SET n=n+1 WHERE sender=? AND branch=?", arrayOf(sender, branch))
+    }
+
+    /** Звичний СЕЕМ автора: щонайменше 3 повідомлення і 60% з них — з одного СЕЕМ. */
+    fun usualBranch(db: SQLiteDatabase, sender: String): String? {
+        val rows = db.rawQuery("SELECT branch, n FROM senders WHERE sender=? ORDER BY n DESC", arrayOf(sender)).use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0) to c.getInt(1)) }
+        }
+        val top = rows.firstOrNull() ?: return null
+        val total = rows.sumOf { it.second }
+        return if (top.second >= 3 && top.second * 10 >= total * 6) top.first else null
+    }
 
     fun cleanupSeen() {
         writableDatabase.delete("seen", "ts<?", arrayOf((System.currentTimeMillis() - 30 * 86_400_000L).toString()))

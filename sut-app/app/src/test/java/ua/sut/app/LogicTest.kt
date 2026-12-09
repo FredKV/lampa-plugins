@@ -215,6 +215,16 @@ class LogicTest {
         assertNull(Rules.classify(E, "Яремчанська СЕЕМ внаслідок пожежі пошкодження оп.6 Л-1 ТП-56"))
     }
 
+    @Test fun branchTyposAndSharedSenders() {
+        assertEquals("Коломия", Rules.branch("Коллмия Р в наслідок ДТП збито опору", ""))
+        assertEquals("Снятин", Rules.branch("Сятинв ремонті автомобіль ОВБ", ""))
+        assertEquals("Галич", Rules.branch("Галия ТЗ виділено крім ПАТУ", ""))
+        assertEquals("Тлумач", Rules.branch("Берем в терміновий ремонт.", "Іван Тест") { "Тлумач" })
+        Rules.sharedNames = listOf("прізвищеко")
+        assertEquals("", Rules.branch("Берем в терміновий ремонт.", "Петро Прізвищеко") { "Тлумач" })
+        Rules.sharedNames = emptyList()
+    }
+
     @Test fun rulesSecondReview() {
         val M = Profiles.MECH; val E = Profiles.ENG
         assertEquals(Categories.SHORTAGE, Rules.classify(M, "Водії АП-18 один у відпустці другий на лікарняному"))

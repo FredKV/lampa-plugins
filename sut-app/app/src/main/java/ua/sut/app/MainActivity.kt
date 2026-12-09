@@ -492,8 +492,8 @@ class MainActivity : AppCompatActivity() {
         events.addView(frame, ui.lp(h = 0, weight = 1f))
     }
 
-    /** СЕЕМ події; без назви — «Інші». */
-    private fun branchKey(e: Event) = e.branch.ifEmpty { "Інші" }
+    /** СЕЕМ події; без назви — «Без СЕЕМ». */
+    private fun branchKey(e: Event) = e.branch.ifEmpty { "Без СЕЕМ" }
 
     private fun pickBranches() {
         val saved = prefs.branches
@@ -501,7 +501,7 @@ class MainActivity : AppCompatActivity() {
         val evs = periodEvents(profile)
         prefs.branches = saved
         val counts = evs.groupingBy { branchKey(it) }.eachCount()
-        val names = counts.keys.sortedWith(compareBy<String> { it == "Інші" }.thenBy { it })
+        val names = counts.keys.sortedWith(compareBy<String> { it == "Без СЕЕМ" }.thenBy { it })
         if (names.isEmpty()) { toast("Немає подій за період"); return }
         val sel = saved.toMutableSet()
         sheet { box, d ->
@@ -878,6 +878,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.startMode = startModes[i]; setPeriod(startModes[i]); render()
                 }.show()
             },
+            ui.row("Пишуть за кілька СЕЕМ", right = ui.value(prefs.sharedNames().size.let { if (it == 0) "Немає" else "$it" })) { sharedDialog() },
             ui.row("Тема", right = ui.value(themeNames[prefs.theme])) {
                 MaterialAlertDialogBuilder(this).setTitle("Тема").setItems(themeNames) { _, i ->
                     prefs.theme = i; applyTheme(i)
@@ -914,6 +915,24 @@ class MainActivity : AppCompatActivity() {
                 else -> { prefs.quietOn = true; render() }
             }
         }.show()
+    }
+
+    /** Люди, яким не приписувати «звичний» СЕЕМ: вони пишуть за кілька. */
+    private fun sharedDialog() {
+        val input = EditText(this).apply {
+            setText(prefs.sharedSenders)
+            hint = "Прізвища через кому"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            typeface = ui.regular
+        }
+        val box = FrameLayout(this).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(input) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Пишуть за кілька СЕЕМ")
+            .setMessage("Їхнім повідомленням без назви СЕЕМ не підставляти СЕЕМ, з якого вони пишуть найчастіше")
+            .setView(box)
+            .setPositiveButton("Зберегти") { _, _ -> prefs.sharedSenders = input.text.toString(); render() }
+            .setNegativeButton("Скасувати", null)
+            .show()
     }
 
     private fun emailDialog() {

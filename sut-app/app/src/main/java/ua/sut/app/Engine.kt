@@ -13,15 +13,23 @@ object Engine {
     @Synchronized
     fun process(ctx: Context, chat: Chat, msgs: List<In>, notify: Boolean): Int {
         val db = Db.get(ctx)
+        Rules.sharedNames = Prefs(ctx).sharedNames()
         val w = db.writableDatabase
         val added = ArrayList<Long>()
         w.beginTransaction()
         try {
+            // Спершу вчимося, з якого СЕЕМ пише кожен автор (лише нові повідомлення)
+            for (m in msgs) {
+                if (Rules.sharedSender(m.sender)) continue
+                val text = Rules.clean(m.text)
+                val b = Rules.branchHead(text) ?: continue
+                if (!db.wasSeen(w, Db.hash("${chat.key}|${m.sender}|$text|${m.ts / 60_000}"))) db.learnSender(w, m.sender, b)
+            }
             for (m in msgs.sortedBy { it.ts }) {
                 val text = Rules.clean(m.text)
                 if (!db.firstSeen(w, Db.hash("${chat.key}|${m.sender}|$text|${m.ts / 60_000}"), m.ts)) continue
                 val cat = Rules.classify(chat.profile, text) ?: continue
-                val branch = Rules.branch(text, m.sender)
+                val branch = Rules.branch(text, m.sender) { db.usualBranch(w, m.sender) }
                 val recent = db.recent(w, chat.key, m.ts - WINDOW)
                 fun same(e: Event) = e.sender == m.sender || (branch.isNotEmpty() && e.branch == branch)
 
