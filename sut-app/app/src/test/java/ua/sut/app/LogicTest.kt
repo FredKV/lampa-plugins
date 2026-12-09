@@ -41,11 +41,16 @@ class LogicTest {
     }
 
     @Test fun branchFromTextOrSender() {
-        assertEquals("Долина", Rules.branch("Долинська СЕЕМ.на ремонті Львів-2", "Ігор"))
-        assertEquals("Снятин", Rules.branch("По Снятинській СЕЕМ внаслідок ДТП збита опора", ""))
-        assertEquals("Верховина", Rules.branch("на ремонті ЗІЛ-131", "Сєдіков Верховина"))
-        assertEquals("Коломия", Rules.branch("Коломия Р тз забезпечені", ""))
+        assertEquals("Долинська СЕЕМ", Rules.branch("Долинська СЕЕМ.на ремонті Львів-2", "Ігор"))
+        assertEquals("Снятинська СЕЕМ", Rules.branch("По Снятинській СЕЕМ внаслідок ДТП збита опора", ""))
+        assertEquals("Верховинська СЕЕМ", Rules.branch("на ремонті ЗІЛ-131", "Сєдіков Верховина"))
+        assertEquals("Коломийська РСЕЕМ", Rules.branch("Коломия Р тз забезпечені", ""))
         assertEquals("", Rules.branch("Збито опору", "Андрій"))
+        assertEquals("Коломийська МСЕЕМ", Rules.branch("Коломия місто ТЗ виділено", ""))
+        assertEquals("Калуська СЕЕМ", Rules.branch("Калуська СЕЕМ Л-200 на ремонті", ""))
+        assertEquals("Тлумацька СЕЕМ", Rules.branch("Тлумацька СЕЕМ. На ТП-314", ""))
+        assertEquals("Лисецька СЕЕМ", Rules.branch("ТП-404 м. Тисмениця", ""))
+        assertNull(Rules.classify(M, "Яка причина поломки і чи відомі терміни ремонту"))
     }
 
     @Test fun repeatsAreSimilar() {
@@ -216,9 +221,9 @@ class LogicTest {
     }
 
     @Test fun branchTyposAndSharedSenders() {
-        assertEquals("Коломия", Rules.branch("Коллмия Р в наслідок ДТП збито опору", ""))
-        assertEquals("Снятин", Rules.branch("Сятинв ремонті автомобіль ОВБ", ""))
-        assertEquals("Галич", Rules.branch("Галия ТЗ виділено крім ПАТУ", ""))
+        assertEquals("Коломийська РСЕЕМ", Rules.branch("Коллмия Р в наслідок ДТП збито опору", ""))
+        assertEquals("Снятинська СЕЕМ", Rules.branch("Сятинв ремонті автомобіль ОВБ", ""))
+        assertEquals("Галицька СЕЕМ", Rules.branch("Галия ТЗ виділено крім ПАТУ", ""))
         assertEquals("Тлумач", Rules.branch("Берем в терміновий ремонт.", "Іван Тест") { "Тлумач" })
         Rules.sharedNames = listOf("прізвищеко")
         assertEquals("", Rules.branch("Берем в терміновий ремонт.", "Петро Прізвищеко") { "Тлумач" })
