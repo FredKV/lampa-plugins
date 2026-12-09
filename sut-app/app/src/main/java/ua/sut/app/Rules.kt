@@ -100,7 +100,13 @@ object Rules {
     /** Ці люди пишуть за кілька СЕЕМ — їхній «звичний» СЕЕМ не запам'ятовуємо. */
     // Прізвища задає користувач у налаштуваннях (зберігаються лише на телефоні)
     @Volatile var sharedNames: List<String> = emptyList()
-    fun sharedSender(sender: String) = sender.lowercase().let { s -> sharedNames.any { it.isNotEmpty() && it in s } }
+    fun sharedSender(sender: String) = has(sharedNames, sender)
+
+    // Координатори, що вирішують проблеми (задає користувач): їхні відповіді без назви СЕЕМ — не події
+    @Volatile var coordinatorNames: List<String> = emptyList()
+    fun coordinator(sender: String) = has(coordinatorNames, sender)
+
+    private fun has(names: List<String>, sender: String) = sender.lowercase().let { s -> names.any { it.isNotEmpty() && it in s } }
 
     /** СЕЕМ, названий на початку повідомлення. */
     fun branchHead(text: String) = first(text.lowercase().take(60))

@@ -14,6 +14,7 @@ object Engine {
     fun process(ctx: Context, chat: Chat, msgs: List<In>, notify: Boolean): Int {
         val db = Db.get(ctx)
         Rules.sharedNames = Prefs(ctx).sharedNames()
+        Rules.coordinatorNames = Prefs(ctx).coordinatorNames()
         val w = db.writableDatabase
         val added = ArrayList<Long>()
         w.beginTransaction()
@@ -29,6 +30,8 @@ object Engine {
                 val text = Rules.clean(m.text)
                 if (!db.firstSeen(w, Db.hash("${chat.key}|${m.sender}|$text|${m.ts / 60_000}"), m.ts)) continue
                 val cat = Rules.classify(chat.profile, text) ?: continue
+                // Координатор відповідає про вже відому проблему, СЕЕМ не названо — не подія
+                if (Rules.coordinator(m.sender) && Rules.branch(text, "").isEmpty()) continue
                 val branch = Rules.branch(text, m.sender) { db.usualBranch(w, m.sender) }
                 val recent = db.recent(w, chat.key, m.ts - WINDOW)
                 fun same(e: Event) = e.sender == m.sender || (branch.isNotEmpty() && e.branch == branch)

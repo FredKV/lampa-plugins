@@ -43,7 +43,15 @@ class Prefs(ctx: Context) {
     var sharedSenders: String
         get() = p.getString("shared_senders", "") ?: ""
         set(v) = p.edit().putString("shared_senders", v.trim()).apply()
-    fun sharedNames() = sharedSenders.split(',', ';', '\n').map { it.trim().lowercase() }.filter { it.length >= 3 }
+    fun sharedNames() = names(sharedSenders)
+
+    /** Координатори: прізвища через кому. */
+    var coordinators: String
+        get() = p.getString("coordinators", "") ?: ""
+        set(v) = p.edit().putString("coordinators", v.trim()).apply()
+    fun coordinatorNames() = names(coordinators)
+
+    private fun names(s: String) = s.split(',', ';', '\n').map { it.trim().lowercase() }.filter { it.length >= 3 }
 
     /** Фільтр за СЕЕМ (порожньо — усі). */
     var branches: Set<String>
