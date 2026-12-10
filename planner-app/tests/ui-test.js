@@ -1618,6 +1618,16 @@ async function pickDate(p, id, v) {
       return { raw: r.text, atFire: remDayText(r.text, atDay), dayBefore: remDayText(r.text, new Date(Date.now())), sameDay: ymd(atDay) === d };
     });
     ok(/\{\{day:/.test(rd.raw) && rd.sameDay && rd.atFire === 'Сьогодні о 19:00' && rd.dayBefore === 'Завтра о 19:00', 'нагадування про подію: «Сьогодні/Завтра» рахується в момент показу ' + JSON.stringify(rd));
+    const vw = await q.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms));
+      S.settings.workOn = true; S.settings.mode = 'work'; save(); render();
+      U.vc = { text: 'нова задача сформувати перелік опор', r: vcNorm({ kind: 'event', title: 'Перелік опор для датчиків R3', date: today(), time: '' }) }; voiceSheet(); await w(300);
+      const r = { badge: !!$('#sheetBody .vc-wk'), seg: !!$('#sheetBody .vc-kind') };
+      $('#sheetBody [data-a=vcSave]').click(); await w(700);
+      const t = S.tasks.find(x => x.title === 'Перелік опор для датчиків R3'); r.task = !!t && t.w === true; r.ev = S.events.some(e => e.title === 'Перелік опор для датчиків R3');
+      S.settings.mode = 'home'; save(); render(); return r;
+    });
+    ok(vw.badge && !vw.seg && vw.task && !vw.ev, 'голос у робочому режимі: одразу «Робоча задача» ' + JSON.stringify(vw));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }
