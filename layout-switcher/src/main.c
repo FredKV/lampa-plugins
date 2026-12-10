@@ -26,6 +26,8 @@
 enum { ICON_UA = 0, ICON_EN = 1 };
 #define WM_TRAY    (WM_APP + 1)
 #define WM_DOWORK  (WM_APP + 2)
+#define WM_SHOWME  (WM_APP + 3)   /* sent by a second copy: "the user is looking for the icon" */
+#define AUTO_ARG   L"/autostart"
 #define MAXK       48
 #define TAP_MS     400
 #define HIST       3      /* words kept before the current one, for "z yt" -> "я не" */
@@ -503,14 +505,15 @@ static void set_approved(const WCHAR *key, const WCHAR *name) {
 
 /* Run value present, pointing at this exe, not switched off */
 static int run_ok(void) {
-    HKEY k; WCHAR v[MAX_PATH * 2], want[MAX_PATH + 4], path[MAX_PATH]; DWORD sz = sizeof v - sizeof(WCHAR), type;
+    HKEY k; WCHAR v[MAX_PATH * 2], want[MAX_PATH + 20], old[MAX_PATH + 4], path[MAX_PATH]; DWORD sz = sizeof v - sizeof(WCHAR), type;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_READ, &k)) return 0;
     LONG r = RegQueryValueExW(k, RUN_NAME, NULL, &type, (BYTE *)v, &sz);
     RegCloseKey(k);
     if (r != ERROR_SUCCESS) return 0;
     v[sz / sizeof(WCHAR)] = 0;
-    exe_path(path); swprintf(want, MAX_PATH + 4, L"\"%ls\"", path);
-    return !lstrcmpiW(v, want) && approved(APPROVED_RUN, RUN_NAME);
+    exe_path(path); swprintf(want, MAX_PATH + 20, L"\"%ls\" " AUTO_ARG, path);
+    swprintf(old, MAX_PATH + 4, L"\"%ls\"", path);   /* written by versions before 1.2 */
+    return (!lstrcmpiW(v, want) || !lstrcmpiW(v, old)) && approved(APPROVED_RUN, RUN_NAME);
 }
 
 static int lnk_ok(void) {
@@ -527,6 +530,7 @@ static HRESULT make_lnk(const WCHAR *lnk, const WCHAR *target) {
     WCHAR dir[MAX_PATH]; lstrcpynW(dir, target, MAX_PATH);
     WCHAR *sl_ = wcsrchr(dir, L'\\'); if (sl_) *sl_ = 0;
     IShellLinkW_SetPath(sl, target);
+    IShellLinkW_SetArguments(sl, AUTO_ARG);
     IShellLinkW_SetWorkingDirectory(sl, dir);
     IShellLinkW_SetDescription(sl, APP_NAME);
     hr = IShellLinkW_QueryInterface(sl, &IID_IPersistFile, (void **)&pf);
@@ -547,7 +551,7 @@ static void autostart_set_ex(int on, int quiet) {
     /* 1) registry */
     LONG err = RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_SET_VALUE, &k);
     if (!err) {
-        WCHAR v[MAX_PATH + 4]; swprintf(v, MAX_PATH + 4, L"\"%ls\"", path);
+        WCHAR v[MAX_PATH + 20]; swprintf(v, MAX_PATH + 20, L"\"%ls\" " AUTO_ARG, path);
         err = RegSetValueExW(k, RUN_NAME, 0, REG_SZ, (BYTE *)v, (DWORD)((wcslen(v) + 1) * sizeof(WCHAR)));
         RegCloseKey(k);
     }
@@ -596,6 +600,21 @@ static void migrate_old_autostart(void) {
     if (had && !autostart_get()) autostart_set_ex(1, 1);
 }
 
+/* A notification from the tray icon (shown once the icon is in the tray). */
+static WCHAR g_balloonTitle[64], g_balloonText[200];
+static void balloon(const WCHAR *title, const WCHAR *text) {
+    lstrcpynW(g_balloonTitle, title, 64); lstrcpynW(g_balloonText, text, 200);
+}
+static void flush_balloon(void) {
+    if (!g_trayAdded || !g_balloonText[0]) return;
+    NOTIFYICONDATAW n = g_nid;
+    n.uFlags = NIF_INFO;
+    lstrcpynW(n.szInfoTitle, g_balloonTitle, 64); lstrcpynW(n.szInfo, g_balloonText, 256);
+    n.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
+    n.hBalloonIcon = g_nid.hIcon;
+    if (Shell_NotifyIconW(NIM_MODIFY, &n)) g_balloonText[0] = 0;
+}
+
 static void update_tray(void) {
     int active = g_enabled && !g_fgExcluded;
     HICON ic = g_icons[g_langIcon][active];
@@ -608,6 +627,7 @@ static void update_tray(void) {
     wcscpy(g_nid.szTip, tip);
     if (!g_trayAdded) g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
     else if (!Shell_NotifyIconW(NIM_MODIFY, &g_nid)) g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
+    flush_balloon();
 }
 
 /* Follows the layout of the active window so the icon shows the current language. */
@@ -657,6 +677,12 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_TIMER:
         poll_layout();
+        flush_balloon();
+        return 0;
+    case WM_SHOWME:   /* the user started the exe again: point at the icon */
+        g_shownIcon = NULL; update_tray();   /* re-adds the icon if Explorer lost it */
+        balloon(L"НеТаМова вже працює", L"Значок UA/EN — у треї біля годинника. Якщо його не видно, натисніть стрілку ˄ поруч.");
+        flush_balloon();
         return 0;
     case WM_DOWORK: {
         Work *wk = (Work *)lp; do_work(wk); HeapFree(GetProcessHeap(), 0, wk); return 0;
@@ -696,11 +722,17 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
-    (void)prev; (void)cmd; (void)show;
+    (void)prev; (void)show;
     g_inst = inst;
+    int autostart = cmd && wcsstr(cmd, AUTO_ARG) != NULL;
     HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\NeTaMova_single_instance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        MessageBoxW(NULL, L"НеТаМова вже запущена — шукайте бірюзовий значок UA/EN у треї.", APP_NAME, MB_ICONINFORMATION);
+        /* Windows starts it from both the registry and the Startup folder: the second one just leaves.
+           Started by hand: the running copy shows where its icon is. */
+        if (autostart) return 0;
+        HWND h = FindWindowW(APP_CLASS, NULL);
+        if (h) PostMessageW(h, WM_SHOWME, 0, 0);
+        else MessageBoxW(NULL, L"НеТаМова вже запущена — шукайте бірюзовий значок UA/EN у треї.", APP_NAME, MB_ICONINFORMATION);
         return 0;
     }
 
@@ -720,6 +752,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     lists_init(g_dir);
     ui_init(inst);
     migrate_old_autostart();
+    if (autostart_get()) autostart_set_ex(1, 1);   /* refresh both entries (path, "/autostart") */
+    if (!autostart && !GetPrivateProfileIntW(L"main", L"Welcomed", 0, g_ini)) {
+        WritePrivateProfileStringW(L"main", L"Welcomed", L"1", g_ini);
+        balloon(L"НеТаМова працює", L"Значок UA/EN — у треї біля годинника (може ховатися під стрілкою ˄). Клацніть його правою кнопкою, щоб відкрити меню.");
+    }
 
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = wnd_proc; wc.hInstance = inst; wc.lpszClassName = APP_CLASS;
