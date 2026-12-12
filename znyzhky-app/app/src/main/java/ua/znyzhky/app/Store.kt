@@ -18,6 +18,7 @@ class Prefs(ctx: Context) {
     var silpoBranch: String get() = p.getString("silpo", Chains.silpoBranches[0].first)!!; set(v) = p.edit().putString("silpo", v).apply()
     /** Обсяг завантаження: 0 — швидко, 1 — звичайно, 2 — все. */
     var depth: Int get() = p.getInt("depth", 1); set(v) = p.edit().putInt("depth", v).apply()
+    var readAllApps: Boolean get() = p.getBoolean("allapps", true); set(v) = p.edit().putBoolean("allapps", v).apply()
     var theme: Int get() = p.getInt("theme", 0); set(v) = p.edit().putInt("theme", v).apply()
 
     fun enabled(chain: String) = p.getBoolean("on_$chain", true)
@@ -81,6 +82,8 @@ class Repo(private val ctx: Context) {
                 val got = when (c.key) {
                     Chains.SILPO -> Sources.silpo(prefs.silpoBranch, pages)
                     Chains.ATB -> Sources.atb(pageFactor = factor)
+                    Chains.AVRORA -> Sources.avrora((pages * 1.5).toInt())
+                    Chains.EPICENTR -> Sources.epicentr((pages / 2).coerceAtLeast(1))
                     else -> Sources.zakaz(c.key, pages)
                 }
                 if (got.isEmpty()) throw RuntimeException("порожня відповідь")

@@ -22,6 +22,13 @@ class Shots {
         val src = File(System.getProperty("shots.deals") ?: "/tmp/deals.json").readText()
         File(ctx.filesDir, "deals.json").writeText(src)
         File(ctx.filesDir, "watch.json").writeText(JSONArray(listOf("кава", "сир", "памперси")).toString())
+        // Зразки повідомлень лише для знімків екрана.
+        val now = System.currentTimeMillis()
+        PromoRepo(ctx).add(listOfNotNull(
+            PromoText.make("sms", "EVA", "Тільки до 15.12 знижки до -40% на догляд за обличчям! Промокод WINTER25 дає ще 10%", now - 3600_000),
+            PromoText.make("org.telegram.messenger", "Sinsay", "Зимовий розпродаж: куртки та светри зі знижкою 50% до 20 грудня", now - 7200_000),
+            PromoText.make("com.viber.voip", "Аврора", "Новорічні прикраси -30%! Акція діє до 31.12 у всіх магазинах", now - 26 * 3600_000),
+        ))
         Prefs(ctx).apply { lastUpdate = System.currentTimeMillis(); auto = false }
     }
 
@@ -39,8 +46,9 @@ class Shots {
     }
 
     @Test fun deals() = shot(0, "1_deals")
-    @Test fun watch() = shot(1, "2_watch")
-    @Test fun stores() = shot(2, "3_stores")
-    @Test fun settings() = shot(3, "4_settings")
-    @Config(qualifiers = "w411dp-h914dp-night-xxhdpi") @Test fun dealsDark() = shot(0, "5_deals_dark")
+    @Test fun promos() = shot(1, "2_promos")
+    @Test fun watch() = shot(2, "3_watch")
+    @Test fun stores() = shot(3, "4_stores")
+    @Test fun settings() = shot(4, "5_settings")
+    @Config(qualifiers = "w411dp-h914dp-night-xxhdpi") @Test fun dealsDark() = shot(0, "6_deals_dark")
 }

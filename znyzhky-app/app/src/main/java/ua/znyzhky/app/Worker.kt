@@ -29,6 +29,7 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val repo = Repo(applicationContext)
         val r = try { repo.refresh(prefs) } catch (_: Exception) { return@withContext Result.retry() }
         Notify.fresh(applicationContext, prefs, repo, r.fresh)
+        PromoRepo(applicationContext).importSms()
         Result.success()
     }
 
@@ -69,6 +70,25 @@ object Notify {
             .putExtra("tab", tab).putExtra("q", query)
         return PendingIntent.getActivity(ctx, tab * 100 + (query?.hashCode() ?: 0) % 100, i,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** Повідомлення зі знижкою, що збігається з «Моїм списком». */
+    fun promos(ctx: Context, fresh: List<Promo>) {
+        if (fresh.isEmpty() || !allowed(ctx) || !Prefs(ctx).notifyWatch) return
+        val words = Repo(ctx).watch()
+        channels(ctx)
+        for (p in fresh) {
+            val w = words.firstOrNull { Filter.norm(p.text).contains(Filter.norm(it)) } ?: continue
+            try {
+                NotificationManagerCompat.from(ctx).notify(3000 + (p.id.hashCode() and 0xfff), NotificationCompat.Builder(ctx, CH_WATCH)
+                    .setSmallIcon(R.drawable.ic_notif)
+                    .setContentTitle("«$w» у розсилці: ${p.sender}")
+                    .setContentText(p.text)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(p.text))
+                    .setContentIntent(open(ctx, 1))
+                    .setAutoCancel(true).build())
+            } catch (_: SecurityException) { }
+        }
     }
 
     fun line(d: Deal) = "${d.title} — ${Fmt.money(d.price)} (−${d.percent}%) · ${Chains.name(d.chain)}"

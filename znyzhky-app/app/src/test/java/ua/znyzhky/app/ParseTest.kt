@@ -67,3 +67,44 @@ class MoreCats {
         assertEquals(Cats.DAIRY, Cats.classify("Масло солодковершкове Ситий двір екстра 82%"))
     }
 }
+
+class MoreStores {
+    private fun res(n: String) = javaClass.classLoader!!.getResource(n).readText()
+
+    @Test fun avrora() {
+        val d = Sources.parseAvrora(res("avrora.html"))
+        assertTrue(d.size >= 2)
+        d.forEach { assertTrue(it.oldPrice > it.price); assertTrue(it.url.startsWith("https://avrora.ua/")); assertTrue(it.image.startsWith("https://")) }
+    }
+
+    @Test fun epicentr() {
+        val d = Sources.parseEpicentr(res("epicentr.html"))
+        assertTrue(d.size >= 2)
+        d.forEach { assertTrue(it.oldPrice > it.price); assertTrue(it.url.startsWith("https://epicentrk.ua/ua/shop/")); assertTrue(it.until.startsWith("до ")) }
+    }
+
+    @Test fun nonFoodCats() {
+        assertEquals(Cats.HOUSE, Cats.classify("Кондиціонер для білизни Lenor 1л"))
+        assertEquals(Cats.CLOTHES, Cats.classify("Куртка жіноча зимова"))
+        assertEquals(Cats.TOYS, Cats.classify("Конструктор LEGO Star Wars"))
+        assertEquals(Cats.REPAIR, Cats.classify("Ґрунтовка глибокопроникна Ceresit CT 17"))
+    }
+}
+
+class PromoTextTest {
+    @Test fun detects() {
+        val p = PromoText.make("sms", "EVA", "Тільки до 15.12 знижки до -40% на догляд! Промокод WINTER25 на додаткові 10%", 0L)!!
+        assertEquals(40, p.percent)
+        assertEquals("WINTER25", p.code)
+        assertEquals("до 15.12", p.until)
+        val s = PromoText.make("org.telegram.messenger", "Sinsay", "Розпродаж! Все зі знижкою 50% до 20 грудня", 0L)!!
+        assertEquals("до 20 грудня", s.until)
+    }
+
+    @Test fun skipsService() {
+        assertEquals(null, PromoText.make("sms", "Bank", "Ваш код підтвердження 123456. Не повідомляйте його нікому", 0L))
+        assertEquals(null, PromoText.make("sms", "Bank", "Списання 250.00 UAH, баланс: 1200 UAH", 0L))
+        assertEquals(null, PromoText.make("sms", "NovaPoshta", "Посилка ТТН 2045 прибула у відділення", 0L))
+        assertEquals(null, PromoText.make("com.viber.voip", "Мама", "Привіт, коли будеш вдома?", 0L))
+    }
+}

@@ -150,6 +150,78 @@ object Sources {
         return list
     }
 
+    // ---------- Аврора (avrora.ua, «Товари зі знижками») ----------
+
+    fun avrora(maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
+        val out = LinkedHashMap<String, Deal>()
+        for (page in 1..maxPages) {
+            val url = if (page == 1) "https://avrora.ua/vsi-tovary/?features_hash=92-Y"
+                else "https://avrora.ua/vsi-tovary/page-$page/?features_hash=92-Y"
+            val html = fetch(url)
+            val deals = parseAvrora(html)
+            if (deals.isEmpty()) break
+            val before = out.size
+            deals.forEach { out.putIfAbsent(it.id, it) }
+            if (out.size == before || !html.contains("page-${page + 1}/")) break
+        }
+        return out.values.toList()
+    }
+
+    private fun num(s: String?) = s?.replace(Regex("[\\s\u00a0]"), "")?.replace(',', '.')?.toDoubleOrNull()
+
+    fun parseAvrora(html: String): List<Deal> {
+        val list = ArrayList<Deal>()
+        for (m in Regex("""name="product_form_(\d+)"""").findAll(html)) {
+            val id = m.groupValues[1]
+            val a = html.substring(m.range.first, (m.range.first + 12000).coerceAtMost(html.length))
+            val link = Regex("""<a href="([^"]+)" class="product-title" title="([^"]+)"""").find(a) ?: continue
+            val old = num(Regex("""sec_list_price_$id" class="[^"]*">([\d\s.,\u00a0]+)<""").find(a)?.groupValues?.get(1)) ?: continue
+            val price = num(Regex("""sec_discounted_price_$id" class="[^"]*">([\d\s.,\u00a0]+)<""").find(a)?.groupValues?.get(1)) ?: continue
+            if (old <= price || price <= 0) continue
+            val title = unescape(link.groupValues[2]).trim()
+            val img = Regex("""id="det_img_$id"[^>]*data-src="([^"]+)"""").find(html)?.groupValues?.get(1).orEmpty()
+            list += Deal("avrora:$id", Chains.AVRORA, title, price, old, "шт", "", img, link.groupValues[1], Cats.classify(title))
+        }
+        return list
+    }
+
+    // ---------- Епіцентр (сторінки «Чесна вигода» та «Уцінка») ----------
+
+    val epicentrPages = listOf("chesna-vygoda", "utsenka")
+
+    fun epicentr(maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
+        val out = LinkedHashMap<String, Deal>()
+        for (section in epicentrPages) for (page in 1..maxPages) {
+            val html = fetch("https://epicentrk.ua/ua/actions/$section.html" + if (page > 1) "?PAGEN_1=$page" else "")
+            val deals = parseEpicentr(html)
+            if (deals.isEmpty()) break
+            deals.forEach { out.putIfAbsent(it.id, it) }
+        }
+        return out.values.toList()
+    }
+
+    fun parseEpicentr(html: String): List<Deal> {
+        val marks = Regex("data-product-picture").findAll(html).map { it.range.first }.toList()
+        val list = ArrayList<Deal>()
+        marks.forEachIndexed { i, start ->
+            val tagStart = html.lastIndexOf("<a ", start)
+            val href = Regex("""href="([^"]+)"""").find(html.substring(tagStart.coerceAtLeast(0), start))?.groupValues?.get(1) ?: return@forEachIndexed
+            val seg = html.substring(start, if (i + 1 < marks.size) marks[i + 1] else (start + 15000).coerceAtMost(html.length))
+            val title = Regex("""title="([^"]+)"""").find(html.substring(tagStart.coerceAtLeast(0), start))?.groupValues?.get(1)
+                ?: Regex("""alt="([^"]+)"""").find(seg)?.groupValues?.get(1) ?: return@forEachIndexed
+            val old = num(Regex("""data-product-price-old[^>]*>\s*<data content="([\d.]+)"""").find(seg)?.groupValues?.get(1)) ?: return@forEachIndexed
+            val price = num(Regex("""title="ціна: ([\d.]+)""").find(seg)?.groupValues?.get(1)) ?: return@forEachIndexed
+            if (old <= price || price <= 0) return@forEachIndexed
+            val due = Regex("""priceValidUntil" content="(\d{4})-(\d{2})-(\d{2})""").find(seg)
+            val t = unescape(title).trim()
+            list += Deal("epicentr:" + href.substringAfterLast('/').removeSuffix(".html"), Chains.EPICENTR, t, price, old, "шт",
+                if (due != null) "до ${due.groupValues[3]}.${due.groupValues[2]}" else "",
+                Regex("""<img src="([^"]+)"""").find(seg)?.groupValues?.get(1).orEmpty(),
+                if (href.startsWith("http")) href else "https://epicentrk.ua$href", Cats.classify(t))
+        }
+        return list
+    }
+
     private fun unescape(s: String) = s.replace("&quot;", "\"").replace("&#039;", "'").replace("&amp;", "&")
         .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ")
 

@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         CheckWorker.schedule(this)
         if (deals.isEmpty() || System.currentTimeMillis() - prefs.lastUpdate > 3 * 3600_000L) refresh()
+        lifecycleScope.launch { withContext(Dispatchers.IO) { PromoRepo(this@MainActivity).importSms() } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,8 +121,8 @@ class MainActivity : AppCompatActivity() {
     private fun buildNav() {
         nav.removeAllViews()
         val items = listOf(
-            Triple(R.drawable.ic_tag, "Акції", 0), Triple(R.drawable.ic_bookmark, "Мій список", 1),
-            Triple(R.drawable.ic_store, "Магазини", 2), Triple(R.drawable.ic_sliders, "Налаштування", 3),
+            Triple(R.drawable.ic_tag, "Акції", 0), Triple(R.drawable.ic_message, "Розсилки", 1),
+            Triple(R.drawable.ic_bookmark, "Мій список", 2), Triple(R.drawable.ic_store, "Магазини", 3),
         )
         for ((icon, label, i) in items) {
             val on = i == tab
@@ -147,7 +148,7 @@ class MainActivity : AppCompatActivity() {
         buildNav()
         page.removeAllViews()
         page.requestFocus()
-        page.addView(when (t) { 1 -> watchPage(); 2 -> storesPage(); 3 -> settingsPage(); else -> dealsPage() })
+        page.addView(when (t) { 1 -> promosPage(); 2 -> watchPage(); 3 -> storesPage(); 4 -> settingsPage(); else -> dealsPage() })
     }
 
     // ---------- Оновлення ----------
@@ -167,7 +168,7 @@ class MainActivity : AppCompatActivity() {
             withContext(Dispatchers.IO) { Images.trim() }
             if (r != null) Notify.fresh(this@MainActivity, prefs, repo, r.fresh)
             if (r == null || r.errors.isNotEmpty()) toast(if (r == null) "Немає з'єднання" else "Не вдалося оновити: ${r.errors.joinToString(", ")}")
-            if (tab == 0) show(0) else if (tab == 1 || tab == 2) show(tab)
+            if (tab == 0) show(0) else if (tab in 1..3) show(tab)
         }
     }
 
@@ -259,8 +260,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun dealsPage(): View {
         val col = ui.vbox()
-        val refreshBtn = ui.roundButton(R.drawable.ic_refresh) { refresh() }
-        col.addView(header("Знижки ІФ", statusLine(), refreshBtn))
+        val btns = ui.hbox()
+        btns.addView(ui.roundButton(R.drawable.ic_sliders) { show(4) })
+        btns.addView(ui.roundButton(R.drawable.ic_refresh) { refresh() }, ui.lp(ui.dp(48), ui.dp(48), l = 8))
+        col.addView(header("Знижки ІФ", statusLine(), btns))
         col.addView(searchField("Що шукаємо? Кава, сир, порошок…", query, { q ->
             query = q; refilter()
         }), ui.lp(l = 18, r = 18, b = 6))
@@ -382,6 +385,121 @@ class MainActivity : AppCompatActivity() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (_: Exception) { toast("Немає браузера") }
     }
 
+    // ---------- Розсилки: SMS і месенджери ----------
+
+    private val promoRepo by lazy { PromoRepo(this) }
+    private var promoSource: String? = null
+    private var promoQuery = ""
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2) lifecycleScope.launch {
+            val n = withContext(Dispatchers.IO) { promoRepo.importSms() }
+            if (n > 0) toast("Знайдено акцій у SMS: $n")
+            if (tab == 1) show(1)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (tab == 1) show(1)
+    }
+
+    private fun timeAgo(t: Long): String {
+        val d = Date(t)
+        val today = SimpleDateFormat("ddMMyy", Locale.US).format(Date()) == SimpleDateFormat("ddMMyy", Locale.US).format(d)
+        return SimpleDateFormat(if (today) "HH:mm" else "d.MM", Locale.US).format(d)
+    }
+
+    private fun promosPage(): View {
+        val scroll = ScrollView(this)
+        val col = ui.vbox().apply { setPadding(0, 0, 0, ui.dp(24)) }
+        scroll.addView(col)
+        val smsOk = PromoRepo.smsAllowed(this)
+        val notifOk = PromoRepo.listenerAllowed(this)
+        col.addView(header("Розсилки", "Знижки з SMS, Viber, Telegram і застосунків"))
+
+        if (!smsOk || !notifOk) {
+            val card = ui.card(18, 6)
+            val rows = ArrayList<View>()
+            if (!smsOk) rows += ui.row("Читати SMS", "Акції від магазинів за останні 60 днів і нові",
+                right = ui.value("Дозволити")) {
+                requestPermissions(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS), 2)
+            }
+            if (!notifOk) rows += ui.row("Читати сповіщення", "Viber, Telegram, WhatsApp, застосунки магазинів — з цього моменту",
+                right = ui.value("Дозволити")) {
+                try { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) } catch (_: Exception) { }
+            }
+            rows.forEachIndexed { i, v -> if (i > 0) card.addView(ui.divider()); card.addView(v) }
+            col.addView(card, ui.lp(l = 16, r = 16, b = 8))
+        }
+
+        col.addView(searchField("Пошук у розсилках", promoQuery, { q -> promoQuery = q }, { show(1) }), ui.lp(l = 18, r = 18, b = 6))
+
+        val all = promoRepo.all()
+        val sources = all.groupingBy { PromoRepo.sourceName(it.source) }.eachCount().entries.sortedByDescending { it.value }
+        if (sources.size > 1) {
+            val chips = mutableListOf<View>(chip("Усі ${all.size}", promoSource == null) { promoSource = null; show(1) })
+            sources.forEach { (name, n) -> chips += chip("$name $n", promoSource == name) { promoSource = if (promoSource == name) null else name; show(1) } }
+            col.addView(chipRow(chips))
+        }
+        val list = all.filter { (promoSource == null || PromoRepo.sourceName(it.source) == promoSource) &&
+            (promoQuery.isBlank() || Filter.norm(it.text + " " + it.sender).contains(Filter.norm(promoQuery.trim()))) }
+        if (list.isEmpty()) {
+            col.addView(ui.text(if (all.isEmpty()) (if (smsOk || notifOk) "Поки немає повідомлень зі знижками." else "Дайте доступ вище, і тут з'являться акції, які вам надсилають.")
+                else "Нічого не знайдено", 14, ui.ink2).apply { setPadding(ui.dp(22), ui.dp(16), ui.dp(22), 0) })
+        }
+        list.take(300).forEach { p -> col.addView(promoCard(p), ui.lp(l = 16, r = 16, b = 8)) }
+        return scroll
+    }
+
+    private fun promoCard(p: Promo): View {
+        val card = ui.card(18, 14)
+        val top = ui.hbox()
+        top.addView(ui.text(p.sender.ifBlank { PromoRepo.sourceName(p.source) }, 15, ui.ink, ui.bold).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }, ui.lp(0, ui.WRAP, weight = 1f))
+        top.addView(ui.text("${PromoRepo.sourceName(p.source)} · ${timeAgo(p.time)}", 12, ui.ink3), ui.lp(ui.WRAP, ui.WRAP, l = 8))
+        card.addView(top)
+        val body = ui.text(p.text, 13.5, ui.ink2).apply { maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, ui.dp(8), 0, 0) }
+        card.addView(body)
+        if (p.percent > 0 || p.code.isNotEmpty() || p.until.isNotEmpty()) {
+            val tags = ui.hbox().apply { setPadding(0, ui.dp(10), 0, 0) }
+            if (p.percent > 0) tags.addView(badge(p.percent), ui.lp(ui.WRAP, ui.WRAP, r = 6))
+            if (p.code.isNotEmpty()) tags.addView(ui.label("Код ${p.code}", ui.ink, ui.c(R.color.chip)).apply {
+                setOnClickListener { copy(p.code) }
+            }, ui.lp(ui.WRAP, ui.WRAP, r = 6))
+            if (p.until.isNotEmpty()) tags.addView(ui.label(p.until, ui.ink2, ui.c(R.color.chip)))
+            card.addView(tags)
+        }
+        card.setOnClickListener { openPromo(p) }
+        return card
+    }
+
+    private fun copy(s: String) {
+        val cm = getSystemService(android.content.ClipboardManager::class.java)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("код", s))
+        toast("Скопійовано: $s")
+    }
+
+    private fun openPromo(p: Promo) {
+        val dlg = BottomSheetDialog(this)
+        val col = ui.vbox().apply { background = ui.round(ui.card, 28); setPadding(ui.dp(22), ui.dp(18), ui.dp(22), ui.dp(26)) }
+        col.addView(ui.text(p.sender.ifBlank { PromoRepo.sourceName(p.source) }, 18, ui.ink, ui.bold))
+        col.addView(ui.text("${PromoRepo.sourceName(p.source)} · ${SimpleDateFormat("d.MM.yyyy, HH:mm", Locale.US).format(Date(p.time))}", 13, ui.ink3)
+            .apply { setPadding(0, ui.dp(5), 0, 0) })
+        col.addView(ui.text(p.text, 15, ui.ink).apply { setPadding(0, ui.dp(14), 0, 0); setTextIsSelectable(true) })
+        if (p.code.isNotEmpty()) col.addView(ui.button("Скопіювати код ${p.code}") { copy(p.code) }, ui.lp(t = 18))
+        val row = ui.hbox()
+        row.addView(ui.button("Поділитися", false) {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, p.text), "Поділитися"))
+        }, ui.lp(0, ui.WRAP, r = 5, weight = 1f))
+        row.addView(ui.button("Видалити", false) { promoRepo.remove(p.id); dlg.dismiss(); show(1) }, ui.lp(0, ui.WRAP, l = 5, weight = 1f))
+        col.addView(row, ui.lp(t = 10))
+        dlg.setContentView(ScrollView(this).apply { addView(col) })
+        dlg.show()
+    }
+
     // ---------- Мій список ----------
 
     private fun watchPage(): View {
@@ -391,7 +509,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(header("Мій список", "Сповіщу, коли з'явиться знижка"))
         col.addView(searchField("Додати: кава, памперси, сир…", "", {}, { w ->
             if (w.trim().length < 2) return@searchField
-            repo.addWatch(w); show(1)
+            repo.addWatch(w); show(2)
         }), ui.lp(l = 18, r = 18, b = 6))
 
         val words = repo.watch()
@@ -412,7 +530,7 @@ class MainActivity : AppCompatActivity() {
                 top.addView(t, ui.lp(0, ui.WRAP, weight = 1f))
                 top.addView(FrameLayout(this).apply {
                     addView(ui.icon(R.drawable.ic_trash, ui.ink3, 19), FrameLayout.LayoutParams(ui.dp(19), ui.dp(19), Gravity.CENTER))
-                    setOnClickListener { repo.removeWatch(w); show(1) }
+                    setOnClickListener { repo.removeWatch(w); show(2) }
                 }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
                 card.addView(top)
                 list.take(3).forEach { d ->
@@ -475,7 +593,7 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val col = ui.vbox().apply { setPadding(0, 0, 0, ui.dp(24)) }
         scroll.addView(col)
-        col.addView(header("Налаштування", null))
+        col.addView(header("Налаштування", null, ui.roundButton(R.drawable.ic_close) { show(0) }))
 
         col.addView(ui.section("Перевірка"))
         col.addView(ui.group(listOf(
@@ -484,7 +602,7 @@ class MainActivity : AppCompatActivity() {
         )), ui.lp(l = 16, r = 16))
         val hours = listOf(3, 6, 12, 24)
         col.addView(ui.seg(hours.map { "$it год" }, hours.indexOf(prefs.hours).coerceAtLeast(0)) {
-            prefs.hours = hours[it]; CheckWorker.schedule(this); show(3)
+            prefs.hours = hours[it]; CheckWorker.schedule(this); show(4)
         }, ui.lp(l = 16, r = 16, t = 10))
 
         col.addView(ui.section("Сповіщення"))
@@ -493,8 +611,15 @@ class MainActivity : AppCompatActivity() {
             ui.row("Великі знижки", "Нові товари зі знижкою від ${prefs.bigPercent}%", right = ui.switch(prefs.notifyBig) { prefs.notifyBig = it }),
         )), ui.lp(l = 16, r = 16))
         val ps = listOf(30, 40, 50, 70)
-        col.addView(ui.seg(ps.map { "від $it%" }, ps.indexOf(prefs.bigPercent).coerceAtLeast(0)) { prefs.bigPercent = ps[it]; show(3) },
+        col.addView(ui.seg(ps.map { "від $it%" }, ps.indexOf(prefs.bigPercent).coerceAtLeast(0)) { prefs.bigPercent = ps[it]; show(4) },
             ui.lp(l = 16, r = 16, t = 10))
+
+        col.addView(ui.section("Розсилки"))
+        col.addView(ui.group(listOf(
+            ui.row("Сповіщення всіх застосунків", "Не лише месенджерів: акції з застосунків магазинів, банків",
+                right = ui.switch(prefs.readAllApps) { prefs.readAllApps = it }),
+            ui.row("Доступ до SMS і сповіщень", null, right = ui.value(if (PromoRepo.smsAllowed(this) && PromoRepo.listenerAllowed(this)) "є" else "налаштувати")) { show(1) },
+        )), ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Магазини"))
         col.addView(ui.group(Chains.withData.map { c ->
@@ -504,12 +629,12 @@ class MainActivity : AppCompatActivity() {
         col.addView(ui.section("Ціни Сільпо за магазином"))
         col.addView(ui.group(Chains.silpoBranches.map { (id, addr) ->
             ui.row(addr, null, right = if (id == prefs.silpoBranch) ui.icon(R.drawable.ic_check, ui.accent, 20) else null) {
-                if (prefs.silpoBranch != id) { prefs.silpoBranch = id; show(3); refresh() }
+                if (prefs.silpoBranch != id) { prefs.silpoBranch = id; show(4); refresh() }
             }
         }), ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Обсяг завантаження"))
-        col.addView(ui.seg(listOf("Швидко", "Звичайно", "Усе"), prefs.depth) { prefs.depth = it; show(3) }, ui.lp(l = 16, r = 16))
+        col.addView(ui.seg(listOf("Швидко", "Звичайно", "Усе"), prefs.depth) { prefs.depth = it; show(4) }, ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Тема"))
         col.addView(ui.seg(listOf("Як у системі", "Світла", "Темна"), prefs.theme) {

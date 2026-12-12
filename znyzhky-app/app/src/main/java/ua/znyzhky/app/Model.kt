@@ -42,6 +42,8 @@ object Chains {
     const val METRO = "metro"
     const val TAVRIA = "tavriav"
     const val WINETIME = "winetime"
+    const val AVRORA = "avrora"
+    const val EPICENTR = "epicentr"
 
     /** Мережі, з яких програма сама завантажує акції. */
     val withData = listOf(
@@ -50,14 +52,14 @@ object Chains {
         Chain(METRO, "Metro", "Гіпермаркет", listOf("вул. Вовчинецька, 225-М"), "https://metro.zakaz.ua/uk/promotions/"),
         Chain(TAVRIA, "Таврія В", "Супермаркет", listOf("вул. Княгинин, 44"), "https://tavriav.zakaz.ua/uk/promotions/"),
         Chain(WINETIME, "WineTime", "Напої та делікатеси", listOf("вул. Бельведерська, 27Б"), "https://winetime.zakaz.ua/uk/promotions/"),
+        Chain(AVRORA, "Аврора", "Все для дому, дрібниці", listOf("Акції однакові для всіх магазинів мережі"), "https://avrora.ua/vsi-tovary/?features_hash=92-Y"),
+        Chain(EPICENTR, "Епіцентр", "Дім, ремонт, техніка, одяг", listOf("Чесна вигода та уцінка"), "https://epicentrk.ua/ua/actions/"),
     )
 
     /** Інші магазини, що є в місті: відкриваємо їхні сторінки розпродажів. */
     val links = listOf(
         Chain("eva", "EVA", "Косметика, побут", emptyList(), "https://eva.ua/ua/promotion/"),
         Chain("watsons", "Watsons", "Косметика, аптека", emptyList(), "https://www.watsons.ua/uk/promotions"),
-        Chain("avrora", "Аврора", "Все для дому", emptyList(), "https://avrora.ua/"),
-        Chain("epicentr", "Епіцентр", "Дім, ремонт, техніка", emptyList(), "https://epicentrk.ua/ua/actions/"),
         Chain("jysk", "JYSK", "Меблі, текстиль", emptyList(), "https://jysk.ua/"),
         Chain("comfy", "Comfy", "Техніка", emptyList(), "https://comfy.ua/ua/promo/"),
         Chain("foxtrot", "Фокстрот", "Техніка", emptyList(), "https://www.foxtrot.com.ua/uk/actions"),
@@ -87,12 +89,14 @@ object Cats {
     const val GROCERY = "grocery"; const val SWEETS = "sweets"; const val DRINKS = "drinks"; const val ALCO = "alco"
     const val FROZEN = "frozen"; const val HOUSE = "house"; const val CARE = "care"; const val KIDS = "kids"
     const val PETS = "pets"; const val HOME = "home"; const val OTHER = "other"
+    const val CLOTHES = "clothes"; const val TECH = "tech"; const val TOYS = "toys"; const val REPAIR = "repair"
 
     val all = listOf(
         MEAT to "М'ясо й риба", DAIRY to "Молочне", VEG to "Овочі й фрукти", BAKERY to "Хліб",
         GROCERY to "Бакалія", SWEETS to "Солодке й снеки", DRINKS to "Напої", ALCO to "Алкоголь",
         FROZEN to "Заморожене", HOUSE to "Побутова хімія", CARE to "Гігієна й краса", KIDS to "Дитяче",
-        PETS to "Тваринам", HOME to "Дім і кухня", OTHER to "Інше",
+        PETS to "Тваринам", HOME to "Дім і кухня", CLOTHES to "Одяг і взуття", TECH to "Техніка",
+        TOYS to "Іграшки", REPAIR to "Ремонт і сад", OTHER to "Інше",
     )
 
     fun name(key: String) = all.firstOrNull { it.first == key }?.second ?: "Інше"
@@ -107,6 +111,15 @@ object Cats {
             "освіжувач", "household", "капсули для", "губк", "серветки вологі", "пакети для сміття"),
         CARE to listOf("hygiene", "гігієн", "шампун", "зубна паста", "зубн", "дезодорант", "антиперспір", "гель для душу", " мило",
             "крем для", "бритв", "прокладк", "тампон", "туалетний папір", "косметик", "personal", "лосьйон", "маска для", "піна для гоління", "гель для гоління", "зубна щітк", "крем ", "парфум", "туалетна вода"),
+        CLOTHES to listOf("футболк", "сорочк", "светр", "куртк", "пальт", "джинс", "штани", "брюки", "сукн", "спідниц", "худі",
+            "кофт", "шкарпет", "колготи", "білизн", "піжам", "халат", "шапк", "рукавич", "шарф", "кросівк", "черевик", "чобот",
+            "взутт", "капці", "тапоч", "туфл", "кеди", "сандал", "одяг", "легінс", "жилет", "пуховик", "odyah", "vzuttya"),
+        TOYS to listOf("іграшк", "конструктор", "lego", "лялька", "пазл", "настільна гра", "машинка", "м'яка іграш"),
+        TECH to listOf("смартфон", "телевізор", "ноутбук", "навушник", "пилосос", "праск", "чайник електр", "мультиварк",
+            "блендер", "міксер", "холодильник", "пральна машин", "мікрохвильов", "фен ", "кавоварк", "зарядн", "павербанк",
+            "павер банк", "power bank", "кабель", "колонка", "роутер", "монітор", "клавіатур", "мишка", "обігрівач", "електро"),
+        REPAIR to listOf("фарба", "ґрунтовк", "грунтовк", "шпакл", "клей", "плитк", "ламінат", "шуруп", "дриль", "шуруповерт",
+            "інструмент", "лопат", "насінн", "добрив", "змішувач", "унітаз", "раковин", "шпалер", "цемент", "герметик", "розетк", "вимикач"),
         FROZEN to listOf("frozen", "заморож", "морозиво", "пельмен", "вареник"),
         MEAT to listOf("meat", "м'яс", "м’яс", "chicken", " кур", "курк", "курч", "курин", "куряч", "свин", "ялович", "індич", "фарш", "ковбас", "сосис", "сардель",
             "шинк", "бекон", "fish", "риба", "лосос", "оселед", "скумбр", "тунець", "креветк", "форел", "кальмар", "мідії", "ікра", "хек", "мінтай", "дорадо", "сибас", "краб", "seafood", "філе", "стегн", "крила"),
