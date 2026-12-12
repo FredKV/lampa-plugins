@@ -134,7 +134,12 @@ object Notify {
 object Fmt {
     fun money(v: Double): String {
         val s = if (v >= 1000) String.format(java.util.Locale.US, "%,.0f", v).replace(',', ' ') else String.format(java.util.Locale.US, "%.2f", v).replace('.', ',')
-        return "$s ₴"
+        return "${s.removeSuffix(",00")} ₴"
+    }
+    /** 1 знижка, 2 знижки, 5 знижок. */
+    fun plural(n: Int, one: String, few: String, many: String): String {
+        val a = n % 100; val b = n % 10
+        return if (a in 11..14) many else when (b) { 1 -> one; in 2..4 -> few; else -> many }
     }
     fun moneyShort(v: Double) = if (v % 1.0 == 0.0) "${v.toInt()} ₴" else money(v)
 }

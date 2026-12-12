@@ -51,4 +51,8 @@ class Shots {
     @Test fun stores() = shot(3, "4_stores")
     @Test fun settings() = shot(4, "5_settings")
     @Config(qualifiers = "w411dp-h914dp-night-xxhdpi") @Test fun dealsDark() = shot(0, "6_deals_dark")
+    @Config(qualifiers = "w411dp-h914dp-night-xxhdpi") @Test fun promosDark() = shot(1, "7_promos_dark")
+    @Config(qualifiers = "w411dp-h914dp-night-xxhdpi") @Test fun watchDark() = shot(2, "8_watch_dark")
+    @Config(qualifiers = "w411dp-h914dp-night-xxhdpi") @Test fun storesDark() = shot(3, "9_stores_dark")
+    @Config(qualifiers = "w411dp-h2400dp-night-xxhdpi") @Test fun settingsDark() = shot(4, "10_settings_dark")
 }

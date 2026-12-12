@@ -20,6 +20,8 @@ class Prefs(ctx: Context) {
     var depth: Int get() = p.getInt("depth", 1); set(v) = p.edit().putInt("depth", v).apply()
     var readAllApps: Boolean get() = p.getBoolean("allapps", true); set(v) = p.edit().putBoolean("allapps", v).apply()
     var theme: Int get() = p.getInt("theme", 0); set(v) = p.edit().putInt("theme", v).apply()
+    /** Колір акценту: graphite, steel, sand. */
+    var accent: String get() = p.getString("accent", "graphite")!!; set(v) = p.edit().putString("accent", v).apply()
 
     fun enabled(chain: String) = p.getBoolean("on_$chain", true)
     fun setEnabled(chain: String, on: Boolean) = p.edit().putBoolean("on_$chain", on).apply()
