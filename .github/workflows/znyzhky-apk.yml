@@ -1,0 +1,43 @@
+name: Znyzhky APK
+
+on:
+  push:
+    paths:
+      - "znyzhky-app/**"
+      - ".github/workflows/znyzhky-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: znyzhky-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Test and build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Znyzhky.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Znyzhky-apk
+          path: znyzhky-app/Znyzhky.apk
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: znyzhky-latest
+          name: "Знижки ІФ — остання збірка"
+          body: |
+            Завантажте **Znyzhky.apk** на телефон і встановіть.
+            Збірка №${{ github.run_number }}, коміт ${{ github.sha }}.
+          files: znyzhky-app/Znyzhky.apk
+          make_latest: false

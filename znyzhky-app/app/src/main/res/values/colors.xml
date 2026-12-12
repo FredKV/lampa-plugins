@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F3F4F3</color>
+    <color name="bg_top">#F3F4F3</color>
+    <color name="bg_bottom">#F3F4F3</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#1D2321</color>
+    <color name="ink2">#59605D</color>
+    <color name="ink3">#8B918E</color>
+    <color name="on_ink">#FFFFFF</color>
+    <color name="line">#EEF0EE</color>
+    <color name="box">#D9DEDB</color>
+    <color name="chip">#ECEFED</color>
+    <color name="nav">#FBFBFA</color>
+    <color name="accent">#1D2321</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="accent_soft">#E6E8E7</color>
+    <color name="accent_ink">#1D2321</color>
+    <color name="red">#A2362B</color>
+    <color name="red_bg">#F8E4E1</color>
+    <color name="amber">#8A5A12</color>
+    <color name="amber_bg">#F6EDDC</color>
+    <color name="blue">#384A7A</color>
+    <color name="blue_bg">#E6EAF3</color>
+    <color name="green">#2F6A48</color>
+    <color name="green_bg">#E2EFE7</color>
+    <color name="gray">#6D7471</color>
+    <color name="gray_bg">#EEF0EF</color>
+    <color name="icon_bg">#2F4A3D</color>
+    <color name="icon_bg_dark">#121614</color>
+    <color name="icon_bg_light">#EEF2EF</color>
+    <color name="mark">#FFE7A3</color>
+    <color name="claude">#D97757</color>
+    <color name="sale">#D93B30</color>
+    <color name="on_sale">#FFFFFF</color>
+    <color name="img_bg">#FFFFFF</color>
+</resources>
