@@ -1,7 +1,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Тонкий геометричний «%»: координати в квадраті 100×100, видима зона — коло Ø72 -->
+    <!-- «%» у заокругленій рамці: координати в квадраті 100×100, видима зона — коло Ø72 -->
     <group android:translateX="18" android:translateY="18" android:scaleX="0.72" android:scaleY="0.72">
-        <path android:fillColor="#00000000" android:strokeColor="#FFE4E7E6" android:strokeWidth="4" android:strokeLineCap="round"
-            android:pathData="M37 30a7 7 0 1 1 0 14a7 7 0 1 1 0 -14z M63 56a7 7 0 1 1 0 14a7 7 0 1 1 0 -14z M66 32L34 68"/>
+        <path android:fillColor="#00000000" android:strokeColor="#FFE4E7E6" android:strokeWidth="3.5"
+            android:pathData="M39 25H61A14 14 0 0 1 75 39V61A14 14 0 0 1 61 75H39A14 14 0 0 1 25 61V39A14 14 0 0 1 39 25Z"/>
+        <path android:fillColor="#00000000" android:strokeColor="#FFE4E7E6" android:strokeWidth="3.3" android:strokeLineCap="round"
+            android:pathData="M43.4 40.1a3.3 3.3 0 1 1 0 6.6a3.3 3.3 0 1 1 0 -6.6z M56.6 53.3a3.3 3.3 0 1 1 0 6.6a3.3 3.3 0 1 1 0 -6.6z M57.7 41.2L42.3 58.8"/>
     </group>
 </vector>

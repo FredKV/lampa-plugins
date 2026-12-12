@@ -35,7 +35,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: znyzhky-latest
-          name: "Цінник — остання збірка"
+          name: "Шопознижка — остання збірка"
           body: |
             Завантажте **Znyzhky.apk** на телефон і встановіть.
             Збірка №${{ github.run_number }}, коміт ${{ github.sha }}.
