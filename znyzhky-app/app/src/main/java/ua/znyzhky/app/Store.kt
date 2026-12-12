@@ -49,6 +49,20 @@ class Repo(private val ctx: Context) {
     fun addWatch(word: String) { val w = word.trim(); if (w.length >= 2 && watch().none { it.equals(w, true) }) setWatch(watch() + w) }
     fun removeWatch(word: String) = setWatch(watch().filterNot { it == word })
 
+    private val chanFile = File(ctx.filesDir, "channels.json")
+    fun myChannels(): List<StoreChannel> = try {
+        if (!chanFile.exists()) emptyList() else JSONArray(chanFile.readText()).let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.map { StoreChannel(it.getString("s"), it.getString("k"), it.getString("u")) }
+        }
+    } catch (_: Exception) { emptyList() }
+    private fun saveChannels(l: List<StoreChannel>) =
+        chanFile.writeText(JSONArray().apply { l.forEach { put(JSONObject().put("s", it.store).put("k", it.kind).put("u", it.url)) } }.toString())
+    fun addChannel(store: String, url: String) {
+        val u = url.trim().let { if (it.startsWith("http")) it else "https://$it" }
+        saveChannels(myChannels() + StoreChannel(store.trim(), Channels.kindOf(u), u))
+    }
+    fun removeChannel(c: StoreChannel) = saveChannels(myChannels().filterNot { it == c })
+
     fun favorites(): Map<String, Deal> = try {
         if (favFile.exists()) Deal.listFromJson(JSONArray(favFile.readText())).associateBy { it.id } else emptyMap()
     } catch (_: Exception) { emptyMap() }

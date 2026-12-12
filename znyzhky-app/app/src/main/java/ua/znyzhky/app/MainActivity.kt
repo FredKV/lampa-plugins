@@ -572,6 +572,27 @@ class MainActivity : AppCompatActivity() {
         val col = ui.vbox().apply { setPadding(0, 0, 0, ui.dp(24)) }
         scroll.addView(col)
         col.addView(header("Магазини", "Івано-Франківськ"))
+        col.addView(ui.section("Канали магазинів"))
+        col.addView(ui.text("Підпишіться — акції з каналів з'являться в «Розсилках»", 12.5, ui.ink3)
+            .apply { setPadding(ui.dp(22), 0, ui.dp(22), ui.dp(8)) })
+        val chRows = ArrayList<View>()
+        Channels.official.forEach { c ->
+            chRows += ui.row(c.store, c.kind, right = ui.value("Підписатися")) { openUrl(c.url) }
+        }
+        repo.myChannels().forEach { c ->
+            chRows += ui.row(c.store, c.kind + " · додано вами", right = ui.value("Відкрити")) { openUrl(c.url) }.apply {
+                setOnLongClickListener {
+                    androidx.appcompat.app.AlertDialog.Builder(this@MainActivity).setTitle("Видалити «${c.store}»?")
+                        .setPositiveButton("Видалити") { _, _ -> repo.removeChannel(c); show(3) }
+                        .setNegativeButton("Скасувати", null).show()
+                    true
+                }
+            }
+        }
+        chRows += ui.row("Додати канал", "Посилання на Telegram або Viber магазину",
+            left = ui.icon(R.drawable.ic_plus, ui.ink, 20), titleColor = ui.ink) { addChannelDialog() }
+        col.addView(ui.group(chRows), ui.lp(l = 16, r = 16))
+
         col.addView(ui.section("Акції в програмі"))
         val counts = deals.groupingBy { it.chain }.eachCount()
         col.addView(ui.group(Chains.withData.map { c ->
@@ -585,6 +606,23 @@ class MainActivity : AppCompatActivity() {
             ui.row(c.name, c.kind, right = ui.icon(R.drawable.ic_external, ui.ink3, 18)) { openUrl(c.site) }
         }), ui.lp(l = 16, r = 16))
         return scroll
+    }
+
+    private fun addChannelDialog() {
+        val box = ui.vbox().apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0) }
+        fun field(h: String) = EditText(this).apply {
+            hint = h; isSingleLine = true; typeface = ui.regular; textSize = 15f
+            setTextColor(ui.ink); setHintTextColor(ui.ink3)
+        }
+        val name = field("Магазин, напр. EVA")
+        val link = field("Посилання: t.me/… або invite.viber.com/…").apply { inputType = InputType.TYPE_TEXT_VARIATION_URI }
+        box.addView(name); box.addView(link)
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Новий канал").setView(box)
+            .setPositiveButton("Додати") { _, _ ->
+                val n = name.text.toString().trim(); val u = link.text.toString().trim()
+                if (n.isNotEmpty() && u.contains('.')) { repo.addChannel(n, u); show(3) } else toast("Вкажіть назву й посилання")
+            }
+            .setNegativeButton("Скасувати", null).show()
     }
 
     // ---------- Налаштування ----------

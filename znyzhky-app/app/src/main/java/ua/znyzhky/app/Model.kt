@@ -60,7 +60,7 @@ object Chains {
     val links = listOf(
         Chain("eva", "EVA", "Косметика, побут", emptyList(), "https://eva.ua/ua/promotion/"),
         Chain("watsons", "Watsons", "Косметика, аптека", emptyList(), "https://www.watsons.ua/uk/promotions"),
-        Chain("jysk", "JYSK", "Меблі, текстиль", emptyList(), "https://jysk.ua/"),
+        Chain("jysk", "JYSK", "Меблі, текстиль", emptyList(), "https://jysk.ua/aktsiya"),
         Chain("comfy", "Comfy", "Техніка", emptyList(), "https://comfy.ua/ua/promo/"),
         Chain("foxtrot", "Фокстрот", "Техніка", emptyList(), "https://www.foxtrot.com.ua/uk/actions"),
         Chain("rozetka", "Rozetka", "Все", emptyList(), "https://rozetka.com.ua/ua/promo/"),
@@ -81,6 +81,32 @@ object Chains {
 
     /** id магазинів zakaz.ua в Івано-Франківську. */
     val zakazStores = mapOf(METRO to "48215627", TAVRIA to "482211004", WINETIME to "482550003")
+}
+
+/** Офіційні канали магазинів (посилання взяті з їхніх сайтів). */
+data class StoreChannel(val store: String, val kind: String, val url: String)
+
+object Channels {
+    val official = listOf(
+        StoreChannel("Аврора", "Telegram", "https://t.me/Avroraua"),
+        StoreChannel("Аврора", "Viber", "https://invite.viber.com/?g2=AQANNWf1szIUrU7N0%2B3q7jrf1CbtWxJEn%2FyE8kQukVNn9mzVglYNZs%2BctMuOws8p&lang=uk"),
+        StoreChannel("Епіцентр", "Telegram", "https://telegram.me/epicentrk_sale"),
+        StoreChannel("Епіцентр", "Viber", "https://invite.viber.com/?g2=AQBQ%2FgIlaFQqO0lgRS8NfMK%2BvhbcikFfRDVIix6ws0TPNyLwFG39ZGe5odZWx8%2Ft&lang=uk"),
+        StoreChannel("JYSK", "Telegram", "https://t.me/JYSK_ua"),
+        StoreChannel("АТБ", "Telegram-бот", "https://t.me/atb_market_bot"),
+    )
+
+    /** Тип каналу за посиланням. */
+    fun kindOf(url: String): String {
+        val u = url.lowercase()
+        return when {
+            "viber" in u || "vb.me" in u -> "Viber"
+            "t.me" in u || "telegram" in u -> "Telegram"
+            "instagram" in u -> "Instagram"
+            "facebook" in u || "fb.com" in u -> "Facebook"
+            else -> "Посилання"
+        }
+    }
 }
 
 /** Категорії товарів. */
