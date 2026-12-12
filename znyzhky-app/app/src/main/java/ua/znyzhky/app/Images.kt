@@ -22,19 +22,31 @@ object Images {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val limit = Semaphore(6)
+    private val limit = Semaphore(8)
+    /** Хости, що віддають не картинку (захист від ботів): більше не смикаємо їх у цій сесії. */
+    private val badHosts = java.util.concurrent.ConcurrentHashMap<String, Int>()
     var cacheDir: File? = null
+
+    private fun host(url: String) = runCatching { URL(url).host }.getOrDefault("")
+    fun blocked(url: String) = (badHosts[host(url)] ?: 0) >= 3
 
     private fun key(url: String) = MessageDigest.getInstance("MD5").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    fun load(view: ImageView, url: String, size: Int) {
+    /** [done] отримує true, коли фото показано, і false, коли його нема. */
+    fun load(view: ImageView, url: String, size: Int, done: (Boolean) -> Unit = {}) {
         view.tag = url
         view.setImageDrawable(null)
-        if (url.isBlank()) return
-        mem.get(url)?.let { view.setImageBitmap(it); return }
+        if (url.isBlank() || blocked(url)) { done(false); return }
+        mem.get(url)?.let { view.setImageBitmap(it); done(true); return }
         scope.launch {
-            val bmp = withContext(Dispatchers.IO) { limit.withPermit { fetch(url, size) } }
-            if (bmp != null) { mem.put(url, bmp); if (view.tag == url) view.setImageBitmap(bmp) }
+            val bmp = withContext(Dispatchers.IO) {
+                limit.withPermit {
+                    // картка вже показує інший товар (швидке гортання) — не вантажимо даремно
+                    if (view.tag != url) null else fetch(url, size)
+                }
+            }
+            if (view.tag != url) return@launch
+            if (bmp != null) { mem.put(url, bmp); view.setImageBitmap(bmp); done(true) } else done(false)
         }
     }
 
@@ -47,7 +59,10 @@ object Images {
             c.connectTimeout = 10000; c.readTimeout = 15000
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
             try {
-                if (c.responseCode != 200) return null
+                val ok = c.responseCode == 200 && (c.contentType ?: "image").startsWith("image")
+                val h = host(url)
+                if (!ok) { badHosts.merge(h, 1, Int::plus); return null }
+                badHosts.remove(h)
                 val tmp = File(dir, f.name + ".tmp")
                 c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
                 tmp.renameTo(f)

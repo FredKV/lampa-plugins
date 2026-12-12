@@ -205,7 +205,8 @@ object Sources {
             val price = num(Regex("""sec_discounted_price_$id" class="[^"]*">([\d\s.,\u00a0]+)<""").find(a)?.groupValues?.get(1)) ?: continue
             if (old <= price || price <= 0) continue
             val title = unescape(link.groupValues[2]).trim()
-            val img = Regex("""id="det_img_$id"[^>]*data-src="([^"]+)"""").find(html)?.groupValues?.get(1).orEmpty()
+            val tag = Regex("""id="det_img_$id"[^>]*>""").find(html)?.value.orEmpty()
+            val img = (Regex("""data-src="([^"]+)"""").find(tag) ?: Regex("""\ssrc="(https[^"]+)"""").find(tag))?.groupValues?.get(1).orEmpty()
             list += Deal("avrora:$id", Chains.AVRORA, title, price, old, "шт", "", img, link.groupValues[1], Cats.classify(title))
         }
         return list

@@ -851,9 +851,14 @@ class DealCard(private val ui: Ui, private val repo: Repo, private val onClick: 
     private val old = ui.text("", 12, ui.ink3).apply { paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG }
     private val title = ui.text("", 13, ui.ink, lineMult = 1.3f).apply { maxLines = 2; minLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val meta = ui.text("", 12, ui.ink3).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    /** Заглушка, поки фото вантажиться або коли магазин його не віддає. */
+    private val noPhoto = ui.text("", 14, ui.onImg, ui.head, lineMult = 1.25f).apply {
+        gravity = Gravity.CENTER; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
+    }
 
     init {
         val tile = SquareFrame(ui.ctx).apply { background = ui.round(ui.c(R.color.img_bg), 18) }
+        tile.addView(noPhoto, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH).apply { val m = ui.dp(14); setMargins(m, ui.dp(44), m, m) })
         tile.addView(img, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH).apply { val m = ui.dp(22); setMargins(m, m, m, m) })
         tile.addView(badge, FrameLayout.LayoutParams(ui.WRAP, ui.WRAP).apply { setMargins(ui.dp(8), ui.dp(8), 0, 0) })
         tile.addView(heart, FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.END or Gravity.TOP).apply { setMargins(0, ui.dp(2), ui.dp(2), 0) })
@@ -874,7 +879,9 @@ class DealCard(private val ui: Ui, private val repo: Repo, private val onClick: 
         meta.text = if (ended) "${Chains.name(d.chain)} · закінчилась"
             else listOf(Chains.name(d.chain), d.until).filter { it.isNotBlank() }.joinToString(" · ")
         root.alpha = if (ended) 0.55f else 1f
-        Images.load(img, d.image, 300)
+        noPhoto.text = d.title
+        noPhoto.visibility = View.GONE
+        Images.load(img, d.image, 300) { ok -> noPhoto.visibility = if (ok) View.GONE else View.VISIBLE }
         fun paintHeart() {
             val fav = repo.favorites().containsKey(d.id)
             heart.setImageResource(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart)
