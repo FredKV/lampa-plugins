@@ -53,6 +53,8 @@ class MainActivity : AppCompatActivity() {
     private var deals: List<Deal> = emptyList()
     private var loading = false
     private var progressText = ""
+    private var progressDone = 0
+    private var progressTotal = 0
 
     // Фільтри стрічки
     private var query = ""
@@ -164,12 +166,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         if (loading) return
-        loading = true; progressText = "Оновлення…"
+        loading = true; progressText = "Оновлення…"; progressDone = 0; progressTotal = 0
         if (tab == 0) updateStatus()
         lifecycleScope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
-                    repo.refresh(prefs) { name -> runOnUiThread { progressText = "Оновлення: $name…"; if (tab == 0) updateStatus() } }
+                    repo.refresh(prefs) { done, total, pending ->
+                        runOnUiThread {
+                            progressDone = done; progressTotal = total
+                            progressText = if (pending.isEmpty()) "Зберігаю…" else "Оновлення $done з $total · ${pending.joinToString(", ")}"
+                            if (tab == 0) updateStatus()
+                        }
+                    }
                 } catch (e: Exception) { null }
             }
             loading = false
@@ -197,9 +205,18 @@ class MainActivity : AppCompatActivity() {
         return "$n ${Fmt.plural(n, "знижка", "знижки", "знижок")} · $time"
     }
 
+    private var progressBar: com.google.android.material.progressindicator.LinearProgressIndicator? = null
+
     private fun updateStatus() {
         statusView?.text = statusLine()
-        swipe?.isRefreshing = loading
+        progressBar?.let { b ->
+            b.visibility = if (loading) View.VISIBLE else View.GONE
+            if (loading) {
+                // Невелика частка одразу, щоб було видно, що процес пішов.
+                val pct = if (progressTotal == 0) 3 else (3 + 97 * progressDone / progressTotal)
+                b.setProgressCompat(pct, true)
+            }
+        }
     }
 
     // ---------- Загальні елементи ----------
@@ -312,8 +329,7 @@ class MainActivity : AppCompatActivity() {
             setColorSchemeColors(ui.onAccent)
             setProgressBackgroundColorSchemeColor(ui.accent)
             addView(list)
-            setOnRefreshListener { refresh() }
-            isRefreshing = loading
+            setOnRefreshListener { isRefreshing = false; refresh() }
         }
         col.addView(swipe, ui.lp(h = 0, weight = 1f))
         return col
@@ -362,6 +378,13 @@ class MainActivity : AppCompatActivity() {
         }
         line.addView(sortBtn)
         box.addView(line)
+        progressBar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+            trackCornerRadius = ui.dp(2); trackThickness = ui.dp(4)
+            setIndicatorColor(ui.accent); trackColor = ui.chip
+            max = 100
+        }
+        box.addView(progressBar, ui.lp(l = 18, r = 18, b = 8))
+        updateStatus()
         if (deals.isEmpty()) box.addView(ui.text(if (loading) "Завантажую акції…" else "Потягніть униз, щоб оновити", 14, ui.ink2)
             .apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), 0) })
     }

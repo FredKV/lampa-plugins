@@ -85,26 +85,36 @@ class Repo(private val ctx: Context) {
     /**
      * Завантажує всі ввімкнені мережі. Якщо мережа не відповіла — лишаємо її старі дані.
      */
-    fun refresh(prefs: Prefs, progress: (String) -> Unit = {}): Result {
+    /** progress(готово, усього, мережі, що ще вантажаться). Мережі вантажаться одночасно. */
+    fun refresh(prefs: Prefs, progress: (Int, Int, List<String>) -> Unit = { _, _, _ -> }): Result {
         val old = deals()
         val pages = when (prefs.depth) { 0 -> 3; 2 -> 40; else -> 12 }
         val factor = when (prefs.depth) { 0 -> 0.3; 2 -> 3.0; else -> 1.0 }
+        val chains = Chains.withData.filter { prefs.enabled(it.key) }
+        val pending = java.util.Collections.synchronizedList(chains.map { it.name }.toMutableList())
+        var done = 0
+        progress(0, chains.size, pending.toList())
+        val tasks = chains.map { c ->
+            c to Sources.pool.submit<List<Deal>> {
+                try {
+                    val got = when (c.key) {
+                        Chains.SILPO -> Sources.silpo(prefs.silpoBranch, pages)
+                        Chains.ATB -> Sources.atb(pageFactor = factor)
+                        Chains.AVRORA -> Sources.avrora((pages / 2).coerceAtLeast(1))
+                        Chains.EPICENTR -> Sources.epicentr((pages / 2).coerceAtLeast(1))
+                        else -> Sources.zakaz(c.key, pages)
+                    }
+                    if (got.isEmpty()) throw RuntimeException("порожня відповідь")
+                    got
+                } finally {
+                    synchronized(pending) { pending.remove(c.name); done++; progress(done, chains.size, pending.toList()) }
+                }
+            }
+        }
         val all = ArrayList<Deal>()
         val errors = ArrayList<String>()
-        for (c in Chains.withData) {
-            if (!prefs.enabled(c.key)) continue
-            progress(c.name)
-            try {
-                val got = when (c.key) {
-                    Chains.SILPO -> Sources.silpo(prefs.silpoBranch, pages)
-                    Chains.ATB -> Sources.atb(pageFactor = factor)
-                    Chains.AVRORA -> Sources.avrora((pages * 1.5).toInt())
-                    Chains.EPICENTR -> Sources.epicentr((pages / 2).coerceAtLeast(1))
-                    else -> Sources.zakaz(c.key, pages)
-                }
-                if (got.isEmpty()) throw RuntimeException("порожня відповідь")
-                all += got
-            } catch (e: Exception) {
+        for ((c, f) in tasks) {
+            try { all += Sources.await(f) } catch (e: Exception) {
                 errors += c.name
                 all += old.filter { it.chain == c.key }
             }

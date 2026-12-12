@@ -9,6 +9,30 @@ import java.net.URLEncoder
 object Sources {
     private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
+    /** Потоки для паралельних запитів (мережі й сторінки одночасно). */
+    val pool: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newCachedThreadPool()
+    private const val BATCH = 3
+
+    fun <T> await(f: java.util.concurrent.Future<T>): T =
+        try { f.get() } catch (e: java.util.concurrent.ExecutionException) { throw (e.cause ?: e) }
+
+    /**
+     * Сторінки first..last пачками по [BATCH] одночасно. handle(сторінка, текст) повертає false, щоб зупинитись;
+     * текст null — сторінка не завантажилась (крім першої: тоді помилка йде далі).
+     */
+    fun pages(first: Int, last: Int, url: (Int) -> String, fetch: (String) -> String, handle: (Int, String?) -> Boolean) {
+        var p = first
+        while (p <= last) {
+            val batch = (p..minOf(last, p + BATCH - 1)).toList()
+            val futures = batch.map { i -> pool.submit<String> { fetch(url(i)) } }
+            val bodies = futures.mapIndexed { k, f ->
+                try { await(f) } catch (e: Exception) { if (batch[k] == first) throw e else null }
+            }
+            for ((k, i) in batch.withIndex()) if (!handle(i, bodies[k])) { futures.forEach { it.cancel(true) }; return }
+            p += BATCH
+        }
+    }
+
     fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000; c.readTimeout = 30000
@@ -25,13 +49,13 @@ object Sources {
     fun zakaz(chain: String, maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
         val store = Chains.zakazStores[chain] ?: return emptyList()
         val out = ArrayList<Deal>()
-        for (page in 1..maxPages) {
-            val body = fetch("https://stores-api.zakaz.ua/stores/$store/products/filter_by_category/promotions/?per_page=100&page=$page")
+        pages(1, maxPages, { "https://stores-api.zakaz.ua/stores/$store/products/filter_by_category/promotions/?per_page=100&page=$it" }, fetch) { page, body ->
+            if (body == null) return@pages false
             val (deals, total) = parseZakaz(chain, body)
             out += deals
-            if (deals.isEmpty() || page * 100 >= total) break
+            deals.isNotEmpty() && page * 100 < total
         }
-        return out
+        return out.distinctBy { it.id }
     }
 
     fun parseZakaz(chain: String, body: String): Pair<List<Deal>, Int> {
@@ -64,12 +88,13 @@ object Sources {
 
     fun silpo(branch: String, maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
         val out = ArrayList<Deal>()
-        for (page in 0 until maxPages) {
-            val url = "https://sf-ecom-api.silpo.ua/v1/uk/branches/$branch/products?limit=100&offset=${page * 100}" +
-                "&deliveryType=SelfPickup&includeChildCategories=true&sortBy=popularity&sortDirection=desc&inStock=true&mustHavePromotion=true"
-            val (deals, total) = parseSilpo(fetch(url))
+        val url = { page: Int -> "https://sf-ecom-api.silpo.ua/v1/uk/branches/$branch/products?limit=100&offset=${page * 100}" +
+            "&deliveryType=SelfPickup&includeChildCategories=true&sortBy=popularity&sortDirection=desc&inStock=true&mustHavePromotion=true" }
+        pages(0, maxPages - 1, url, fetch) { page, body ->
+            if (body == null) return@pages false
+            val (deals, total) = parseSilpo(body)
             out += deals
-            if ((page + 1) * 100 >= total) break
+            (page + 1) * 100 < total
         }
         return out.distinctBy { it.id }
     }
@@ -104,17 +129,19 @@ object Sources {
     val atbSections = listOf("economy" to 10, "znyzhky" to 10, "sale_tovari" to 8)
 
     fun atb(fetch: (String) -> String = ::get, pageFactor: Double = 1.0): List<Deal> {
-        val out = LinkedHashMap<String, Deal>()
-        for ((section, pages) in atbSections) {
-            val n = (pages * pageFactor).toInt().coerceAtLeast(1)
-            for (page in 1..n) {
-                val html = fetch("https://www.atbmarket.com/promo/$section" + if (page > 1) "?page=$page" else "")
-                val deals = parseAtb(html)
-                if (deals.isEmpty()) break
-                deals.forEach { out.putIfAbsent(it.id, it) }
-                if (!html.contains("page=${page + 1}")) break
+        val sections = atbSections.map { (section, n) ->
+            pool.submit<List<Deal>> {
+                val got = ArrayList<Deal>()
+                pages(1, (n * pageFactor).toInt().coerceAtLeast(1), { page -> "https://www.atbmarket.com/promo/$section" + if (page > 1) "?page=$page" else "" }, fetch) { page, html ->
+                    val deals = if (html == null) emptyList() else parseAtb(html)
+                    got += deals
+                    deals.isNotEmpty() && html!!.contains("page=${page + 1}")
+                }
+                got
             }
         }
+        val out = LinkedHashMap<String, Deal>()
+        sections.forEach { f -> await(f).forEach { out.putIfAbsent(it.id, it) } }
         return out.values.toList()
     }
 
@@ -154,15 +181,14 @@ object Sources {
 
     fun avrora(maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
         val out = LinkedHashMap<String, Deal>()
-        for (page in 1..maxPages) {
-            val url = if (page == 1) "https://avrora.ua/vsi-tovary/?features_hash=92-Y"
-                else "https://avrora.ua/vsi-tovary/page-$page/?features_hash=92-Y"
-            val html = fetch(url)
-            val deals = parseAvrora(html)
-            if (deals.isEmpty()) break
+        // 128 товарів на сторінку замість 48: утричі менше запитів.
+        val url = { page: Int -> if (page == 1) "https://avrora.ua/vsi-tovary/?features_hash=92-Y&items_per_page=128"
+            else "https://avrora.ua/vsi-tovary/page-$page/?features_hash=92-Y&items_per_page=128" }
+        pages(1, maxPages, url, fetch) { page, html ->
+            val deals = if (html == null) emptyList() else parseAvrora(html)
             val before = out.size
             deals.forEach { out.putIfAbsent(it.id, it) }
-            if (out.size == before || !html.contains("page-${page + 1}/")) break
+            deals.isNotEmpty() && out.size > before && html!!.contains("page-${page + 1}/")
         }
         return out.values.toList()
     }
@@ -190,13 +216,19 @@ object Sources {
     val epicentrPages = listOf("chesna-vygoda", "utsenka")
 
     fun epicentr(maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
-        val out = LinkedHashMap<String, Deal>()
-        for (section in epicentrPages) for (page in 1..maxPages) {
-            val html = fetch("https://epicentrk.ua/ua/actions/$section.html" + if (page > 1) "?PAGEN_1=$page" else "")
-            val deals = parseEpicentr(html)
-            if (deals.isEmpty()) break
-            deals.forEach { out.putIfAbsent(it.id, it) }
+        val sections = epicentrPages.map { section ->
+            pool.submit<List<Deal>> {
+                val got = ArrayList<Deal>()
+                pages(1, maxPages, { page -> "https://epicentrk.ua/ua/actions/$section.html" + if (page > 1) "?PAGEN_1=$page" else "" }, fetch) { _, html ->
+                    val deals = if (html == null) emptyList() else parseEpicentr(html)
+                    got += deals
+                    deals.isNotEmpty()
+                }
+                got
+            }
         }
+        val out = LinkedHashMap<String, Deal>()
+        sections.forEach { f -> await(f).forEach { out.putIfAbsent(it.id, it) } }
         return out.values.toList()
     }
 
