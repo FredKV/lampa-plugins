@@ -1876,6 +1876,7 @@ async function pickDate(p, id, v) {
   await p.click('[data-a=spellUndo]');
   ok(await p.evaluate(() => $('#sfName').value === 'Маонез'), '«Повернути» скасовує виправлення');
   ok(await p.evaluate(() => Spell.fix('Записатися до стоматолга').text === 'Записатися до стоматолога' && Spell.fix('Подзвонити Олі').text === 'Подзвонити Олі'), 'відмінки враховуються, імена не чіпаються');
+  ok(await p.evaluate(() => Spell.fix('Кульочки').text === 'Кульочки' && Spell.fix('пакетики кульочки').changes.length === 0 && (S.settings.spellKeep || []).includes('маонез') && Spell.fix('Маонез').text === 'Маонез'), 'не «виправляє» інші слова (кульочки ≠ булочки); після «Повернути» слово більше не чіпає');
   await p.evaluate(() => closeSheet()); await p.waitForTimeout(300);
   await p.evaluate(() => { U.calView = 'week'; go('calendar'); });
   ok(await p.evaluate(() => $$('[data-a=calView]')[0].dataset.v === 'week' && $('[data-a=calView].on').dataset.v === 'week'), 'календар відкривається на тижні, «Тиждень» перший');

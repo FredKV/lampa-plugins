@@ -75,11 +75,12 @@ const Spell = {
   },
   suggest(word, dict) {
     const w = word.toLowerCase().replace(/[ʼ'’]/g, '');
-    if (w.length < 4 || dict.has(w)) return null;
-    const max = w.length >= 8 ? 2 : 1;
+    if (w.length < 5 || dict.has(w) || (S.settings.spellKeep || []).includes(w)) return null;
+    // лише очевидна описка: одна літера, і перша літера та сама (інакше «кульочки» ставали «булочками»)
+    const max = 1;
     let best = null, bestD = max + 1, tie = false;
     for (const c of dict) {
-      if (Math.abs(c.length - w.length) > max) continue;
+      if (Math.abs(c.length - w.length) > max || c[0] !== w[0]) continue;
       const dd = this.dist(w, c, max);
       if (dd < bestD) { best = c; bestD = dd; tie = false; } else if (dd === bestD && c !== best) tie = true;
     }
@@ -107,7 +108,11 @@ document.addEventListener('focusout', e => {
   let hint = el.parentNode.querySelector('.spell-hint');
   if (!hint) { hint = document.createElement('div'); hint.className = 'spell-hint'; el.insertAdjacentElement('afterend', hint); }
   hint.innerHTML = `✏️ Виправлено: ${r.changes.map(([a, b]) => `${esc(a)} → <b>${esc(b)}</b>`).join(', ')} · <button class="link" data-a="spellUndo">Повернути</button>`;
-  hint.__undo = () => { el.value = before; el.dispatchEvent(new Event('input', { bubbles: true })); hint.remove(); };
+  hint.__undo = () => { // «Повернути» — запам'ятати ці слова й більше їх не чіпати
+    const keep = S.settings.spellKeep || (S.settings.spellKeep = []);
+    r.changes.forEach(([a]) => { const k = a.toLowerCase().replace(/[ʼ'’]/g, ''); if (!keep.includes(k)) keep.push(k); });
+    if (keep.length > 500) keep.splice(0, keep.length - 500); save();
+    el.value = before; el.dispatchEvent(new Event('input', { bubbles: true })); hint.remove(); };
 });
 A.spellUndo = (d, btn) => { const h = btn.closest('.spell-hint'); if (h && h.__undo) h.__undo(); };
 // let the system keyboard spell-check too
