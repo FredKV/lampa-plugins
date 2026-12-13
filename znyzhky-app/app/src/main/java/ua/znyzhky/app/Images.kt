@@ -27,6 +27,10 @@ object Images {
     private val badHosts = java.util.concurrent.ConcurrentHashMap<String, Int>()
     var cacheDir: File? = null
 
+    /** Фото, яке не вдалося взяти: пробуємо знову не раніше ніж за 5 хв. */
+    private val failed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun recentlyFailed(url: String) = (failed[url] ?: 0L) > System.currentTimeMillis() - 5 * 60_000
+
     private fun host(url: String) = runCatching { URL(url).host }.getOrDefault("")
     fun blocked(url: String) = (badHosts[host(url)] ?: 0) >= 3
 
@@ -36,7 +40,7 @@ object Images {
     fun load(view: ImageView, url: String, size: Int, done: (Boolean) -> Unit = {}) {
         view.tag = url
         view.setImageDrawable(null)
-        if (url.isBlank() || blocked(url)) { done(false); return }
+        if (url.isBlank() || blocked(url) || recentlyFailed(url)) { done(false); return }
         mem.get(url)?.let { view.setImageBitmap(it); done(true); return }
         scope.launch {
             val bmp = withContext(Dispatchers.IO) {
@@ -59,9 +63,15 @@ object Images {
             c.connectTimeout = 10000; c.readTimeout = 15000
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
             try {
-                val ok = c.responseCode == 200 && (c.contentType ?: "image").startsWith("image")
+                val code = c.responseCode
+                val type = c.contentType ?: "image"
                 val h = host(url)
-                if (!ok) { badHosts.merge(h, 1, Int::plus); return null }
+                if (code != 200 || !type.startsWith("image")) {
+                    failed[url] = System.currentTimeMillis()
+                    // хост блокуємо лише за сторінку захисту від ботів, а не за збій окремого фото
+                    if (code == 403 || type.startsWith("text/html")) badHosts.merge(h, 1, Int::plus)
+                    return null
+                }
                 badHosts.remove(h)
                 val tmp = File(dir, f.name + ".tmp")
                 c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }

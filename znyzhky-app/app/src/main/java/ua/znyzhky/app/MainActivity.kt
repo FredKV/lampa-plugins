@@ -358,7 +358,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var hidden: Set<String> = emptySet()
-    private fun filtered() = Filter.apply(deals.filter { it.id !in hidden }, query, chain, cat, minPercent, sort)
+    private var favIds: Set<String> = emptySet()
+    /** На головній — без прихованих і без тих, що вже в обраному. */
+    private fun filtered(): List<Deal> {
+        favIds = repo.favorites().keys
+        return Filter.apply(deals.filter { it.id !in hidden && it.id !in favIds }, query, chain, cat, minPercent, sort)
+    }
 
     private val sorts = listOf(Filter.SORT_PERCENT to "За відсотком", Filter.SORT_SAVING to "За економією", Filter.SORT_PRICE to "Найдешевші")
 
@@ -520,11 +525,10 @@ class MainActivity : AppCompatActivity() {
                 .setAction("Скасувати") { repo.unhide(d.id); hidden = repo.hidden(); refilter() }
                 .setBackgroundTint(ui.accent).setTextColor(ui.onAccent).setActionTextColor(ui.onAccent).show()
         } else {
-            val was = repo.favorites().containsKey(d.id)
-            repo.addFav(d)
-            adapter.notifyDataSetChanged()
-            Snackbar.make(frame, if (was) "Уже в обраному" else "Додано в обране", Snackbar.LENGTH_SHORT)
-                .setBackgroundTint(ui.accent).setTextColor(ui.onAccent).show()
+            repo.addFav(d); refilter()
+            Snackbar.make(frame, "Додано в обране", Snackbar.LENGTH_LONG)
+                .setAction("Скасувати") { repo.toggleFav(d); refilter() }
+                .setBackgroundTint(ui.accent).setTextColor(ui.onAccent).setActionTextColor(ui.onAccent).show()
         }
     }
 
@@ -563,7 +567,7 @@ class MainActivity : AppCompatActivity() {
         val row = ui.hbox()
         val fav = repo.favorites().containsKey(d.id)
         row.addView(ui.action(if (fav) "В обраному" else "В обране", if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart, false) {
-            repo.toggleFav(d); dlg.dismiss(); toast(if (fav) "Прибрано з обраного" else "Додано в обране"); if (tab == 2) show(2)
+            repo.toggleFav(d); dlg.dismiss(); toast(if (fav) "Прибрано з обраного" else "Додано в обране"); if (tab == 2) show(2) else if (tab == 0) refilter()
         }, ui.lp(0, ui.WRAP, r = 4, weight = 1f))
         row.addView(ui.action("Поділитися", R.drawable.ic_share, false) {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
