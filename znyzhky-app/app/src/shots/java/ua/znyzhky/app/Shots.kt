@@ -61,14 +61,12 @@ class Shots {
     private fun MainActivity.set(field: String, v: Any?) = MainActivity::class.java.getDeclaredField(field).apply { isAccessible = true }.set(this, v)
     private fun MainActivity.call(m: String) = MainActivity::class.java.getDeclaredMethod(m).apply { isAccessible = true }.invoke(this)
 
+    private fun MainActivity.store(k: String) = MainActivity::class.java.getDeclaredMethod("openStore", Chain::class.java)
+        .apply { isAccessible = true }.invoke(this, Chains.withData.first { it.key == k })
     @Test fun filtersActive() = act("11_filters_active") { a -> a.set("chain", Chains.SILPO); a.set("cat", Cats.DAIRY); a.call("refilter") }
     @Test fun filtersSheet() = act("12_filters_sheet") { a -> a.set("chain", Chains.SILPO); a.set("cat", Cats.DAIRY); a.call("refilter"); a.call("openFilters") }
-    @Test fun overlay() = act("13_overlay") { a ->
-        val f = MainActivity::class.java.getDeclaredField("frame").apply { isAccessible = true }.get(a) as android.widget.FrameLayout
-        val pg = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(a) as android.view.View
-        RefreshOverlay(Ui(a), f, pg) {}.update(4, 7, listOf("Metro", "Таврія В"), 2088)
-        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(400))
-    }
+    @Test fun storeSilpo() = act("16_store_silpo") { a -> a.store(Chains.SILPO) }
+    @Test fun storeMetro() = act("17_store_metro") { a -> a.store(Chains.METRO) }
     @Test fun swipes() = act("14_swipes") { a ->
         val ad = MainActivity::class.java.getDeclaredField("adapter").apply { isAccessible = true }.get(a) as DealGridAdapter
         val pg = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(a) as android.view.ViewGroup

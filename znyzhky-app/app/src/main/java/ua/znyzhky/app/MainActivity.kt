@@ -57,7 +57,6 @@ class MainActivity : AppCompatActivity() {
     private var progressDone = 0
     private var progressFound = 0
     private lateinit var frame: FrameLayout
-    private var overlay: RefreshOverlay? = null
     private var progressTotal = 0
 
     // Фільтри стрічки
@@ -109,7 +108,7 @@ class MainActivity : AppCompatActivity() {
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         CheckWorker.schedule(this)
-        if (deals.isEmpty() || System.currentTimeMillis() - prefs.lastUpdate > 3 * 3600_000L) refresh(showOverlay = deals.isEmpty())
+        if (deals.isEmpty() || System.currentTimeMillis() - prefs.lastUpdate > 3 * 3600_000L) refresh()
         lifecycleScope.launch { withContext(Dispatchers.IO) { PromoRepo(this@MainActivity).importSms() } }
     }
 
@@ -170,10 +169,9 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Оновлення ----------
 
-    private fun refresh(showOverlay: Boolean = true) {
+    private fun refresh() {
         if (loading) return
         loading = true; progressText = "Оновлення…"; progressDone = 0; progressTotal = 0; progressFound = 0
-        if (showOverlay) overlay = RefreshOverlay(ui, frame, page) { overlay = null }.also { it.update(0, 0, emptyList(), 0) }
         if (tab == 0) updateStatus()
         lifecycleScope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -181,7 +179,6 @@ class MainActivity : AppCompatActivity() {
                     repo.refresh(prefs) { done, total, pending, found ->
                         runOnUiThread {
                             progressDone = done; progressTotal = total; progressFound = found
-                            overlay?.update(done, total, pending, found)
                             progressText = if (pending.isEmpty()) "Зберігаю…" else "Оновлення $done з $total · ${pending.joinToString(", ")}"
                             if (tab == 0) updateStatus()
                         }
@@ -189,10 +186,9 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) { null }
             }
             loading = false
-            overlay?.close(); overlay = null
             deals = repo.deals()
             withContext(Dispatchers.IO) { Images.trim() }
-            if (r != null) Notify.fresh(this@MainActivity, prefs, repo, r.fresh)
+            if (r != null) Notify.fresh(this@MainActivity, prefs, repo, r.fresh.filter { it.id !in hidden })
             if (r == null || r.errors.isNotEmpty()) toast(if (r == null) "Немає з'єднання" else "Не вдалося оновити: ${r.errors.joinToString(", ")}")
             if (tab in 0..3) show(tab)
         }
@@ -823,10 +819,8 @@ class MainActivity : AppCompatActivity() {
         col.addView(ui.section("В програмі", "${deals.size} ${Fmt.plural(deals.size, "знижка", "знижки", "знижок")}"))
         col.addView(ui.group(Chains.withData.map { c ->
             val n = counts[c.key] ?: 0
-            ui.row(c.name, c.addresses.firstOrNull() ?: c.kind, left = ui.mono(c.name),
-                right = ui.value(if (prefs.enabled(c.key)) "$n" else "вимк.")) {
-                chain = c.key; cat = null; query = ""; minPercent = 0; show(0)
-            }
+            ui.row(c.name, storeAddress(c), left = ui.mono(c.name),
+                right = ui.value(if (prefs.enabled(c.key)) "$n" else "вимк.")) { openStore(c) }
         }), ui.lp(l = 16, r = 16))
 
         return scroll
@@ -897,7 +891,6 @@ class MainActivity : AppCompatActivity() {
         col.addView(storesGroup(), ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Інше"))
-        val branch = Chains.silpoBranches.firstOrNull { it.first == prefs.silpoBranch }?.second ?: ""
         col.addView(ui.group(listOf(
             ui.row("Приховані товари", repo.hidden().size.let { if (it == 0) "Немає. Змахніть картку вліво, щоб сховати" else "$it шт. · торкніться, щоб показати знову" },
                 left = ui.tile(R.drawable.ic_trash), right = if (repo.hidden().isEmpty()) null else ui.value("")) {
@@ -905,7 +898,6 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Показати") { _, _ -> repo.clearHidden(); hidden = emptySet(); refilter(); show(4) }
                     .setNegativeButton("Ні", null).show()
             },
-            ui.row("Сільпо: магазин для цін", branch, left = ui.tile(R.drawable.ic_pin), right = ui.value("")) { pickBranch() },
             ui.field("Скільки акцій завантажувати", ui.seg(listOf("Швидко", "Звичайно", "Повно"), prefs.depth) { prefs.depth = it; show(4) }),
             ui.field("Тема", ui.seg(listOf("Системна", "Світла", "Темна"), prefs.theme) {
                 prefs.theme = it
@@ -956,14 +948,69 @@ class MainActivity : AppCompatActivity() {
         return ui.group(listOf(head)).apply { addView(body) }
     }
 
-    private fun pickBranch() {
-        val list = Chains.silpoBranches
-        val cur = list.indexOfFirst { it.first == prefs.silpoBranch }
-        AlertDialog.Builder(this).setTitle("Відділення Сільпо")
-            .setSingleChoiceItems(list.map { it.second }.toTypedArray(), cur) { d, i ->
-                d.dismiss()
-                if (list[i].first != prefs.silpoBranch) { prefs.silpoBranch = list[i].first; show(4); refresh(showOverlay = false) }
-            }.show()
+    /** Адреса магазину для підпису: для Сільпо — вибране відділення. */
+    private fun storeAddress(c: Chain): String =
+        if (c.key == Chains.SILPO) Chains.silpoBranches.firstOrNull { it.first == prefs.silpoBranch }?.second ?: c.kind
+        else c.addresses.firstOrNull() ?: c.kind
+
+    /** Вікно магазину: показати його знижки, вибрати адресу, увімкнути чи вимкнути. */
+    private fun openStore(c: Chain) {
+        val dlg = BottomSheetDialog(this)
+        val col = ui.vbox().apply {
+            background = ui.round(ui.bg, 28)
+            setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(24))
+        }
+        col.addView(View(this).apply { background = ui.round(ui.c(R.color.box), 2) },
+            LinearLayout.LayoutParams(ui.dp(40), ui.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = ui.dp(16) })
+        val n = deals.count { it.chain == c.key && it.id !in hidden }
+        val head = ui.hbox().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(4), 0, ui.dp(4), 0) }
+        head.addView(ui.mono(c.name), ui.lp(ui.dp(52), ui.dp(52), r = 14))
+        val hc = ui.vbox()
+        hc.addView(ui.text(c.name, 24, ui.ink, ui.head))
+        hc.addView(ui.text("${c.kind} · $n ${Fmt.plural(n, "знижка", "знижки", "знижок")}", 13.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
+        head.addView(hc, ui.lp(0, ui.WRAP, weight = 1f))
+        col.addView(head)
+
+        col.addView(ui.action("Показати знижки", R.drawable.ic_tag) {
+            dlg.dismiss(); chain = c.key; cat = null; query = ""; minPercent = 0; show(0); refilter()
+        }, ui.lp(t = 18))
+
+        if (c.key == Chains.SILPO) {
+            col.addView(ui.text("АДРЕСА ДЛЯ ЦІН", 12, ui.ink3, ui.bold).apply { letterSpacing = 0.12f; setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(4)) })
+            col.addView(ui.text("Ціни й наявність у Сільпо різні в кожному магазині", 13, ui.ink3).apply { setPadding(ui.dp(4), 0, 0, ui.dp(10)) })
+            col.addView(ui.group(Chains.silpoBranches.map { (id, addr) ->
+                val sel = id == prefs.silpoBranch
+                ui.row(addr, null, left = ui.tile(R.drawable.ic_pin),
+                    right = if (sel) ui.icon(R.drawable.ic_check, ui.ink, 20).apply { layoutParams = ui.lp(ui.dp(20), ui.dp(20)) } else null) {
+                    if (!sel) { prefs.silpoBranch = id; dlg.dismiss(); show(3); refresh() }
+                }
+            }))
+        } else {
+            col.addView(ui.text("АДРЕСА", 12, ui.ink3, ui.bold).apply { letterSpacing = 0.12f; setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(10)) })
+            col.addView(ui.group(c.addresses.map { a ->
+                val real = a.startsWith("вул") || a.startsWith("бульв")
+                ui.row(a, if (real) "Відкрити на карті" else null, left = ui.tile(R.drawable.ic_pin),
+                    right = if (real) ui.value("") else null) {
+                    if (real) openUrl("https://www.google.com/maps/search/" + Uri.encode("${c.name} $a Івано-Франківськ"))
+                }
+            }))
+        }
+
+        col.addView(ui.group(listOf(
+            ui.row("Показувати в програмі", null, left = ui.tile(R.drawable.ic_store),
+                right = ui.switch(prefs.enabled(c.key)) { prefs.setEnabled(c.key, it); show(3) }),
+            ui.row("Сайт магазину", null, left = ui.tile(R.drawable.ic_external), right = ui.value("")) { openUrl(c.site) },
+        )), ui.lp(t = 14))
+
+        dlg.setContentView(col)
+        dlg.setOnShowListener {
+            dlg.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let {
+                com.google.android.material.bottomsheet.BottomSheetBehavior.from(it).apply {
+                    state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true
+                }
+            }
+        }
+        dlg.show()
     }
 }
 
