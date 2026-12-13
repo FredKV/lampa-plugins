@@ -105,7 +105,16 @@ class Shots {
             is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
             else -> null }
         val p = find(a.window.decorView)!!
-        PullLayout::class.java.getDeclaredMethod("set", Float::class.java).apply { isAccessible = true }.invoke(p, a.resources.displayMetrics.density * 80f)
+        PullLayout::class.java.getDeclaredMethod("set", Float::class.java).apply { isAccessible = true }.invoke(p, a.resources.displayMetrics.density * 50f)
+    }
+    @Test fun pull2() = act("21_pull_armed") { a ->
+        fun find(v: android.view.View): PullLayout? = when (v) {
+            is PullLayout -> v
+            is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+            else -> null }
+        val p = find(a.window.decorView)!!
+        PullLayout::class.java.getDeclaredField("dragging").apply { isAccessible = true }.set(p, true)
+        PullLayout::class.java.getDeclaredMethod("set", Float::class.java).apply { isAccessible = true }.invoke(p, a.resources.displayMetrics.density * 90f)
     }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")

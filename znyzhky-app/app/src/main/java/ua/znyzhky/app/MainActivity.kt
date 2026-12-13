@@ -383,7 +383,7 @@ class MainActivity : AppCompatActivity() {
 
         col.addView(list, ui.lp(h = 0, weight = 1f))
         col.setBackgroundColor(ui.bg)
-        return PullLayout(ui, col, { list.canScrollVertically(-1) }) { refresh() }
+        return PullLayout(ui, col, { list.canScrollVertically(-1) }, { loading }) { refresh() }
     }
 
     private var hidden: Set<String> = emptySet()
@@ -459,6 +459,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(line)
         progressBar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
             trackCornerRadius = ui.dp(2); trackThickness = ui.dp(4)
+            trackStopIndicatorSize = 0; indicatorTrackGapSize = 0
             setIndicatorColor(ui.accent); trackColor = ui.chip
             max = 100
         }
