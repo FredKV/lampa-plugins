@@ -20,8 +20,8 @@ class Prefs(ctx: Context) {
     var depth: Int get() = p.getInt("depth", 1); set(v) = p.edit().putInt("depth", v).apply()
     var readAllApps: Boolean get() = p.getBoolean("allapps", true); set(v) = p.edit().putBoolean("allapps", v).apply()
     var theme: Int get() = p.getInt("theme", 0); set(v) = p.edit().putInt("theme", v).apply()
-    /** Колір акценту: graphite, steel, sand. */
-    var accent: String get() = p.getString("accent", "graphite")!!; set(v) = p.edit().putString("accent", v).apply()
+    /** Колір акценту: завжди графіт. */
+    val accent: String get() = "graphite"
 
     fun enabled(chain: String) = p.getBoolean("on_$chain", true)
     fun setEnabled(chain: String, on: Boolean) = p.edit().putBoolean("on_$chain", on).apply()
@@ -89,14 +89,15 @@ class Repo(private val ctx: Context) {
      * Завантажує всі ввімкнені мережі. Якщо мережа не відповіла — лишаємо її старі дані.
      */
     /** progress(готово, усього, мережі, що ще вантажаться). Мережі вантажаться одночасно. */
-    fun refresh(prefs: Prefs, progress: (Int, Int, List<String>) -> Unit = { _, _, _ -> }): Result {
+    fun refresh(prefs: Prefs, progress: (Int, Int, List<String>, Int) -> Unit = { _, _, _, _ -> }): Result {
         val old = deals()
         val pages = when (prefs.depth) { 0 -> 3; 2 -> 40; else -> 12 }
         val factor = when (prefs.depth) { 0 -> 0.3; 2 -> 3.0; else -> 1.0 }
         val chains = Chains.withData.filter { prefs.enabled(it.key) }
         val pending = java.util.Collections.synchronizedList(chains.map { it.name }.toMutableList())
         var done = 0
-        progress(0, chains.size, pending.toList())
+        var found = 0
+        progress(0, chains.size, pending.toList(), 0)
         val tasks = chains.map { c ->
             c to Sources.pool.submit<List<Deal>> {
                 try {
@@ -108,9 +109,10 @@ class Repo(private val ctx: Context) {
                         else -> Sources.zakaz(c.key, pages)
                     }
                     if (got.isEmpty()) throw RuntimeException("порожня відповідь")
+                    synchronized(pending) { found += got.size }
                     got
                 } finally {
-                    synchronized(pending) { pending.remove(c.name); done++; progress(done, chains.size, pending.toList()) }
+                    synchronized(pending) { pending.remove(c.name); done++; progress(done, chains.size, pending.toList(), found) }
                 }
             }
         }

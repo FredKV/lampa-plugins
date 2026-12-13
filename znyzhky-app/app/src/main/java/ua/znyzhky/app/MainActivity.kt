@@ -54,6 +54,9 @@ class MainActivity : AppCompatActivity() {
     private var loading = false
     private var progressText = ""
     private var progressDone = 0
+    private var progressFound = 0
+    private lateinit var frame: FrameLayout
+    private var overlay: RefreshOverlay? = null
     private var progressTotal = 0
 
     // Фільтри стрічки
@@ -89,7 +92,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = 1))
         nav = ui.hbox().apply { setBackgroundColor(ui.bg) }
         root.addView(nav, ui.lp())
-        setContentView(root)
+        frame = FrameLayout(this)
+        frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(frame)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, ins ->
             val b = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             page.setPadding(0, b.top, 0, 0)
@@ -103,7 +108,7 @@ class MainActivity : AppCompatActivity() {
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         CheckWorker.schedule(this)
-        if (deals.isEmpty() || System.currentTimeMillis() - prefs.lastUpdate > 3 * 3600_000L) refresh()
+        if (deals.isEmpty() || System.currentTimeMillis() - prefs.lastUpdate > 3 * 3600_000L) refresh(showOverlay = deals.isEmpty())
         lifecycleScope.launch { withContext(Dispatchers.IO) { PromoRepo(this@MainActivity).importSms() } }
     }
 
@@ -164,16 +169,18 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Оновлення ----------
 
-    private fun refresh() {
+    private fun refresh(showOverlay: Boolean = true) {
         if (loading) return
-        loading = true; progressText = "Оновлення…"; progressDone = 0; progressTotal = 0
+        loading = true; progressText = "Оновлення…"; progressDone = 0; progressTotal = 0; progressFound = 0
+        if (showOverlay) overlay = RefreshOverlay(ui, frame, page) { overlay = null }.also { it.update(0, 0, emptyList(), 0) }
         if (tab == 0) updateStatus()
         lifecycleScope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
-                    repo.refresh(prefs) { done, total, pending ->
+                    repo.refresh(prefs) { done, total, pending, found ->
                         runOnUiThread {
-                            progressDone = done; progressTotal = total
+                            progressDone = done; progressTotal = total; progressFound = found
+                            overlay?.update(done, total, pending, found)
                             progressText = if (pending.isEmpty()) "Зберігаю…" else "Оновлення $done з $total · ${pending.joinToString(", ")}"
                             if (tab == 0) updateStatus()
                         }
@@ -181,6 +188,7 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) { null }
             }
             loading = false
+            overlay?.close(); overlay = null
             deals = repo.deals()
             withContext(Dispatchers.IO) { Images.trim() }
             if (r != null) Notify.fresh(this@MainActivity, prefs, repo, r.fresh)
@@ -307,8 +315,22 @@ class MainActivity : AppCompatActivity() {
         val col = ui.vbox()
         col.addView(header("Акції",
             ui.roundButton(R.drawable.ic_refresh, "Оновити") { refresh() },
-            ui.roundButton(R.drawable.ic_sliders, "Налаштування") { show(4) }))
-        col.addView(searchField("Пошук товару", query, { q -> query = q; refilter() }), ui.lp(l = 16, r = 16, b = 8))
+            ui.roundButton(R.drawable.ic_settings, "Налаштування") { show(4) }))
+        val sRow = ui.hbox()
+        sRow.addView(searchField("Пошук товару", query, { q -> query = q; refilter() }), ui.lp(0, ui.WRAP, weight = 1f))
+        val fb = FrameLayout(this).apply {
+            background = ui.round(ui.card, 14)
+            contentDescription = "Фільтри"
+            addView(ui.icon(R.drawable.ic_sliders, ui.ink, 21), FrameLayout.LayoutParams(ui.dp(21), ui.dp(21), Gravity.CENTER))
+            setOnClickListener { openFilters() }
+        }
+        filterBadge = ui.text("", 11, ui.onAccent, ui.bold).apply {
+            gravity = Gravity.CENTER; background = ui.round(ui.accent, 9); minWidth = ui.dp(18)
+            setPadding(ui.dp(4), 0, ui.dp(4), 0)
+        }
+        fb.addView(filterBadge, FrameLayout.LayoutParams(ui.WRAP, ui.dp(18), Gravity.TOP or Gravity.END).apply { setMargins(0, ui.dp(5), ui.dp(5), 0) })
+        sRow.addView(fb, ui.lp(ui.dp(50), ui.dp(50), l = 8))
+        col.addView(sRow, ui.lp(l = 16, r = 16, b = 8))
 
         val list = RecyclerView(this).apply {
             clipToPadding = false
@@ -330,6 +352,7 @@ class MainActivity : AppCompatActivity() {
             setProgressBackgroundColorSchemeColor(ui.accent)
             addView(list)
             setOnRefreshListener { isRefreshing = false; refresh() }
+            setProgressViewOffset(false, -ui.dp(80), -ui.dp(80))
         }
         col.addView(swipe, ui.lp(h = 0, weight = 1f))
         return col
@@ -339,41 +362,49 @@ class MainActivity : AppCompatActivity() {
 
     private val sorts = listOf(Filter.SORT_PERCENT to "За відсотком", Filter.SORT_SAVING to "За економією", Filter.SORT_PRICE to "Найдешевші")
 
+    private var filterBadge: TextView? = null
+    private val pcts = listOf(0, 30, 50, 70)
+
+    private fun activeCount() = listOf(chain != null, cat != null, minPercent > 0).count { it }
+
     private fun buildFilters() {
         val box = filterBox ?: return
         box.removeAllViews()
-        val stores = mutableListOf<View>(chip("Усі", chain == null) { chain = null; refilter() })
-        Chains.withData.filter { prefs.enabled(it.key) }.forEach { c ->
-            stores += chip(c.name, chain == c.key) { chain = if (chain == c.key) null else c.key; refilter() }
+        val n = activeCount()
+        filterBadge?.apply { text = "$n"; visibility = if (n > 0) View.VISIBLE else View.GONE }
+        if (n > 0) {
+            val chips = ArrayList<View>()
+            fun active(s: String, off: () -> Unit) = ui.hbox().apply {
+                background = ui.round(ui.accent, 10)
+                setPadding(ui.dp(14), ui.dp(8), ui.dp(10), ui.dp(8))
+                addView(ui.text(s, 14, ui.onAccent, ui.medium))
+                addView(ui.icon(R.drawable.ic_close, ui.onAccent, 14), ui.lp(ui.dp(14), ui.dp(14), l = 8))
+                setOnClickListener { off(); refilter() }
+            }
+            chain?.let { k -> chips += active(Chains.name(k)) { chain = null } }
+            cat?.let { k -> chips += active(Cats.all.firstOrNull { it.first == k }?.second ?: k) { cat = null } }
+            if (minPercent > 0) chips += active("від $minPercent%") { minPercent = 0 }
+            chips += ui.text("Скинути", 14, ui.ink3, ui.medium).apply {
+                paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+                setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8))
+                setOnClickListener { chain = null; cat = null; minPercent = 0; refilter() }
+            }
+            box.addView(flow(chips), ui.lp(t = 2, b = 2))
         }
-        box.addView(chipRow(stores))
-        val catCounts = deals.filter { chain == null || it.chain == chain }.groupingBy { it.category }.eachCount()
-        val cats = mutableListOf<View>(chip("Усе", cat == null) { cat = null; refilter() })
-        Cats.all.filter { (catCounts[it.first] ?: 0) > 0 }.forEach { (k, n) ->
-            cats += chip(n, cat == k) { cat = if (cat == k) null else k; refilter() }
-        }
-        box.addView(chipRow(cats))
 
         val line = ui.hbox().apply { setPadding(ui.dp(18), ui.dp(4), ui.dp(10), ui.dp(6)) }
         val status = ui.text(statusLine(), 13, ui.ink3).lines(1)
         statusView = status
         line.addView(status, ui.lp(0, ui.WRAP, weight = 1f))
-        val sortLabel = (sorts.firstOrNull { it.first == sort }?.second ?: "") + (if (minPercent > 0) " · від $minPercent%" else "")
         val sortBtn = ui.hbox().apply {
             setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10))
             addView(ui.icon(R.drawable.ic_sort, ui.ink, 16), ui.lp(ui.dp(16), ui.dp(16), r = 6))
-            addView(ui.text(sortLabel, 13, ui.ink, ui.medium))
+            addView(ui.text(sorts.firstOrNull { it.first == sort }?.second ?: "", 13, ui.ink, ui.medium))
         }
         sortBtn.setOnClickListener { v ->
             val pm = PopupMenu(this, v)
-            sorts.forEachIndexed { i, (k, n) -> pm.menu.add(0, i, i, (if (sort == k) "✓  " else "") + n) }
-            listOf(0, 30, 50).forEachIndexed { i, p ->
-                pm.menu.add(1, 10 + i, 10 + i, (if (minPercent == p) "✓  " else "") + (if (p == 0) "Усі знижки" else "Від $p%"))
-            }
-            pm.setOnMenuItemClickListener { mi ->
-                if (mi.itemId < 10) sort = sorts[mi.itemId].first else minPercent = listOf(0, 30, 50)[mi.itemId - 10]
-                refilter(); true
-            }
+            sorts.forEachIndexed { i, (k, n2) -> pm.menu.add(0, i, i, (if (sort == k) "✓  " else "") + n2) }
+            pm.setOnMenuItemClickListener { mi -> sort = sorts[mi.itemId].first; refilter(); true }
             pm.show()
         }
         line.addView(sortBtn)
@@ -387,6 +418,82 @@ class MainActivity : AppCompatActivity() {
         updateStatus()
         if (deals.isEmpty()) box.addView(ui.text(if (loading) "Завантажую акції…" else "Потягніть униз, щоб оновити", 14, ui.ink2)
             .apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), 0) })
+    }
+
+    /** Вікно фільтрів: меню з рядків, кожен відкриває свій список. */
+    private fun openFilters() {
+        var dChain = chain; var dCat = cat; var dMin = minPercent; var dSort = sort
+        val dlg = BottomSheetDialog(this)
+        val col = ui.vbox().apply {
+            background = ui.round(ui.bg, 28)
+            setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(20))
+        }
+        val content = ui.vbox()
+        fun count(c: String? = dChain, k: String? = dCat, m: Int = dMin) = Filter.apply(deals, query, c, k, m, dSort).size
+        lateinit var main: () -> Unit
+        fun titleRow(t: String, back: Boolean, right: View?): View = ui.hbox().apply {
+            setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(12))
+            if (back) addView(ui.icon(R.drawable.ic_right, ui.ink, 22).apply { rotation = 180f; setOnClickListener { main() } }, ui.lp(ui.dp(22), ui.dp(22), r = 8))
+            addView(ui.text(t, 22, ui.ink, ui.head).apply { if (back) setOnClickListener { main() } }, ui.lp(0, ui.WRAP, weight = 1f))
+            if (right != null) addView(right)
+        }
+        fun button(s: String, onClick: () -> Unit) = ui.button(s) { onClick() }
+        fun radio(on: Boolean): View = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(ui.dp(2), if (on) ui.accent else ui.c(R.color.box))
+            }
+            if (on) addView(View(this@MainActivity).apply { background = ui.round(ui.accent, 5) }, FrameLayout.LayoutParams(ui.dp(10), ui.dp(10), Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams(ui.dp(22), ui.dp(22))
+        }
+        fun pick(title: String, items: List<Triple<String?, String, Int?>>, selected: String?, onPick: (String?) -> Unit) {
+            content.removeAllViews()
+            content.addView(titleRow(title, true, null))
+            val rows = items.map { (k, n, c) ->
+                ui.row(n, null, left = radio(k == selected), right = if (c != null) ui.text(Fmt.int(c), 14, ui.ink3) else null) { onPick(k); main() }
+            }
+            val sc = ScrollView(this).apply { addView(ui.group(rows)) }
+            content.addView(sc, ui.lp(h = minOf(ui.dp(58) * rows.size + ui.dp(8), (resources.displayMetrics.heightPixels * 0.6).toInt())))
+            content.addView(button("Готово") { main() }, ui.lp(t = 16))
+        }
+        main = {
+            content.removeAllViews()
+            val reset = ui.text("Скинути", 15, ui.ink3).apply {
+                paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+                setOnClickListener { dChain = null; dCat = null; dMin = 0; dSort = Filter.SORT_PERCENT; main() }
+            }
+            content.addView(titleRow("Фільтри", false, reset))
+            val chainName = dChain?.let { Chains.name(it) } ?: "Усі"
+            val catName = dCat?.let { k -> Cats.all.firstOrNull { it.first == k }?.second } ?: "Усе"
+            content.addView(ui.group(listOf(
+                ui.row("Магазин", null, right = ui.value(chainName)) {
+                    val counts = deals.filter { dCat == null || it.category == dCat }.groupingBy { it.chain }.eachCount()
+                    pick("Магазин", listOf(Triple<String?, String, Int?>(null, "Усі", counts.values.sum())) +
+                        Chains.withData.filter { prefs.enabled(it.key) }.map { Triple(it.key, it.name, counts[it.key] ?: 0) }, dChain) { dChain = it }
+                },
+                ui.row("Категорія", null, right = ui.value(catName)) {
+                    val counts = deals.filter { dChain == null || it.chain == dChain }.groupingBy { it.category }.eachCount()
+                    pick("Категорія", listOf(Triple<String?, String, Int?>(null, "Усе", counts.values.sum())) +
+                        Cats.all.filter { (counts[it.first] ?: 0) > 0 }.map { Triple(it.first, it.second, counts[it.first]) }, dCat) { dCat = it }
+                },
+                ui.row("Сортування", null, right = ui.value(sorts.first { it.first == dSort }.second)) {
+                    pick("Сортування", sorts.map { Triple<String?, String, Int?>(it.first.toString(), it.second, null) }, dSort.toString()) { dSort = it?.toInt() ?: Filter.SORT_PERCENT }
+                },
+            )))
+            content.addView(ui.text("ЗНИЖКА", 12, ui.ink3, ui.bold).apply { letterSpacing = 0.12f; setPadding(ui.dp(4), ui.dp(18), 0, ui.dp(8)) })
+            content.addView(ui.seg(pcts.map { if (it == 0) "Будь-яка" else "від $it%" }, pcts.indexOf(dMin).coerceAtLeast(0)) { dMin = pcts[it]; main() })
+            val n = count()
+            content.addView(button(if (n == 0) "Нічого не знайдено" else "Показати ${Fmt.int(n)} ${Fmt.plural(n, "знижку", "знижки", "знижок")}") {
+                chain = dChain; cat = dCat; minPercent = dMin; sort = dSort; dlg.dismiss(); refilter()
+            }, ui.lp(t = 18))
+        }
+        col.addView(View(this).apply { background = ui.round(ui.c(R.color.box), 2) },
+            LinearLayout.LayoutParams(ui.dp(40), ui.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = ui.dp(12) })
+        col.addView(content)
+        main()
+        dlg.setContentView(col)
+        dlg.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        dlg.behavior.skipCollapsed = true
+        dlg.show()
     }
 
     private fun refilter() { buildFilters(); adapter.submit(filtered()) }
@@ -748,20 +855,18 @@ class MainActivity : AppCompatActivity() {
                 right = ui.value("")) {
                 try { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) } catch (_: Exception) { }
             },
-            ui.row("Усі застосунки", "Також застосунки магазинів і банків", left = ui.tile(R.drawable.ic_store),
+            ui.row("Інші застосунки", "Магазини й банки, не лише месенджери", left = ui.tile(R.drawable.ic_store),
                 right = ui.switch(prefs.readAllApps) { prefs.readAllApps = it }),
         )), ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Магазини"))
-        col.addView(ui.group(Chains.withData.map { c ->
-            ui.row(c.name, null, left = ui.mono(c.name), right = ui.switch(prefs.enabled(c.key)) { prefs.setEnabled(c.key, it) })
-        }), ui.lp(l = 16, r = 16))
+        col.addView(storesGroup(), ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Інше"))
         val branch = Chains.silpoBranches.firstOrNull { it.first == prefs.silpoBranch }?.second ?: ""
         col.addView(ui.group(listOf(
-            ui.row("Відділення Сільпо", branch, left = ui.tile(R.drawable.ic_pin), right = ui.value("")) { pickBranch() },
-            ui.field("Глибина", ui.seg(listOf("Швидко", "Звичайно", "Повно"), prefs.depth) { prefs.depth = it; show(4) }),
+            ui.row("Сільпо: магазин для цін", branch, left = ui.tile(R.drawable.ic_pin), right = ui.value("")) { pickBranch() },
+            ui.field("Скільки акцій завантажувати", ui.seg(listOf("Швидко", "Звичайно", "Повно"), prefs.depth) { prefs.depth = it; show(4) }),
             ui.field("Тема", ui.seg(listOf("Системна", "Світла", "Темна"), prefs.theme) {
                 prefs.theme = it
                 AppCompatDelegate.setDefaultNightMode(when (it) {
@@ -769,7 +874,6 @@ class MainActivity : AppCompatActivity() {
                     else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
                 })
             }),
-            ui.field("Колір", swatches()),
         )), ui.lp(l = 16, r = 16))
 
         val foot = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(28), 0, ui.dp(8)) }
@@ -788,27 +892,28 @@ class MainActivity : AppCompatActivity() {
         return scroll
     }
 
-    private fun swatches(): View {
-        val row = ui.hbox()
-        Palette.keys.forEach { (k, name) ->
-            val sel = k == prefs.accent
-            val p = Palette.get(k, ui.night)
-            val item = ui.vbox().apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                contentDescription = name
-                val dot = View(context).apply {
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(p.fill)
-                        setStroke(ui.dp(if (sel) 3 else 1), if (sel) ui.ink else ui.line)
-                    }
-                }
-                addView(dot, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
-                addView(ui.text(name, 12, if (sel) ui.ink else ui.ink3, if (sel) ui.bold else ui.medium).apply { setPadding(0, ui.dp(6), 0, 0) })
-                setOnClickListener { if (!sel) { prefs.accent = k; recreate() } }
-            }
-            row.addView(item, ui.lp(ui.dp(64), ui.WRAP, r = 16))
+    private var storesOpen = false
+
+    /** Список магазинів, що розкривається: спершу лише підсумок. */
+    private fun storesGroup(): View {
+        val list = Chains.withData
+        fun summary() = "Увімкнено ${list.count { prefs.enabled(it.key) }} з ${list.size}"
+        val arrow = ui.icon(R.drawable.ic_right, ui.ink3, 18).apply { rotation = if (storesOpen) 270f else 90f }
+        val head = ui.row("Звідки брати знижки", summary(), left = ui.tile(R.drawable.ic_store), right = arrow)
+        val sub = ((head as ViewGroup).getChildAt(head.childCount - 2) as ViewGroup).getChildAt(1) as TextView
+        val body = ui.vbox().apply { visibility = if (storesOpen) View.VISIBLE else View.GONE }
+        list.forEach { c ->
+            body.addView(ui.divider())
+            body.addView(ui.row(c.name, null, left = ui.mono(c.name), right = ui.switch(prefs.enabled(c.key)) {
+                prefs.setEnabled(c.key, it); sub.text = summary()
+            }))
         }
-        return row
+        head.setOnClickListener {
+            storesOpen = !storesOpen
+            body.visibility = if (storesOpen) View.VISIBLE else View.GONE
+            arrow.animate().rotation(if (storesOpen) 270f else 90f).setDuration(160).start()
+        }
+        return ui.group(listOf(head)).apply { addView(body) }
     }
 
     private fun pickBranch() {
@@ -817,7 +922,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Відділення Сільпо")
             .setSingleChoiceItems(list.map { it.second }.toTypedArray(), cur) { d, i ->
                 d.dismiss()
-                if (list[i].first != prefs.silpoBranch) { prefs.silpoBranch = list[i].first; show(4); refresh() }
+                if (list[i].first != prefs.silpoBranch) { prefs.silpoBranch = list[i].first; show(4); refresh(showOverlay = false) }
             }.show()
     }
 }

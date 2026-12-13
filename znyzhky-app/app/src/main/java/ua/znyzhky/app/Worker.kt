@@ -132,6 +132,8 @@ object Notify {
 }
 
 object Fmt {
+    /** 1 075 — з пробілом між тисячами. */
+    fun int(n: Int): String = String.format(java.util.Locale.US, "%,d", n).replace(',', '\u00a0')
     fun money(v: Double): String {
         val s = if (v >= 1000) String.format(java.util.Locale.US, "%,.0f", v).replace(',', ' ') else String.format(java.util.Locale.US, "%.2f", v).replace('.', ',')
         return "${s.removeSuffix(",00")} ₴"

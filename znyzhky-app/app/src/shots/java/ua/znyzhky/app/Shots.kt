@@ -46,6 +46,29 @@ class Shots {
     }
 
     @Test fun deals() = shot(0, "1_deals")
+
+    private fun act(name: String, f: (MainActivity) -> Unit) {
+        seed()
+        val out = System.getProperty("shots.out") ?: "/tmp"
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                f(a)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                com.github.takahirom.roborazzi.captureScreenRoboImage("$out/$name.png")
+            }
+        }
+    }
+    private fun MainActivity.set(field: String, v: Any?) = MainActivity::class.java.getDeclaredField(field).apply { isAccessible = true }.set(this, v)
+    private fun MainActivity.call(m: String) = MainActivity::class.java.getDeclaredMethod(m).apply { isAccessible = true }.invoke(this)
+
+    @Test fun filtersActive() = act("11_filters_active") { a -> a.set("chain", Chains.SILPO); a.set("cat", Cats.DAIRY); a.call("refilter") }
+    @Test fun filtersSheet() = act("12_filters_sheet") { a -> a.set("chain", Chains.SILPO); a.set("cat", Cats.DAIRY); a.call("refilter"); a.call("openFilters") }
+    @Test fun overlay() = act("13_overlay") { a ->
+        val f = MainActivity::class.java.getDeclaredField("frame").apply { isAccessible = true }.get(a) as android.widget.FrameLayout
+        val pg = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(a) as android.view.View
+        RefreshOverlay(Ui(a), f, pg) {}.update(4, 7, listOf("Metro", "Таврія В"), 2088)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(400))
+    }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")
     @Test fun stores() = shot(3, "4_stores")
