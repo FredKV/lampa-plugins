@@ -246,13 +246,26 @@ class MainActivity : AppCompatActivity() {
             background = ui.round(ui.c(R.color.launcher_bg), 12); clipToOutline = true
         }, ui.lp(ui.dp(44), ui.dp(44), r = 10))
         val col = ui.vbox()
-        col.addView(TextView(this).apply {
+        val word = TextView(this).apply {
             val w = android.text.SpannableString("шопознижка")
             w.setSpan(android.text.style.ForegroundColorSpan(ui.ink3), 2, 4, 0)
             text = w; textSize = if (brandStyle == 1) 25f else 28f; setTextColor(ui.ink); typeface = ui.head
             letterSpacing = -0.02f; includeFontPadding = false; maxLines = 1
-        })
-        col.addView(ui.text("— шо по знижках в Івано-Франківську?", 12, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        }
+        val tagText = "— шо по знижках в Івано-Франківську?"
+        val tag = ui.text(tagText, 12, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0); maxLines = 1 }
+        // підпис — рівно на ширину напису: підбираємо розмір шрифту
+        val ww = word.paint.measureText("шопознижка")
+        val tw = tag.paint.measureText(tagText)
+        if (tw > 0) tag.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, tag.textSize * ww / tw)
+        // уточнення за фактичною шириною рядків після розкладки
+        tag.post {
+            val a = word.layout?.getLineWidth(0) ?: return@post
+            val b = tag.layout?.getLineWidth(0) ?: return@post
+            if (b > 0 && kotlin.math.abs(a - b) > 1f) tag.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, tag.textSize * a / b)
+        }
+        col.addView(word, ui.lp(ui.WRAP, ui.WRAP))
+        col.addView(tag, ui.lp(ui.WRAP, ui.WRAP))
         row.addView(col)
         return row
     }
