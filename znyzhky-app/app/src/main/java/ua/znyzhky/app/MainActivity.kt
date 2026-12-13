@@ -913,6 +913,13 @@ class MainActivity : AppCompatActivity() {
         )), ui.lp(l = 16, r = 16))
 
         val foot = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(28), 0, ui.dp(8)) }
+        foot.addView(TextView(this).apply {
+            // напис L1: «шо·по·знижка», склад «по» сірий
+            val w = android.text.SpannableString("шопознижка")
+            w.setSpan(android.text.style.ForegroundColorSpan(ui.ink3), 2, 4, 0)
+            text = w; textSize = 26f; setTextColor(ui.ink); typeface = ui.head; gravity = Gravity.CENTER; letterSpacing = -0.02f
+        })
+        foot.addView(ui.text("— шо по знижках?", 13, ui.ink3).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(2), 0, ui.dp(16)) })
         foot.addView(ui.text("Автор: Федір Кавінський", 12.5, ui.ink3).apply { gravity = Gravity.CENTER })
         foot.addView(TextView(this).apply {
             val s = android.text.SpannableString("Створено з Claude")
