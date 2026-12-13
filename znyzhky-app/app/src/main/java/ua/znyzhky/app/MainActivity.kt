@@ -30,6 +30,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import com.google.android.material.snackbar.Snackbar
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -102,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             ins
         }
 
-        deals = repo.deals()
+        deals = repo.deals(); hidden = repo.hidden()
         handleIntent(intent)
         show(tab)
 
@@ -345,7 +347,9 @@ class MainActivity : AppCompatActivity() {
         buildFilters()
         adapter = DealGridAdapter(ui, filterBox!!, repo) { openDeal(it) }
         list.adapter = adapter
+        hidden = repo.hidden()
         adapter.submit(filtered())
+        ItemTouchHelper(SwipeDeals(ui, adapter) { d, left -> onSwipe(d, left) }).attachToRecyclerView(list)
 
         swipe = SwipeRefreshLayout(this).apply {
             setColorSchemeColors(ui.onAccent)
@@ -358,7 +362,8 @@ class MainActivity : AppCompatActivity() {
         return col
     }
 
-    private fun filtered() = Filter.apply(deals, query, chain, cat, minPercent, sort)
+    private var hidden: Set<String> = emptySet()
+    private fun filtered() = Filter.apply(deals.filter { it.id !in hidden }, query, chain, cat, minPercent, sort)
 
     private val sorts = listOf(Filter.SORT_PERCENT to "За відсотком", Filter.SORT_SAVING to "За економією", Filter.SORT_PRICE to "Найдешевші")
 
@@ -497,6 +502,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refilter() { buildFilters(); adapter.submit(filtered()) }
+
+    /** Змах картки: уліво — сховати назавжди, управо — в обране. */
+    private fun onSwipe(d: Deal, left: Boolean) {
+        if (left) {
+            repo.hide(d.id); hidden = repo.hidden(); refilter()
+            Snackbar.make(frame, "Товар приховано", Snackbar.LENGTH_LONG)
+                .setAction("Скасувати") { repo.unhide(d.id); hidden = repo.hidden(); refilter() }
+                .setBackgroundTint(ui.accent).setTextColor(ui.onAccent).setActionTextColor(ui.onAccent).show()
+        } else {
+            val was = repo.favorites().containsKey(d.id)
+            repo.addFav(d)
+            adapter.notifyDataSetChanged()
+            Snackbar.make(frame, if (was) "Уже в обраному" else "Додано в обране", Snackbar.LENGTH_SHORT)
+                .setBackgroundTint(ui.accent).setTextColor(ui.onAccent).show()
+        }
+    }
 
     // ---------- Картка товару ----------
 
@@ -724,7 +745,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(add, ui.lp(l = 16, r = 16))
 
         val words = repo.watch()
-        val m = Filter.watchMatches(deals, words)
+        val m = Filter.watchMatches(deals.filter { it.id !in hidden }, words)
         if (words.isEmpty()) {
             col.addView(ui.text("Додайте товари, які купуєте часто — я сповіщу про знижку", 14, ui.ink2)
                 .apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(18), 0) })
@@ -865,6 +886,12 @@ class MainActivity : AppCompatActivity() {
         col.addView(ui.section("Інше"))
         val branch = Chains.silpoBranches.firstOrNull { it.first == prefs.silpoBranch }?.second ?: ""
         col.addView(ui.group(listOf(
+            ui.row("Приховані товари", repo.hidden().size.let { if (it == 0) "Немає. Змахніть картку вліво, щоб сховати" else "$it шт. · торкніться, щоб показати знову" },
+                left = ui.tile(R.drawable.ic_trash), right = if (repo.hidden().isEmpty()) null else ui.value("")) {
+                if (repo.hidden().isNotEmpty()) AlertDialog.Builder(this).setTitle("Показати приховані товари знову?")
+                    .setPositiveButton("Показати") { _, _ -> repo.clearHidden(); hidden = emptySet(); refilter(); show(4) }
+                    .setNegativeButton("Ні", null).show()
+            },
             ui.row("Сільпо: магазин для цін", branch, left = ui.tile(R.drawable.ic_pin), right = ui.value("")) { pickBranch() },
             ui.field("Скільки акцій завантажувати", ui.seg(listOf("Швидко", "Звичайно", "Повно"), prefs.depth) { prefs.depth = it; show(4) }),
             ui.field("Тема", ui.seg(listOf("Системна", "Світла", "Темна"), prefs.theme) {
@@ -949,6 +976,7 @@ class DealCard(private val ui: Ui, private val repo: Repo, private val onClick: 
     }
 
     init {
+        root.background = ui.round(ui.bg, 18) // щоб підкладка змаху не просвічувала крізь текст
         val tile = SquareFrame(ui.ctx).apply { background = ui.round(ui.c(R.color.img_bg), 18) }
         tile.addView(noPhoto, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH).apply { val m = ui.dp(14); setMargins(m, ui.dp(44), m, m) })
         tile.addView(img, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH).apply { val m = ui.dp(22); setMargins(m, m, m, m) })
@@ -991,6 +1019,7 @@ class DealGridAdapter(private val ui: Ui, private val headerView: View, private 
     private var items: List<Deal> = emptyList()
 
     fun submit(list: List<Deal>) { items = list; notifyDataSetChanged() }
+    fun at(position: Int): Deal? = items.getOrNull(position - 1)
 
     override fun getItemCount() = items.size + 1
     override fun getItemViewType(position: Int) = if (position == 0) 0 else 1
@@ -1014,5 +1043,69 @@ class DealGridAdapter(private val ui: Ui, private val headerView: View, private 
         (holder.itemView.layoutParams as RecyclerView.LayoutParams).setMargins(
             ui.dp(if (left) 16 else 6), ui.dp(6), ui.dp(if (left) 6 else 16), ui.dp(12))
         holder.card.bind(items[position - 1])
+    }
+}
+
+/** Змахи карток у сітці акцій з легкою вібрацією, як у клавіатури. */
+class SwipeDeals(private val ui: Ui, private val adapter: DealGridAdapter, private val onSwiped: (Deal, Boolean) -> Unit) :
+    ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
+    private val red = android.graphics.Color.parseColor("#D2453D")
+    private val heart = androidx.core.content.ContextCompat.getDrawable(ui.ctx, R.drawable.ic_heart_fill)!!.mutate()
+    private val trash = androidx.core.content.ContextCompat.getDrawable(ui.ctx, R.drawable.ic_trash)!!.mutate()
+    private var armed: RecyclerView.ViewHolder? = null
+    private var past = false
+
+    init {
+        heart.setTint(ui.onAccent); trash.setTint(android.graphics.Color.WHITE)
+    }
+
+    override fun getSwipeDirs(rv: RecyclerView, vh: RecyclerView.ViewHolder) =
+        if (vh is DealGridAdapter.Holder) super.getSwipeDirs(rv, vh) else 0
+    override fun onMove(rv: RecyclerView, a: RecyclerView.ViewHolder, b: RecyclerView.ViewHolder) = false
+    override fun getSwipeThreshold(vh: RecyclerView.ViewHolder) = 0.4f
+    override fun getSwipeEscapeVelocity(defaultValue: Float) = defaultValue * 3
+
+    override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
+        val d = adapter.at(vh.bindingAdapterPosition) ?: return
+        onSwiped(d, direction == ItemTouchHelper.LEFT)
+    }
+
+    private fun tick(v: View) {
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+            android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+    }
+
+    override fun onChildDraw(c: android.graphics.Canvas, rv: RecyclerView, vh: RecyclerView.ViewHolder,
+                             dX: Float, dY: Float, state: Int, active: Boolean) {
+        val v = vh.itemView
+        if (state == ItemTouchHelper.ACTION_STATE_SWIPE && dX != 0f) {
+            val limit = v.width * getSwipeThreshold(vh)
+            if (armed !== vh) { armed = vh; past = false; if (active) tick(v) }
+            val now = kotlin.math.abs(dX) >= limit
+            if (active && now != past) tick(v)
+            past = now
+            val left = dX < 0
+            val k = (kotlin.math.abs(dX) / limit).coerceIn(0f, 1f)
+            paint.color = if (left) red else ui.accent
+            paint.alpha = (80 + 175 * k).toInt()
+            rect.set(v.left.toFloat(), v.top.toFloat(), v.right.toFloat(), v.bottom.toFloat())
+            val r = ui.dp(18).toFloat()
+            c.drawRoundRect(rect, r, r, paint)
+            val ic = if (left) trash else heart
+            val s = ui.dp(26); val m = ui.dp(22)
+            val cy = v.top + v.height / 2
+            val x = if (left) v.right - m - s else v.left + m
+            ic.setBounds(x, cy - s / 2, x + s, cy + s / 2)
+            ic.alpha = (255 * k).toInt()
+            val sc = 0.7f + 0.3f * k
+            c.save(); c.scale(sc, sc, x + s / 2f, cy.toFloat()); ic.draw(c); c.restore()
+        }
+        super.onChildDraw(c, rv, vh, dX, dY, state, active)
+    }
+
+    override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
+        super.clearView(rv, vh); if (armed === vh) armed = null
     }
 }

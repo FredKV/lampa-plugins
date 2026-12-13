@@ -69,6 +69,29 @@ class Shots {
         RefreshOverlay(Ui(a), f, pg) {}.update(4, 7, listOf("Metro", "Таврія В"), 2088)
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(400))
     }
+    @Test fun swipes() = act("14_swipes") { a ->
+        val ad = MainActivity::class.java.getDeclaredField("adapter").apply { isAccessible = true }.get(a) as DealGridAdapter
+        val pg = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(a) as android.view.ViewGroup
+        fun find(v: android.view.View): androidx.recyclerview.widget.RecyclerView? = when (v) {
+            is androidx.recyclerview.widget.RecyclerView -> v
+            is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+            else -> null }
+        val rv = find(pg)!!
+        rv.measure(android.view.View.MeasureSpec.makeMeasureSpec(rv.width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(rv.height, android.view.View.MeasureSpec.EXACTLY))
+        rv.layout(rv.left, rv.top, rv.right, rv.bottom)
+        val cb = SwipeDeals(Ui(a), ad) { _, _ -> }
+        val a1 = rv.findViewHolderForAdapterPosition(1)!!; val a2 = rv.findViewHolderForAdapterPosition(4)!!
+        val d1 = -a1.itemView.width * 0.45f; val d2 = a2.itemView.width * 0.3f
+        a1.itemView.translationX = d1; a2.itemView.translationX = d2
+        rv.addItemDecoration(object : androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
+            override fun onDraw(c: android.graphics.Canvas, p: androidx.recyclerview.widget.RecyclerView, st: androidx.recyclerview.widget.RecyclerView.State) {
+                val t1 = a1.itemView.translationX; val t2 = a2.itemView.translationX
+                cb.onChildDraw(c, p, a1, d1, 0f, androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_SWIPE, false)
+                cb.onChildDraw(c, p, a2, d2, 0f, androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_SWIPE, false)
+                a1.itemView.translationX = t1; a2.itemView.translationX = t2
+            }
+        })
+    }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")
     @Test fun stores() = shot(3, "4_stores")

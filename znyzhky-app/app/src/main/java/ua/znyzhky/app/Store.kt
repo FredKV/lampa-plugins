@@ -77,6 +77,14 @@ class Repo(private val ctx: Context) {
         favFile.writeText(Deal.listToJson(m.values.toList()).toString())
     }
 
+    private val hiddenFile = File(ctx.filesDir, "hidden.json")
+    /** Товари, які користувач змахнув уліво: більше не показуємо. */
+    fun hidden(): Set<String> = readList(hiddenFile).toSet()
+    fun hide(id: String) = writeList(hiddenFile, (readList(hiddenFile) + id).distinct())
+    fun unhide(id: String) = writeList(hiddenFile, readList(hiddenFile) - id)
+    fun clearHidden() = writeList(hiddenFile, emptyList())
+    fun addFav(d: Deal) { if (!favorites().containsKey(d.id)) toggleFav(d) }
+
     private fun readList(f: File) = try {
         if (f.exists()) JSONArray(f.readText()).let { a -> (0 until a.length()).map { a.getString(it) } } else emptyList()
     } catch (_: Exception) { emptyList() }
