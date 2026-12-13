@@ -18,7 +18,6 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -407,10 +406,24 @@ class MainActivity : AppCompatActivity() {
             addView(ui.text(sorts.firstOrNull { it.first == sort }?.second ?: "", 13, ui.ink, ui.medium))
         }
         sortBtn.setOnClickListener { v ->
-            val pm = PopupMenu(this, v)
-            sorts.forEachIndexed { i, (k, n2) -> pm.menu.add(0, i, i, (if (sort == k) "✓  " else "") + n2) }
-            pm.setOnMenuItemClickListener { mi -> sort = sorts[mi.itemId].first; refilter(); true }
-            pm.show()
+            val box2 = ui.vbox().apply {
+                background = ui.round(ui.card, 16); elevation = ui.dp(8).toFloat()
+                setPadding(0, ui.dp(6), 0, ui.dp(6))
+            }
+            val pw = android.widget.PopupWindow(box2, ui.dp(230), ui.WRAP, true).apply {
+                elevation = ui.dp(8).toFloat(); setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            }
+            sorts.forEach { (k, n2) ->
+                val sel = sort == k
+                val r = ui.hbox().apply {
+                    gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(16), ui.dp(13), ui.dp(16), ui.dp(13))
+                    addView(ui.text(n2, 15, ui.ink, if (sel) ui.bold else ui.medium), ui.lp(0, ui.WRAP, weight = 1f))
+                    if (sel) addView(ui.icon(R.drawable.ic_check, ui.ink, 18), ui.lp(ui.dp(18), ui.dp(18)))
+                    setOnClickListener { pw.dismiss(); if (!sel) { sort = k; refilter() } }
+                }
+                box2.addView(r)
+            }
+            pw.showAsDropDown(v, v.width - ui.dp(230), ui.dp(4))
         }
         line.addView(sortBtn)
         box.addView(line)

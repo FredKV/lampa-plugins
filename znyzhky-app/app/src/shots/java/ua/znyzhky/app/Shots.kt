@@ -92,6 +92,13 @@ class Shots {
             }
         })
     }
+    @Test fun sortMenu() = act("15_sort") { a ->
+        fun find(v: android.view.View): android.view.View? = when {
+            v is android.widget.TextView && v.text.toString() == "За відсотком" -> v.parent as android.view.View
+            v is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+            else -> null }
+        find(a.window.decorView)!!.performClick()
+    }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")
     @Test fun stores() = shot(3, "4_stores")
