@@ -71,11 +71,6 @@ class MoreCats {
 class MoreStores {
     private fun res(n: String) = javaClass.classLoader!!.getResource(n).readText()
 
-    @Test fun avrora() {
-        val d = Sources.parseAvrora(res("avrora.html"))
-        assertTrue(d.size >= 2)
-        d.forEach { assertTrue(it.oldPrice > it.price); assertTrue(it.url.startsWith("https://avrora.ua/")); assertTrue(it.image.startsWith("https://")) }
-    }
 
     @Test fun epicentr() {
         val d = Sources.parseEpicentr(res("epicentr.html"))

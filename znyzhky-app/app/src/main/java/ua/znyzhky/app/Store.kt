@@ -38,7 +38,10 @@ class Repo(private val ctx: Context) {
     private val favFile = File(ctx.filesDir, "fav.json")
 
     fun deals(): List<Deal> = try {
-        if (dealsFile.exists()) Deal.listFromJson(JSONArray(dealsFile.readText())) else emptyList()
+        if (!dealsFile.exists()) emptyList() else {
+            val keys = Chains.withData.map { it.key }.toSet()
+            Deal.listFromJson(JSONArray(dealsFile.readText())).filter { it.chain in keys }
+        }
     } catch (_: Exception) { emptyList() }
 
     private fun saveDeals(list: List<Deal>) {
@@ -100,10 +103,8 @@ class Repo(private val ctx: Context) {
                     val got = when (c.key) {
                         Chains.SILPO -> Sources.silpo(prefs.silpoBranch, pages)
                         Chains.ATB -> Sources.atb(pageFactor = factor)
-                        Chains.AVRORA -> Sources.avrora((pages / 2).coerceAtLeast(1))
                         Chains.EPICENTR -> Sources.epicentr((pages / 2).coerceAtLeast(1))
                         Chains.SIMI -> Sources.simi()
-                        Chains.CITRUS -> Sources.citrus((pages / 2).coerceAtLeast(2))
                         else -> Sources.zakaz(c.key, pages)
                     }
                     if (got.isEmpty()) throw RuntimeException("порожня відповідь")

@@ -69,7 +69,12 @@ object PromoText {
 
     fun until(text: String) = reUntil.find(text)?.groupValues?.get(1)?.let { "до $it" }.orEmpty()
 
+    /** Відправники, яких не враховуємо (не магазини). */
+    private val ignoredSenders = listOf("vodafone")
+    fun ignored(sender: String) = sender.lowercase().let { s -> ignoredSenders.any { s.contains(it) } }
+
     fun make(source: String, sender: String, text: String, time: Long): Promo? {
+        if (ignored(sender)) return null
         val clean = text.trim().replace(Regex("\\s+"), " ")
         if (!isPromo(clean)) return null
         val id = (source + "|" + sender + "|" + clean.take(200)).hashCode().toString(16)
@@ -83,7 +88,7 @@ class PromoRepo(private val ctx: Context) {
     private val hidden = File(ctx.filesDir, "promos_hidden.json")
 
     @Synchronized fun all(): List<Promo> = try {
-        if (!file.exists()) emptyList() else JSONArray(file.readText()).let { a -> (0 until a.length()).map { Promo.fromJson(a.getJSONObject(it)) } }
+        if (!file.exists()) emptyList() else JSONArray(file.readText()).let { a -> (0 until a.length()).map { Promo.fromJson(a.getJSONObject(it)) }.filterNot { PromoText.ignored(it.sender) } }
     } catch (_: Exception) { emptyList() }
 
     private fun hiddenIds(): Set<String> = try {

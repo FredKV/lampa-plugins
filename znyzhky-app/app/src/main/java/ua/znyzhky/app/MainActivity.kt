@@ -662,12 +662,9 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(col)
         col.addView(header("Магазини"))
         val mine = repo.myChannels()
-        col.addView(ui.section("Канали магазинів", "${Channels.official.size + mine.size}"))
+        col.addView(ui.section("Мої канали", if (mine.isEmpty()) null else "${mine.size}"))
         fun kindIcon(k: String) = if (k.contains("Viber")) R.drawable.ic_message else R.drawable.ic_send
         val chRows = ArrayList<View>()
-        Channels.official.forEach { c ->
-            chRows += ui.row(c.store, c.kind, left = ui.tile(kindIcon(c.kind)), right = ui.pill("Підписатися") { openUrl(c.url) }) { openUrl(c.url) }
-        }
         mine.forEach { c ->
             chRows += ui.row(c.store, c.kind, left = ui.tile(kindIcon(c.kind)), right = ui.pill("Відкрити") { openUrl(c.url) }) { openUrl(c.url) }.apply {
                 setOnLongClickListener {
@@ -691,16 +688,6 @@ class MainActivity : AppCompatActivity() {
             }
         }), ui.lp(l = 16, r = 16))
 
-        col.addView(ui.section("Інші розпродажі"))
-        col.addView(flow(Chains.links.map { c ->
-            ui.hbox().apply {
-                background = ui.round(ui.card, 10)
-                setPadding(ui.dp(14), ui.dp(10), ui.dp(12), ui.dp(10))
-                addView(ui.text(c.name, 14, ui.ink, ui.medium))
-                addView(ui.icon(R.drawable.ic_external, ui.ink3, 14), ui.lp(ui.dp(14), ui.dp(14), l = 6))
-                setOnClickListener { openUrl(c.site) }
-            }
-        }))
         return scroll
     }
 

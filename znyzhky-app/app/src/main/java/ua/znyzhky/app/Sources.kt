@@ -177,41 +177,6 @@ object Sources {
         return list
     }
 
-    // ---------- Аврора (avrora.ua, «Товари зі знижками») ----------
-
-    fun avrora(maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
-        val out = LinkedHashMap<String, Deal>()
-        // 128 товарів на сторінку замість 48: утричі менше запитів.
-        val url = { page: Int -> if (page == 1) "https://avrora.ua/vsi-tovary/?features_hash=92-Y&items_per_page=128"
-            else "https://avrora.ua/vsi-tovary/page-$page/?features_hash=92-Y&items_per_page=128" }
-        pages(1, maxPages, url, fetch) { page, html ->
-            val deals = if (html == null) emptyList() else parseAvrora(html)
-            val before = out.size
-            deals.forEach { out.putIfAbsent(it.id, it) }
-            deals.isNotEmpty() && out.size > before && html!!.contains("page-${page + 1}/")
-        }
-        return out.values.toList()
-    }
-
-    private fun num(s: String?) = s?.replace(Regex("[\\s\u00a0]"), "")?.replace(',', '.')?.toDoubleOrNull()
-
-    fun parseAvrora(html: String): List<Deal> {
-        val list = ArrayList<Deal>()
-        for (m in Regex("""name="product_form_(\d+)"""").findAll(html)) {
-            val id = m.groupValues[1]
-            val a = html.substring(m.range.first, (m.range.first + 12000).coerceAtMost(html.length))
-            val link = Regex("""<a href="([^"]+)" class="product-title" title="([^"]+)"""").find(a) ?: continue
-            val old = num(Regex("""sec_list_price_$id" class="[^"]*">([\d\s.,\u00a0]+)<""").find(a)?.groupValues?.get(1)) ?: continue
-            val price = num(Regex("""sec_discounted_price_$id" class="[^"]*">([\d\s.,\u00a0]+)<""").find(a)?.groupValues?.get(1)) ?: continue
-            if (old <= price || price <= 0) continue
-            val title = unescape(link.groupValues[2]).trim()
-            val tag = Regex("""id="det_img_$id"[^>]*>""").find(html)?.value.orEmpty()
-            val img = (Regex("""data-src="([^"]+)"""").find(tag) ?: Regex("""\ssrc="(https[^"]+)"""").find(tag))?.groupValues?.get(1).orEmpty()
-            list += Deal("avrora:$id", Chains.AVRORA, title, price, old, "шт", "", img, link.groupValues[1], Cats.classify(title))
-        }
-        return list
-    }
-
     // ---------- Сімі (Сім23): сторінка «Акції» ----------
 
     fun simi(fetch: (String) -> String = ::get): List<Deal> = parseSimi(fetch("https://simi.ua/promo"))
@@ -230,37 +195,6 @@ object Sources {
             list += Deal("simi:$id", Chains.SIMI, title, price, old, "шт", until, img, "https://simi.ua/promo", Cats.classify(title))
         }
         return list.distinctBy { it.id }
-    }
-
-    // ---------- Цитрус (уцінка) ----------
-
-    fun citrus(maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
-        val out = java.util.Collections.synchronizedList(ArrayList<Deal>())
-        val url = { page: Int -> if (page == 1) "https://citrus.ua/actions/z-ucinkoyu/" else "https://citrus.ua/actions/z-ucinkoyu/page_$page/" }
-        pages(1, maxPages, url, fetch) { _, body ->
-            if (body == null) return@pages false
-            val deals = parseCitrus(body)
-            out += deals
-            deals.isNotEmpty()
-        }
-        return out.distinctBy { it.id }
-    }
-
-    fun parseCitrus(html: String): List<Deal> {
-        val list = ArrayList<Deal>()
-        val starts = Regex("""<a class="[^"]*MainProductCard-module__link[^"]*" href="([^"]+)" title="([^"]+)"""").findAll(html).toList()
-        for ((k, m) in starts.withIndex()) {
-            val end = if (k + 1 < starts.size) starts[k + 1].range.first else minOf(html.length, m.range.first + 20000)
-            val b = html.substring(m.range.first, end)
-            val old = Regex("""data-old-price="(\d+(?:\.\d+)?)"""").find(b)?.groupValues?.get(1)?.toDoubleOrNull() ?: continue
-            val price = Regex("""data-price="(\d+(?:\.\d+)?)"""").find(b)?.groupValues?.get(1)?.toDoubleOrNull() ?: continue
-            if (old <= price || price <= 0) continue
-            val href = m.groupValues[1]
-            val title = unescape(m.groupValues[2]).trim()
-            val img = Regex("""<img[^>]*src="(https://[^"]+)"""").find(b)?.groupValues?.get(1).orEmpty()
-            list += Deal("citrus:$href", Chains.CITRUS, title, price, old, "шт", "", img, "https://citrus.ua$href", Cats.classify(title))
-        }
-        return list
     }
 
     // ---------- Епіцентр (сторінки «Чесна вигода» та «Уцінка») ----------
@@ -305,6 +239,8 @@ object Sources {
         }
         return list
     }
+
+    private fun num(s: String?) = s?.replace(Regex("[\\s\u00a0]"), "")?.replace(',', '.')?.toDoubleOrNull()
 
     private fun unescape(s: String) = s.replace("&quot;", "\"").replace("&#039;", "'").replace("&amp;", "&")
         .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ")
