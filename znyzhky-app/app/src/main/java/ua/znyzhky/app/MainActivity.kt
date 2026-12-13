@@ -1150,17 +1150,23 @@ class SwipeDeals(private val ui: Ui, private val adapter: DealGridAdapter, priva
             val k = (kotlin.math.abs(dX) / limit).coerceIn(0f, 1f)
             paint.color = if (left) red else ui.accent
             paint.alpha = (80 + 175 * k).toInt()
-            rect.set(v.left.toFloat(), v.top.toFloat(), v.right.toFloat(), v.bottom.toFloat())
-            val r = ui.dp(18).toFloat()
-            c.drawRoundRect(rect, r, r, paint)
+            // підкладка лише на звільненому місці, з проміжком від картки
+            val gap = ui.dp(8)
+            val l = if (left) v.right + dX + gap else v.left.toFloat()
+            val rr = if (left) v.right.toFloat() else v.left + dX - gap
+            if (rr - l > 1f) {
+                rect.set(l, v.top.toFloat(), rr, v.bottom.toFloat())
+                val r = minOf(ui.dp(18).toFloat(), (rr - l) / 2)
+                c.drawRoundRect(rect, r, r, paint)
+            }
             val ic = if (left) trash else heart
-            val s = ui.dp(26); val m = ui.dp(22)
+            val s = ui.dp(26)
             val cy = v.top + v.height / 2
-            val x = if (left) v.right - m - s else v.left + m
+            val x = (((l + rr) / 2) - s / 2f).toInt()
             ic.setBounds(x, cy - s / 2, x + s, cy + s / 2)
-            ic.alpha = (255 * k).toInt()
+            ic.alpha = if (rr - l > s + ui.dp(12)) (255 * k).toInt() else 0
             val sc = 0.7f + 0.3f * k
-            c.save(); c.scale(sc, sc, x + s / 2f, cy.toFloat()); ic.draw(c); c.restore()
+            if (ic.alpha > 0) { c.save(); c.scale(sc, sc, x + s / 2f, cy.toFloat()); ic.draw(c); c.restore() }
         }
         super.onChildDraw(c, rv, vh, dX, dY, state, active)
     }
