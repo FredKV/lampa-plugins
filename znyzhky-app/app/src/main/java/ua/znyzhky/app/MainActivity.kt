@@ -252,7 +252,7 @@ class MainActivity : AppCompatActivity() {
             text = w; textSize = if (brandStyle == 1) 25f else 28f; setTextColor(ui.ink); typeface = ui.head
             letterSpacing = -0.02f; includeFontPadding = false; maxLines = 1
         })
-        col.addView(ui.text("— шо по знижках?", 12.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
+        col.addView(ui.text("— шо по знижках в Івано-Франківську?", 12, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         row.addView(col)
         return row
     }
@@ -943,7 +943,7 @@ class MainActivity : AppCompatActivity() {
             w.setSpan(android.text.style.ForegroundColorSpan(ui.ink3), 2, 4, 0)
             text = w; textSize = 26f; setTextColor(ui.ink); typeface = ui.head; gravity = Gravity.CENTER; letterSpacing = -0.02f
         })
-        foot.addView(ui.text("— шо по знижках?", 13, ui.ink3).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(2), 0, ui.dp(16)) })
+        foot.addView(ui.text("— шо по знижках в Івано-Франківську?", 13, ui.ink3).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(2), 0, ui.dp(16)) })
         foot.addView(ui.text("Автор: Федір Кавінський", 12.5, ui.ink3).apply { gravity = Gravity.CENTER })
         foot.addView(TextView(this).apply {
             val s = android.text.SpannableString("Створено з Claude")
