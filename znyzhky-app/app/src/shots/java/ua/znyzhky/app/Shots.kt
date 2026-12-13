@@ -97,6 +97,8 @@ class Shots {
             else -> null }
         find(a.window.decorView)!!.performClick()
     }
+    @Test fun brand0() = act("18_brand_a") { }
+    @Test fun brand1() = act("19_brand_b") { a -> a.set("brandStyle", 1); MainActivity::class.java.getDeclaredMethod("show", Int::class.java).apply { isAccessible = true }.invoke(a, 0) }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")
     @Test fun stores() = shot(3, "4_stores")

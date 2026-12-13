@@ -226,11 +226,35 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Загальні елементи ----------
 
-    private fun header(title: String, vararg actions: View): View {
-        val h = ui.hbox().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(16), ui.dp(14)) }
-        h.addView(ui.text(title, 30, ui.ink, ui.head), ui.lp(0, ui.WRAP, weight = 1f))
+    private fun header(title: String, vararg actions: View): View = header(ui.text(title, 30, ui.ink, ui.head), *actions)
+
+    private fun header(title: View, vararg actions: View): View {
+        val h = ui.hbox().apply { setPadding(ui.dp(18), ui.dp(16), ui.dp(16), ui.dp(14)); gravity = Gravity.CENTER_VERTICAL }
+        h.addView(title, ui.lp(0, ui.WRAP, weight = 1f))
         actions.forEachIndexed { i, a -> h.addView(a, ui.lp(ui.dp(44), ui.dp(44), l = if (i > 0) 8 else 0)) }
         return h
+    }
+
+    /** Варіант шапки головної: 0 — лише напис, 1 — значок і напис. */
+    private var brandStyle = 0
+
+    /** Напис «шопознижка» (склад «по» сірий) з підписом — замість заголовка «Акції». */
+    private fun brand(): View {
+        val row = ui.hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+        if (brandStyle == 1) row.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_fg); scaleType = ImageView.ScaleType.CENTER_CROP
+            background = ui.round(ui.c(R.color.launcher_bg), 12); clipToOutline = true
+        }, ui.lp(ui.dp(44), ui.dp(44), r = 10))
+        val col = ui.vbox()
+        col.addView(TextView(this).apply {
+            val w = android.text.SpannableString("шопознижка")
+            w.setSpan(android.text.style.ForegroundColorSpan(ui.ink3), 2, 4, 0)
+            text = w; textSize = if (brandStyle == 1) 25f else 28f; setTextColor(ui.ink); typeface = ui.head
+            letterSpacing = -0.02f; includeFontPadding = false; maxLines = 1
+        })
+        col.addView(ui.text("— шо по знижках?", 12.5, ui.ink3).apply { setPadding(0, ui.dp(3), 0, 0) })
+        row.addView(col)
+        return row
     }
 
     private fun searchField(hint: String, value: String, onChange: (String) -> Unit, onDone: ((String) -> Unit)? = null): View {
@@ -310,7 +334,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun dealsPage(): View {
         val col = ui.vbox()
-        col.addView(header("Акції",
+        col.addView(header(brand(),
             ui.roundButton(R.drawable.ic_refresh, "Оновити") { refresh() },
             ui.roundButton(R.drawable.ic_settings, "Налаштування") { show(4) }))
         val sRow = ui.hbox()
