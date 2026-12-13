@@ -212,6 +212,57 @@ object Sources {
         return list
     }
 
+    // ---------- Сімі (Сім23): сторінка «Акції» ----------
+
+    fun simi(fetch: (String) -> String = ::get): List<Deal> = parseSimi(fetch("https://simi.ua/promo"))
+
+    fun parseSimi(html: String): List<Deal> {
+        val list = ArrayList<Deal>()
+        for (m in Regex("""<li class="promo-item[^"]*" data-id="([^"]+)"(.*?)</li>""", RegexOption.DOT_MATCHES_ALL).findAll(html)) {
+            val id = m.groupValues[1]; val b = m.groupValues[2]
+            val prices = Regex("""<p>\s*(\d+)\s*<span>(\d+)</span>""").findAll(b).map { "${it.groupValues[1]}.${it.groupValues[2]}".toDouble() }.toList()
+            if (prices.size < 2) continue
+            val (price, old) = prices[0] to prices[1]
+            if (old <= price || price <= 0) continue
+            val title = unescape(Regex("""<h4>(.*?)</h4>""", RegexOption.DOT_MATCHES_ALL).find(b)?.groupValues?.get(1)?.trim() ?: continue)
+            val img = Regex("""data-src="([^"]+)"""").find(b)?.groupValues?.get(1).orEmpty()
+            val until = Regex("""діє до <span>([^<]+)</span>""").find(b)?.groupValues?.get(1)?.let { "до $it" }.orEmpty()
+            list += Deal("simi:$id", Chains.SIMI, title, price, old, "шт", until, img, "https://simi.ua/promo", Cats.classify(title))
+        }
+        return list.distinctBy { it.id }
+    }
+
+    // ---------- Цитрус (уцінка) ----------
+
+    fun citrus(maxPages: Int, fetch: (String) -> String = ::get): List<Deal> {
+        val out = java.util.Collections.synchronizedList(ArrayList<Deal>())
+        val url = { page: Int -> if (page == 1) "https://citrus.ua/actions/z-ucinkoyu/" else "https://citrus.ua/actions/z-ucinkoyu/page_$page/" }
+        pages(1, maxPages, url, fetch) { _, body ->
+            if (body == null) return@pages false
+            val deals = parseCitrus(body)
+            out += deals
+            deals.isNotEmpty()
+        }
+        return out.distinctBy { it.id }
+    }
+
+    fun parseCitrus(html: String): List<Deal> {
+        val list = ArrayList<Deal>()
+        val starts = Regex("""<a class="[^"]*MainProductCard-module__link[^"]*" href="([^"]+)" title="([^"]+)"""").findAll(html).toList()
+        for ((k, m) in starts.withIndex()) {
+            val end = if (k + 1 < starts.size) starts[k + 1].range.first else minOf(html.length, m.range.first + 20000)
+            val b = html.substring(m.range.first, end)
+            val old = Regex("""data-old-price="(\d+(?:\.\d+)?)"""").find(b)?.groupValues?.get(1)?.toDoubleOrNull() ?: continue
+            val price = Regex("""data-price="(\d+(?:\.\d+)?)"""").find(b)?.groupValues?.get(1)?.toDoubleOrNull() ?: continue
+            if (old <= price || price <= 0) continue
+            val href = m.groupValues[1]
+            val title = unescape(m.groupValues[2]).trim()
+            val img = Regex("""<img[^>]*src="(https://[^"]+)"""").find(b)?.groupValues?.get(1).orEmpty()
+            list += Deal("citrus:$href", Chains.CITRUS, title, price, old, "шт", "", img, "https://citrus.ua$href", Cats.classify(title))
+        }
+        return list
+    }
+
     // ---------- Епіцентр (сторінки «Чесна вигода» та «Уцінка») ----------
 
     val epicentrPages = listOf("chesna-vygoda", "utsenka")

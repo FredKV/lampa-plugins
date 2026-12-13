@@ -44,6 +44,8 @@ object Chains {
     const val WINETIME = "winetime"
     const val AVRORA = "avrora"
     const val EPICENTR = "epicentr"
+    const val SIMI = "simi"
+    const val CITRUS = "citrus"
 
     /** Мережі, з яких програма сама завантажує акції. */
     val withData = listOf(
@@ -54,6 +56,8 @@ object Chains {
         Chain(WINETIME, "WineTime", "Напої та делікатеси", listOf("вул. Бельведерська, 27Б"), "https://winetime.zakaz.ua/uk/promotions/"),
         Chain(AVRORA, "Аврора", "Все для дому, дрібниці", listOf("Акції однакові для всіх магазинів мережі"), "https://avrora.ua/vsi-tovary/?features_hash=92-Y"),
         Chain(EPICENTR, "Епіцентр", "Дім, ремонт, техніка, одяг", listOf("Чесна вигода та уцінка"), "https://epicentrk.ua/ua/actions/"),
+        Chain(SIMI, "Сімі", "Маркет біля дому (Сім23)", listOf("Акції однакові для всіх маркетів мережі"), "https://simi.ua/promo"),
+        Chain(CITRUS, "Цитрус", "Гаджети, техніка", listOf("Уцінені товари"), "https://citrus.ua/actions/z-ucinkoyu/"),
     )
 
     /** Інші магазини, що є в місті: відкриваємо їхні сторінки розпродажів. */
@@ -68,6 +72,9 @@ object Chains {
         Chain("lcw", "LC Waikiki", "Одяг", emptyList(), "https://www.lcwaikiki.ua/"),
         Chain("intertop", "Intertop", "Взуття, одяг", emptyList(), "https://intertop.ua/uk-ua/sale/"),
         Chain("answear", "Answear", "Одяг онлайн", emptyList(), "https://answear.ua/k/vona/rozprodazh"),
+        Chain("rukavychka", "Рукавичка", "Продукти, листівки акцій", emptyList(), "https://rukavychka.ua/"),
+        Chain("anc", "АНЦ", "Аптека", emptyList(), "https://anc.net.ua/discounts"),
+        Chain("moyo", "Moyo", "Техніка", emptyList(), "https://www.moyo.ua/actions.html"),
     )
 
     fun name(key: String) = withData.firstOrNull { it.key == key }?.name ?: key

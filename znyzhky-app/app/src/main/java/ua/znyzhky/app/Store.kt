@@ -102,6 +102,8 @@ class Repo(private val ctx: Context) {
                         Chains.ATB -> Sources.atb(pageFactor = factor)
                         Chains.AVRORA -> Sources.avrora((pages / 2).coerceAtLeast(1))
                         Chains.EPICENTR -> Sources.epicentr((pages / 2).coerceAtLeast(1))
+                        Chains.SIMI -> Sources.simi()
+                        Chains.CITRUS -> Sources.citrus((pages / 2).coerceAtLeast(2))
                         else -> Sources.zakaz(c.key, pages)
                     }
                     if (got.isEmpty()) throw RuntimeException("порожня відповідь")
