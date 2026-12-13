@@ -64,6 +64,8 @@ object Sources {
         val list = ArrayList<Deal>()
         for (i in 0 until arr.length()) {
             val p = arr.getJSONObject(i)
+            // товар, якого нема в наявності, нам ні до чого
+            if (!p.optBoolean("in_stock", true) || p.optString("verbose_stock") == "not_in_stock") continue
             val d = p.optJSONObject("discount") ?: continue
             if (!d.optBoolean("status")) continue
             val price = p.optDouble("price", 0.0) / 100

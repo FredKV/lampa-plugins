@@ -27,6 +27,13 @@ class ParseTest {
         d.forEach { assertTrue(it.oldPrice > it.price); assertTrue(it.until.startsWith("до ")); assertTrue(it.percent > 0) }
     }
 
+    @Test fun zakazSkipsOutOfStock() {
+        val o = org.json.JSONObject(res("zakaz.json"))
+        val arr = o.getJSONArray("results")
+        for (i in 0 until arr.length()) arr.getJSONObject(i).put("in_stock", false).put("verbose_stock", "not_in_stock")
+        assertEquals(0, Sources.parseZakaz(Chains.TAVRIA, o.toString()).first.size)
+    }
+
     @Test fun silpo() {
         val (d, total) = Sources.parseSilpo(res("silpo.json"))
         assertTrue(total > 100)
