@@ -32,7 +32,6 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.google.android.material.snackbar.Snackbar
 import androidx.recyclerview.widget.RecyclerView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.ChipGroup
 import kotlinx.coroutines.Dispatchers
@@ -197,7 +196,6 @@ class MainActivity : AppCompatActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private var statusView: TextView? = null
-    private var swipe: SwipeRefreshLayout? = null
 
     private fun statusLine(): String {
         if (loading) return progressText
@@ -383,15 +381,9 @@ class MainActivity : AppCompatActivity() {
         adapter.submit(filtered())
         ItemTouchHelper(SwipeDeals(ui, adapter) { d, left -> onSwipe(d, left) }).attachToRecyclerView(list)
 
-        swipe = SwipeRefreshLayout(this).apply {
-            setColorSchemeColors(ui.onAccent)
-            setProgressBackgroundColorSchemeColor(ui.accent)
-            addView(list)
-            setOnRefreshListener { isRefreshing = false; refresh() }
-            setProgressViewOffset(false, -ui.dp(80), -ui.dp(80))
-        }
-        col.addView(swipe, ui.lp(h = 0, weight = 1f))
-        return col
+        col.addView(list, ui.lp(h = 0, weight = 1f))
+        col.setBackgroundColor(ui.bg)
+        return PullLayout(ui, col, { list.canScrollVertically(-1) }) { refresh() }
     }
 
     private var hidden: Set<String> = emptySet()
