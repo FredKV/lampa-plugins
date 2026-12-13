@@ -1628,6 +1628,25 @@ async function pickDate(p, id, v) {
       S.settings.mode = 'home'; save(); render(); return r;
     });
     ok(vw.badge && !vw.seg && vw.task && !vw.ev, 'голос у робочому режимі: одразу «Робоча задача» ' + JSON.stringify(vw));
+    const cy = await q.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms)), t = today();
+      const keep = JSON.stringify(S.cycle), g = S.settings.gender; S.settings.gender = 'f'; S.settings.mode = 'home';
+      S.cycle.periods = [{ id: 'cA', start: addDays(t, -40), end: addDays(t, -36) }, { id: 'cB', start: addDays(t, -6), end: '' }]; save();
+      navigate('cycle'); await w(200);
+      const r = { pickBtn: !!$('[data-a=cycEndPick]'), fix: !!$('.cyc-fix') };
+      $('[data-a=cycEndPick]').click(); await w(300);
+      r.days = $$('#sheetBody .cyc-days [data-a=cycEnd]').length;
+      $(`#sheetBody [data-a=cycEnd][data-d="${addDays(t, -2)}"]`).click(); await w(700); // забула — закінчилась позавчора
+      const m = Cycle.map(); r.end = S.cycle.periods.find(p => p.id === 'cB').end === addDays(t, -2);
+      r.gone = m[addDays(t, -1)] !== 'period' && m[t] !== 'period' && m[addDays(t, -2)] === 'period';
+      // виправлення з календаря: «Останній день — цей» на день раніше
+      U.stack = []; go('calendar'); daySheet(addDays(t, -3)); await w(300);
+      r.dayBtn = !!$('#sheetBody [data-a=cycEnd]'); $('#sheetBody [data-a=cycEnd]').click(); await w(300);
+      r.end2 = S.cycle.periods.find(p => p.id === 'cB').end === addDays(t, -3);
+      daySheet(addDays(t, -1)); await w(250); r.startBtn = !!$('#sheetBody [data-a=cycStart]'); closeSheet();
+      S.cycle = JSON.parse(keep); S.settings.gender = g; save(); go('home'); return r;
+    });
+    ok(cy.pickBtn && cy.fix && cy.days === 7 && cy.end && cy.gone && cy.dayBtn && cy.end2 && cy.startBtn, 'цикл: «Закінчилась…» з вибором дня, після нього дні зникають; виправлення з календаря ' + JSON.stringify(cy));
     ok(es.length === 0, 'без JS-помилок (робочий режим) ' + es.join('; '));
     await q.close();
   }

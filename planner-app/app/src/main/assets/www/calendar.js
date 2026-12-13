@@ -290,6 +290,7 @@ function daySheet(date) {
       ${dd.tasks.map(t => `<div class="item"><div class="emoji sm">📝</div><div class="grow" data-a="taskEdit" data-id="${t.id}"><div class="title ${t.done ? 'muted' : ''}">${esc(t.title)}</div><div class="meta">План${t.done ? ' · виконано' : ''}</div></div></div>`).join('')}
     </div>` : ''}
     ${dd.cyc ? `<div class="day-cyc"><b>${CYC_DROP[dd.cyc] || ''} ${CYC_LABEL[dd.cyc]}</b>${Cycle.cycleDay(date) ? ` <span class="small muted">· ${Cycle.cycleDay(date)}-й день циклу</span>` : ''}</div>` : ''}
+    ${cycDayActions(date)}
     ${spent || inc ? `<div class="day-fin" data-a="dayFin" data-d="${date}">💳 ${spent ? `Витрати: <b>${money(spent)}</b>` : ''}${spent && inc ? ' · ' : ''}${inc ? `Доходи: <b class="green">${money(inc)}</b>` : ''}</div>` : ''}
     ${empty ? '<div class="muted" style="padding:6px 2px 4px">Записів на цей день немає.</div>' : ''}
     ${!empty ? `<button class="btn ghost" style="margin-bottom:10px" data-a="dayShare" data-d="${date}">${ICONS.share} Поділитися днем</button>` : ''}
@@ -318,6 +319,22 @@ function eventSheet(id, date) {
       ${id ? `<button class="btn danger" data-a="eventDel" data-id="${id}">Видалити</button>` : ''}
       <button class="btn" data-a="eventSave" data-id="${id || ''}">Зберегти</button></div>`,
     r => { if (!id) setTimeout(() => $('#eTitle', r)?.focus(), 300); });
+}
+
+/** вибір дня: кнопки з датами (новіші — першими) */
+function cycPickSheet(title, sub, days, act, extra = '') {
+  openSheet(`<h2>${title}</h2><div class="small muted" style="margin:-6px 2px 14px">${sub}</div>
+    <div class="cyc-days">${days.map(d => `<button class="chip" data-a="${act}" data-d="${d}"${extra}><b>${esc(dateLabel(d, false))}</b>${d >= addDays(today(), -1) ? `<span>${shortDate(d)}</span>` : `<span>${WD_FULL[parseYmd(d).getDay()]}</span>`}</button>`).join('')}</div>`);
+}
+/** у вікні дня календаря: виправити цикл саме на цей день */
+function cycDayActions(date) {
+  if (cycHidden() || userGender() !== 'f' || date > today()) return '';
+  const p = Cycle.periods().find(x => x.start <= date && date <= (x.end || today()));
+  if (p) return `<div class="btns two cyc-day-acts">
+      ${date !== p.end ? `<button class="btn ghost" data-a="cycEnd" data-id="${p.id}" data-d="${date}">Тут закінчилась</button>` : '<span></span>'}
+      <button class="btn ghost" data-a="cycEdit" data-id="${p.id}">Змінити дати</button></div>`;
+  if (!S.cycle.periods.length) return '';
+  return `<button class="btn ghost cyc-day-acts" data-a="cycStart" data-d="${date}">${lic('droplets', 18)} Почалась цього дня</button>`;
 }
 
 function cycleSheet(id, start = '', end = '') {
@@ -365,8 +382,9 @@ PAGES.cycle = () => {
       <div class="kv"><span>Наступна менструація</span><b>${st.next ? shortDate(st.next.date) : '—'}</b></div>
       <div class="kv"><span>Овуляція (орієнтовно)</span><b>${st.ovu ? shortDate(st.ovu) : '—'}</b></div>
       <div class="kv"><span>Фертильне вікно</span><b>${st.ovu ? `${shortDate(addDays(st.ovu, -5))} – ${shortDate(addDays(st.ovu, 1))}` : '—'}</b></div>
-      ${st.ongoing ? `<div class="btns"><button class="btn" data-a="cycEnd" data-d="${today()}">Сьогодні останній день</button></div>`
-        : `<div class="btns"><button class="btn" data-a="cycStart" data-d="${today()}">Почалась сьогодні</button></div>`}
+      ${st.ongoing ? `<div class="btns"><button class="btn" data-a="cycEndPick">Закінчилась…</button></div>`
+        : `<div class="btns"><button class="btn" data-a="cycStartPick">Почалась…</button></div>`}
+      ${Cycle.last() ? `<button class="link small cyc-fix" data-a="cycEdit" data-id="${Cycle.last().id}">Виправити дати ${Cycle.last().end ? 'останньої' : 'поточної'} менструації</button>` : ''}
       <div class="cyc-stats"><span>Цикл <b>${avgC}</b> дн.</span><span>Менструація <b>${avgP}</b> дн.</span>${reg ? `<span class="pill ${reg.label === 'Регулярний' ? 'green' : reg.label === 'Нерегулярний' ? 'red' : 'blue'}">${reg.label}</span>` : `<span class="muted">${S.cycle.periods.length} ${plural(S.cycle.periods.length, 'запис', 'записи', 'записів')}</span>`}</div>
     </div>` : `<div class="card cyc-empty"><span class="ic-sq cyc-ic">${lic('flower-2', 32)}</span><b>Почнімо з першого дня</b>
       <div>Позначте перший день останньої менструації — ЛАД розрахує орієнтовний прогноз.</div>
@@ -437,16 +455,26 @@ Object.assign(A, {
     const err = Cycle.validate(d.d, '', null);
     if (err) { toast(err); return; }
     const on = Cycle.ongoing();
-    if (on) on.end = addDays(on.start, Cycle.avgPeriod() - 1) < d.d ? addDays(on.start, Cycle.avgPeriod() - 1) : addDays(d.d, -1);
+    if (on && on.start < d.d) on.end = addDays(on.start, Cycle.avgPeriod() - 1) < d.d ? addDays(on.start, Cycle.avgPeriod() - 1) : addDays(d.d, -1);
     S.cycle.periods.push({ id: uid(), start: d.d, end: '' });
     if (S.cycle.remind) ensureNotifPermission();
     save(); render(); toast('Початок менструації позначено');
-    if (!U.stack.length && $('#sheetWrap').classList.contains('open')) daySheet(d.d);
+    if (d.close) closeSheet(); else if (!U.stack.length && $('#sheetWrap').classList.contains('open')) daySheet(d.d);
+  },
+  cycEndPick: () => {
+    const on = Cycle.ongoing(); if (!on) return;
+    const days = []; for (let x = today(); x >= on.start && days.length < 14; x = addDays(x, -1)) days.push(x);
+    cycPickSheet('Коли був останній день?', 'Виберіть день, коли менструація закінчилась — після нього дні зникнуть з календаря', days, 'cycEnd', ` data-id="${on.id}" data-close="1"`);
+  },
+  cycStartPick: () => {
+    const days = []; for (let k = 0; k < 10; k++) days.push(addDays(today(), -k));
+    cycPickSheet('Коли почалась?', 'Виберіть перший день', days, 'cycStart', ' data-close="1"');
   },
   cycEnd: d => {
-    const on = Cycle.ongoing(); if (!on) return;
+    const on = d.id ? S.cycle.periods.find(x => x.id === d.id) : Cycle.ongoing(); if (!on) return;
     const err = Cycle.validate(on.start, d.d, on.id); if (err) { toast(err); return; }
-    on.end = d.d; save(); render(); if (!U.stack.length && $('#sheetWrap').classList.contains('open')) daySheet(d.d);
+    on.end = d.d; save(); render();
+    if (d.close) closeSheet(); else if (!U.stack.length && $('#sheetWrap').classList.contains('open')) daySheet(d.d);
     toast(`Тривалість: ${Cycle.duration(on)} ${plural(Cycle.duration(on), 'день', 'дні', 'днів')}`);
   },
   cycSave: d => {
