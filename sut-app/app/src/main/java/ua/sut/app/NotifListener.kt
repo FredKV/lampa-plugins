@@ -15,6 +15,11 @@ class NotifListener : NotificationListenerService() {
         } catch (_: Throwable) {}
     }
 
+    /** Система відʼєднала слухача (оновлення, економія заряду) — просимо підʼєднати знову. */
+    override fun onListenerDisconnected() {
+        try { requestRebind(android.content.ComponentName(this, NotifListener::class.java)) } catch (_: Throwable) {}
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val app = Apps.of(sbn.packageName) ?: return
         val n = sbn.notification ?: return
@@ -27,6 +32,7 @@ class NotifListener : NotificationListenerService() {
             val db = Db.get(this)
             val chat = db.upsertChat(app, p.chat, null)
             if (!chat.enabled) return
+            Prefs(this).setLive(chat.key, System.currentTimeMillis())
             Engine.process(this, chat, p.msgs.map { Engine.In(it.first, it.second, it.third) }, Prefs(this).notify)
             if (System.currentTimeMillis() % 50 == 0L) db.cleanupSeen()
         } catch (_: Throwable) {

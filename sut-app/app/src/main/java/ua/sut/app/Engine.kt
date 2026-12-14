@@ -52,7 +52,7 @@ object Engine {
                     }
                     continue // без відкритої події «відновлено» окремо не показуємо
                 }
-                val dup = recent.firstOrNull { it.category == cat && same(it) && Rules.similar(it.text, text) >= 0.5 }
+                val dup = recent.firstOrNull { !it.done && it.category == cat && same(it) && Rules.similar(it.text, text) >= 0.5 }
                 if (dup != null) { db.touch(w, dup.id, m.ts); continue }
                 added += db.addEvent(w, chat.key, cat, branch, m.sender, text, m.ts)
             }

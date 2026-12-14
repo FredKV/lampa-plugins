@@ -57,6 +57,10 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putString("claude_key", v.trim()).apply()
 
     /** Адреса, на яку пропонувати звіт кнопкою «На пошту». */
+    /** Коли востаннє прийшло живе сповіщення з групи (щоб видно було, чи слухач працює). */
+    fun liveAt(chatKey: String): Long = p.getLong("live_$chatKey", 0)
+    fun setLive(chatKey: String, ts: Long) = p.edit().putLong("live_$chatKey", ts).apply()
+
     var reportEmail: String
         get() = p.getString("report_email", "") ?: ""
         set(v) = p.edit().putString("report_email", v.trim()).apply()

@@ -139,6 +139,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Після оновлення програми Android інколи не підʼєднує слухача сповіщень — нагадуємо
+        if (listenerOn()) try {
+            android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(this, NotifListener::class.java))
+        } catch (_: Throwable) {}
         if (mode != 2) setPeriod(mode)
         render()
     }
@@ -459,6 +463,14 @@ class MainActivity : AppCompatActivity() {
                 }
             })
         if (!listenerOn()) banner("Немає доступу до сповіщень", "Увімкнути") { openListenerSettings() }
+        else if (!getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
+            banner("Економія заряду може зупиняти Суть", "Вимкнути") {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                } catch (_: Throwable) {
+                    startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
         if (db.chats().none { it.enabled }) banner("Додайте групу або історію", "Додати") { importIntro() }
         content = saved
 
@@ -834,9 +846,21 @@ class MainActivity : AppCompatActivity() {
     private fun chatRow(ch: Chat): View {
         val left = if (ch.enabled) ui.tile(Look.group(ch.profile), ui.c(Look.groupFg(ch.profile)), ui.c(Look.groupBg(ch.profile)))
         else ui.tile(R.drawable.ic_chat, ui.c(R.color.gray), ui.c(R.color.gray_bg))
-        val sub = if (ch.enabled) plural(db.eventCount(ch.key), "подія", "події", "подій") + " · " + Apps.label(ch.app)
+        val sub = if (ch.enabled) plural(db.eventCount(ch.key), "подія", "події", "подій") + " · " + liveLabel(ch.key)
         else Apps.label(ch.app)
         return ui.row(ch.title, sub, left, ui.switch(ch.enabled) { b -> db.setEnabled(ch.key, b); render() }) { groupSheet(ch) }
+    }
+
+    /** «сповіщення 08:57» / «сповіщення вчора» / «сповіщень ще не було» — видно, чи слухач живий. */
+    private fun liveLabel(key: String): String {
+        val t = prefs.liveAt(key)
+        if (t == 0L) return "сповіщень ще не було"
+        val d = Dates.day(t); val today = Dates.day(System.currentTimeMillis())
+        return "сповіщення " + when (d) {
+            today -> Dates.hm(t)
+            today.minusDays(1) -> "вчора " + Dates.hm(t)
+            else -> Dates.dm(d)
+        }
     }
 
     private fun groupSheet(ch: Chat) {
