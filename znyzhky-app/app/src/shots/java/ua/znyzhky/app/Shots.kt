@@ -116,6 +116,11 @@ class Shots {
         PullLayout::class.java.getDeclaredField("dragging").apply { isAccessible = true }.set(p, true)
         PullLayout::class.java.getDeclaredMethod("set", Float::class.java).apply { isAccessible = true }.invoke(p, a.resources.displayMetrics.density * 90f)
     }
+    @Test fun dealSheet() = act("22_deal") { a ->
+        val ds = Repo(a).deals()
+        val d = ds.firstOrNull { it.chain == Chains.METRO } ?: ds.first()
+        MainActivity::class.java.getDeclaredMethod("openDeal", Deal::class.java).apply { isAccessible = true }.invoke(a, d)
+    }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")
     @Test fun stores() = shot(3, "4_stores")

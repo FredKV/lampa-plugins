@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
             ins
         }
 
-        deals = repo.deals(); hidden = repo.hidden()
+        deals = repo.deals().filter { prefs.shown(it.chain) }; hidden = repo.hidden()
         handleIntent(intent)
         show(tab)
 
@@ -185,7 +185,7 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) { null }
             }
             loading = false
-            deals = repo.deals()
+            deals = repo.deals().filter { prefs.shown(it.chain) }
             withContext(Dispatchers.IO) { Images.trim() }
             if (r != null) Notify.fresh(this@MainActivity, prefs, repo, r.fresh.filter { it.id !in hidden })
             if (r == null || r.errors.isNotEmpty()) toast(if (r == null) "Немає з'єднання" else "Не вдалося оновити: ${r.errors.joinToString(", ")}")
@@ -517,7 +517,7 @@ class MainActivity : AppCompatActivity() {
                 ui.row("Магазин", null, right = ui.value(chainName)) {
                     val counts = deals.filter { dCat == null || it.category == dCat }.groupingBy { it.chain }.eachCount()
                     pick("Магазин", listOf(Triple<String?, String, Int?>(null, "Усі", counts.values.sum())) +
-                        Chains.withData.filter { prefs.enabled(it.key) }.map { Triple(it.key, it.name, counts[it.key] ?: 0) }, dChain) { dChain = it }
+                        Chains.withData.filter { prefs.enabled(it.key) && prefs.shown(it.key) }.map { Triple(it.key, it.name, counts[it.key] ?: 0) }, dChain) { dChain = it }
                 },
                 ui.row("Категорія", null, right = ui.value(catName)) {
                     val counts = deals.filter { dChain == null || it.chain == dChain }.groupingBy { it.category }.eachCount()
@@ -593,7 +593,11 @@ class MainActivity : AppCompatActivity() {
         prices.addView(ui.text("−${Fmt.money(d.saving)}", 14, ui.ink, ui.bold).apply { setPadding(0, 0, 0, ui.dp(4)) })
         col.addView(prices)
 
-        col.addView(ui.action("Відкрити в магазині", R.drawable.ic_external) { openUrl(d.url) }, ui.lp(t = 18))
+        col.addView(stockLine(d.chain), ui.lp(t = 14))
+        col.addView(ui.action("Відкрити в магазині", R.drawable.ic_external) { openUrl(d.url) }, ui.lp(t = 14))
+        if (d.chain in setOf(Chains.METRO, Chains.TAVRIA, Chains.WINETIME))
+            col.addView(ui.text("На сайті оберіть магазин «Івано-Франківськ», інакше він покаже ціни й знижки Києва", 12.5, ui.ink3)
+                .apply { gravity = Gravity.CENTER; setPadding(ui.dp(8), ui.dp(8), ui.dp(8), 0) })
         val row = ui.hbox()
         val fav = repo.favorites().containsKey(d.id)
         row.addView(ui.action(if (fav) "В обраному" else "В обране", if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart, false) {
@@ -854,7 +858,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(ui.group(Chains.withData.map { c ->
             val n = counts[c.key] ?: 0
             ui.row(c.name, storeAddress(c), left = ui.mono(c.name),
-                right = ui.value(if (prefs.enabled(c.key)) "$n" else "вимк.")) { openStore(c) }
+                right = ui.value(when { !prefs.enabled(c.key) -> "вимк."; !prefs.shown(c.key) -> "сховано"; else -> "$n" })) { openStore(c) }
         }), ui.lp(l = 16, r = 16))
 
         return scroll
@@ -922,6 +926,10 @@ class MainActivity : AppCompatActivity() {
         )), ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Магазини"))
+        col.addView(ui.group(listOf(
+            ui.row("Лише те, що є у Франківську", "АТБ, Епіцентр і Сімі не показують наявність, тому сховані", left = ui.tile(R.drawable.ic_check),
+                right = ui.switch(prefs.onlyInStock) { prefs.onlyInStock = it; deals = repo.deals().filter { d -> prefs.shown(d.chain) }; if (!it) refresh() }),
+        )), ui.lp(l = 16, r = 16, b = 10))
         col.addView(storesGroup(), ui.lp(l = 16, r = 16))
 
         col.addView(ui.section("Інше"))
@@ -989,6 +997,22 @@ class MainActivity : AppCompatActivity() {
         return ui.group(listOf(head)).apply { addView(body) }
     }
 
+    /** Позначка наявності: «Є в Івано-Франківську · адреса» або що наявність не перевіряється. */
+    private fun stockLine(chain: String): View {
+        val ok = chain in Chains.stockChecked
+        val row = ui.hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL; background = ui.round(ui.chip, 12)
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+        }
+        row.addView(ui.icon(if (ok) R.drawable.ic_check else R.drawable.ic_pin, ui.ink, 18), ui.lp(ui.dp(18), ui.dp(18), r = 10))
+        val col = ui.vbox()
+        col.addView(ui.text(if (ok) "Є в Івано-Франківську" else "Акція діє в Івано-Франківську", 14, ui.ink, ui.bold))
+        col.addView(ui.text(if (ok) (Chains.place(chain, prefs.silpoBranch) ?: "") else "Мережа не показує наявність у конкретному магазині", 12.5, ui.ink3)
+            .apply { setPadding(0, ui.dp(2), 0, 0) })
+        row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
+        return row
+    }
+
     /** Адреса магазину для підпису: для Сільпо — вибране відділення. */
     private fun storeAddress(c: Chain): String =
         if (c.key == Chains.SILPO) Chains.silpoBranches.firstOrNull { it.first == prefs.silpoBranch }?.second ?: c.kind
@@ -1012,6 +1036,7 @@ class MainActivity : AppCompatActivity() {
         head.addView(hc, ui.lp(0, ui.WRAP, weight = 1f))
         col.addView(head)
 
+        col.addView(stockLine(c.key), ui.lp(t = 16))
         col.addView(ui.action("Показати знижки", R.drawable.ic_tag) {
             dlg.dismiss(); chain = c.key; cat = null; query = ""; minPercent = 0; show(0); refilter()
         }, ui.lp(t = 18))

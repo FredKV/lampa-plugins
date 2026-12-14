@@ -45,6 +45,16 @@ object Chains {
     const val EPICENTR = "epicentr"
     const val SIMI = "simi"
 
+    /** Мережі, де наявність перевіряється в конкретному франківському магазині. */
+    val stockChecked = setOf(SILPO, METRO, TAVRIA, WINETIME)
+
+    /** Магазин у Франківську, з якого беремо ціни й наявність. */
+    fun place(key: String, silpoBranch: String): String? = when (key) {
+        SILPO -> silpoBranches.firstOrNull { it.first == silpoBranch }?.second
+        METRO, TAVRIA, WINETIME -> withData.firstOrNull { it.key == key }?.addresses?.firstOrNull()
+        else -> null
+    }
+
     /** Мережі, з яких програма сама завантажує акції. */
     val withData = listOf(
         Chain(SILPO, "Сільпо", "Продукти", listOf("вул. Мазепи, 168А", "вул. Дністровська, 3", "бульв. Північний, 2А"), "https://silpo.ua/offers"),

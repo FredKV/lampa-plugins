@@ -17,6 +17,9 @@ class Prefs(ctx: Context) {
     var bigPercent: Int get() = p.getInt("bigp", 50); set(v) = p.edit().putInt("bigp", v).apply()
     var silpoBranch: String get() = p.getString("silpo", Chains.silpoBranches[0].first)!!; set(v) = p.edit().putString("silpo", v).apply()
     /** Обсяг завантаження: 0 — швидко, 1 — звичайно, 2 — все. */
+    /** Лише мережі з перевіреною наявністю у Франківську. */
+    var onlyInStock: Boolean get() = p.getBoolean("only_stock", true); set(v) = p.edit().putBoolean("only_stock", v).apply()
+    fun shown(key: String) = !onlyInStock || key in Chains.stockChecked
     var depth: Int get() = p.getInt("depth", 1); set(v) = p.edit().putInt("depth", v).apply()
     var readAllApps: Boolean get() = p.getBoolean("allapps", true); set(v) = p.edit().putBoolean("allapps", v).apply()
     var theme: Int get() = p.getInt("theme", 0); set(v) = p.edit().putInt("theme", v).apply()
@@ -101,7 +104,7 @@ class Repo(private val ctx: Context) {
         val old = deals()
         val pages = when (prefs.depth) { 0 -> 3; 2 -> 40; else -> 12 }
         val factor = when (prefs.depth) { 0 -> 0.3; 2 -> 3.0; else -> 1.0 }
-        val chains = Chains.withData.filter { prefs.enabled(it.key) }
+        val chains = Chains.withData.filter { prefs.enabled(it.key) && prefs.shown(it.key) }
         val pending = java.util.Collections.synchronizedList(chains.map { it.name }.toMutableList())
         var done = 0
         var found = 0

@@ -29,7 +29,7 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val repo = Repo(applicationContext)
         val r = try { repo.refresh(prefs) } catch (_: Exception) { return@withContext Result.retry() }
         val hid = repo.hidden()
-        Notify.fresh(applicationContext, prefs, repo, r.fresh.filter { it.id !in hid })
+        Notify.fresh(applicationContext, prefs, repo, r.fresh.filter { it.id !in hid && prefs.shown(it.chain) })
         PromoRepo(applicationContext).importSms()
         Result.success()
     }

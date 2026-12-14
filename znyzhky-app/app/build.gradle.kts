@@ -11,8 +11,8 @@ android {
         applicationId = "ua.znyzhky.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.11.2"
+        versionCode = 23
+        versionName = "1.12.0"
     }
 
     signingConfigs {
