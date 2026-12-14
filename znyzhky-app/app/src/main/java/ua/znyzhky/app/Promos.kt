@@ -40,15 +40,18 @@ data class Promo(
 object PromoText {
     private val promoWords = listOf("знижк", "знижен", "акці", "розпродаж", "sale", "промокод", "промо-код", "кешбек", "кешбэк",
         "cashback", "вигід", "вигода", "спецпропозиц", "спеціальна пропозиц", "black friday", "чорна п'ятниця", "1+1", "2+1",
-        "дешевше", "уцінк", "бонус", "купон", "подарунок за", "безкоштовна доставка", "-50", "мінус", "ціна тижня", "суперціна",
+        "дешевше", "уцінк", "купон", "подарунок за", "безкоштовна доставка", "ціна тижня", "суперціна",
         "скидк", "акция", "распродаж")
 
     /** Сервісні повідомлення, які не є рекламою. */
     private val serviceWords = listOf("код підтвердження", "код для входу", "ваш код", "одноразовий пароль", "otp", "пароль:",
         "verification code", "списання", "зарахування", "баланс:", "залишок", "переказ", "оплата карткою", "ттн", "посилка",
-        "відправлення №", "доставлено", "борг", "заборгован", "код подтверждения", "не повідомляйте")
+        "відправлення №", "доставлено", "борг", "заборгован", "код подтверждения", "не повідомляйте",
+        "посилк", "посилок", "прогноз", "опади", "температур", "заряд", "батаре", "акумулятор", "футляр", "навушник")
 
     private val rePercent = Regex("""(?<![\d.,])(\d{1,2})\s?%""")
+    /** Відсоток саме як знижка: «-30%», «−30 %», «мінус 30%». Голе «40%» (опади, заряд) — не знижка. */
+    private val reMinus = Regex("""(?:[-−–]\s?|мінус\s)(\d{1,2})\s?%""")
     private val reCode = Regex("""(?i)(?:промо-?код|promo ?code|код)\s*[:«"“]?\s*([A-ZА-ЯІЇЄҐ0-9][A-ZА-ЯІЇЄҐ0-9_-]{2,20})""")
     private val reUntil = Regex("""(?i)(?<!\p{L})до\s+(\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?|\d{1,2}\s+(?:січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня))""")
 
@@ -56,7 +59,7 @@ object PromoText {
         val t = text.lowercase().replace('’', '\'')
         if (t.length < 12) return false
         if (serviceWords.any { t.contains(it) }) return false
-        return promoWords.any { t.contains(it) } || rePercent.containsMatchIn(t)
+        return promoWords.any { t.contains(it) } || reMinus.containsMatchIn(t)
     }
 
     fun percent(text: String) = rePercent.findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 3..95 }.maxOrNull() ?: 0
@@ -70,7 +73,8 @@ object PromoText {
     fun until(text: String) = reUntil.find(text)?.groupValues?.get(1)?.let { "до $it" }.orEmpty()
 
     /** Відправники, яких не враховуємо (не магазини). */
-    private val ignoredSenders = listOf("vodafone")
+    private val ignoredSenders = listOf("vodafone", "kyivstar", "lifecell", "novaposhta", "nova poshta", "нова пошта", "ukrposhta", "укрпошта",
+        "meest", "googlequicksearchbox", "gms", "weather", "погода", "systemui", "clock", "calendar")
     fun ignored(sender: String) = sender.lowercase().let { s -> ignoredSenders.any { s.contains(it) } }
 
     fun make(source: String, sender: String, text: String, time: Long): Promo? {
@@ -88,7 +92,7 @@ class PromoRepo(private val ctx: Context) {
     private val hidden = File(ctx.filesDir, "promos_hidden.json")
 
     @Synchronized fun all(): List<Promo> = try {
-        if (!file.exists()) emptyList() else JSONArray(file.readText()).let { a -> (0 until a.length()).map { Promo.fromJson(a.getJSONObject(it)) }.filterNot { PromoText.ignored(it.sender) } }
+        if (!file.exists()) emptyList() else JSONArray(file.readText()).let { a -> (0 until a.length()).map { Promo.fromJson(a.getJSONObject(it)) }.filterNot { PromoText.ignored(it.sender) || !PromoText.isPromo(it.text) } }
     } catch (_: Exception) { emptyList() }
 
     private fun hiddenIds(): Set<String> = try {

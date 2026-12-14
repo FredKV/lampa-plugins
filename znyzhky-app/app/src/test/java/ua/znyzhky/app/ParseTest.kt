@@ -108,5 +108,12 @@ class PromoTextTest {
         assertEquals(null, PromoText.make("sms", "Bank", "Списання 250.00 UAH, баланс: 1200 UAH", 0L))
         assertEquals(null, PromoText.make("sms", "NovaPoshta", "Посилка ТТН 2045 прибула у відділення", 0L))
         assertEquals(null, PromoText.make("com.viber.voip", "Мама", "Привіт, коли будеш вдома?", 0L))
+        // з телефону користувача: погода, заряд навушників, завдання Нової пошти
+        assertEquals(null, PromoText.make("com.google.android.googlequicksearchbox", "Googlequicksearchbox", "Уранці сніг, потім хмарно. 40% · Переглянути повний прогноз (Загвіздя)", 0L))
+        assertEquals(null, PromoText.make("com.google.android.gms", "Gms", "Федя: Pixel Buds A-Series. Лівий: 100% Футляр: 36% Правий: 100%", 0L))
+        assertEquals(null, PromoText.make("com.novaposhta.app", "Novaposhtaa", "Вам залишилось 2 з 4 посилок до завдання «Отримайте 4 посилки», щоб отримати промокод -10% на доставку посилки до 30 кг. Діє до 2026-12-31.", 0L))
+        assertEquals(null, PromoText.make("org.telegram.messenger", "Друг", "Телефон сів, лишилось 15% заряду", 0L))
+        // а справжня знижка з голим мінусом проходить
+        assertEquals(30, PromoText.make("sms", "HalfPrice", "-30% на 1 товар у HalfPrice з кодом 3902894192834. Діє 10-13.12.2026", 0L)!!.percent)
     }
 }
