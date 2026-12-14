@@ -18,7 +18,7 @@ class Prefs(ctx: Context) {
     var silpoBranch: String get() = p.getString("silpo", Chains.silpoBranches[0].first)!!; set(v) = p.edit().putString("silpo", v).apply()
     /** Обсяг завантаження: 0 — швидко, 1 — звичайно, 2 — все. */
     /** Лише мережі з перевіреною наявністю у Франківську. */
-    var onlyInStock: Boolean get() = p.getBoolean("only_stock", true); set(v) = p.edit().putBoolean("only_stock", v).apply()
+    var onlyInStock: Boolean get() = p.getBoolean("only_stock2", false); set(v) = p.edit().putBoolean("only_stock2", v).apply()
     fun shown(key: String) = !onlyInStock || key in Chains.stockChecked
     var depth: Int get() = p.getInt("depth", 1); set(v) = p.edit().putInt("depth", v).apply()
     var readAllApps: Boolean get() = p.getBoolean("allapps", true); set(v) = p.edit().putBoolean("allapps", v).apply()

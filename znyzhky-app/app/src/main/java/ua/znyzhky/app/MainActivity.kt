@@ -107,7 +107,8 @@ class MainActivity : AppCompatActivity() {
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         CheckWorker.schedule(this)
-        if (deals.isEmpty() || System.currentTimeMillis() - prefs.lastUpdate > 3 * 3600_000L) refresh()
+        val missing = Chains.withData.any { c -> prefs.enabled(c.key) && prefs.shown(c.key) && deals.none { it.chain == c.key } }
+        if (deals.isEmpty() || missing || System.currentTimeMillis() - prefs.lastUpdate > 3 * 3600_000L) refresh()
         lifecycleScope.launch { withContext(Dispatchers.IO) { PromoRepo(this@MainActivity).importSms() } }
     }
 
@@ -927,7 +928,7 @@ class MainActivity : AppCompatActivity() {
 
         col.addView(ui.section("Магазини"))
         col.addView(ui.group(listOf(
-            ui.row("Лише те, що є у Франківську", "АТБ, Епіцентр і Сімі не показують наявність, тому сховані", left = ui.tile(R.drawable.ic_check),
+            ui.row("Лише те, що є у Франківську", "Сховати АТБ, Епіцентр і Сімі — вони не показують наявність", left = ui.tile(R.drawable.ic_check),
                 right = ui.switch(prefs.onlyInStock) { prefs.onlyInStock = it; deals = repo.deals().filter { d -> prefs.shown(d.chain) }; if (!it) refresh() }),
         )), ui.lp(l = 16, r = 16, b = 10))
         col.addView(storesGroup(), ui.lp(l = 16, r = 16))
@@ -1006,8 +1007,8 @@ class MainActivity : AppCompatActivity() {
         }
         row.addView(ui.icon(if (ok) R.drawable.ic_check else R.drawable.ic_pin, ui.ink, 18), ui.lp(ui.dp(18), ui.dp(18), r = 10))
         val col = ui.vbox()
-        col.addView(ui.text(if (ok) "Є в Івано-Франківську" else "Акція діє в Івано-Франківську", 14, ui.ink, ui.bold))
-        col.addView(ui.text(if (ok) (Chains.place(chain, prefs.silpoBranch) ?: "") else "Мережа не показує наявність у конкретному магазині", 12.5, ui.ink3)
+        col.addView(ui.text(if (ok) "Є в Івано-Франківську" else "Перевірте наявність", 14, ui.ink, ui.bold))
+        col.addView(ui.text(if (ok) (Chains.place(chain, prefs.silpoBranch) ?: "") else "Акція мережі — уточніть наявність у магазині вашого міста", 12.5, ui.ink3)
             .apply { setPadding(0, ui.dp(2), 0, 0) })
         row.addView(col, ui.lp(0, ui.WRAP, weight = 1f))
         return row
