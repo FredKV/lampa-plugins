@@ -25,15 +25,22 @@ class NotifListener : NotificationListenerService() {
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         try {
-            val p = Extract.from(n) ?: return
-            if (p.msgs.isEmpty()) return
-            // Загальні сповіщення самого месенджера («WhatsApp: 3 повідомлення з 2 чатів»)
-            if (p.chat.isBlank() || p.chat.equals(Apps.label(app), true)) return
             val db = Db.get(this)
+            val p = Extract.from(n)
+            if (p == null || p.msgs.isEmpty()) {
+                val ex = n.extras
+                db.log(ex?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(), "",
+                    ex?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(), "не розібрано")
+                return
+            }
+            val last = p.msgs.last()
+            // Загальні сповіщення самого месенджера («WhatsApp: 3 повідомлення з 2 чатів»)
+            if (p.chat.isBlank() || p.chat.equals(Apps.label(app), true)) { db.log(p.chat, last.first, last.second, "службове"); return }
             val chat = db.upsertChat(app, p.chat, null)
-            if (!chat.enabled) return
+            if (!chat.enabled) { db.log(p.chat, last.first, last.second, "група не відстежується"); return }
             Prefs(this).setLive(chat.key, System.currentTimeMillis())
-            Engine.process(this, chat, p.msgs.map { Engine.In(it.first, it.second, it.third) }, Prefs(this).notify)
+            val added = Engine.process(this, chat, p.msgs.map { Engine.In(it.first, it.second, it.third) }, Prefs(this).notify)
+            db.log(chat.title, last.first, last.second, if (added > 0) "нових подій: $added" else "не подія")
             if (System.currentTimeMillis() % 50 == 0L) db.cleanupSeen()
         } catch (_: Throwable) {
             // Ніколи не падаємо через чуже сповіщення

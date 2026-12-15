@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 9) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", null, 10) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -50,12 +50,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
         db.execSQL("DROP TABLE IF EXISTS senders")
         db.execSQL("CREATE TABLE IF NOT EXISTS who(chat_key TEXT NOT NULL, sender TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, nohead INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_key, sender))")
         db.execSQL("CREATE TABLE IF NOT EXISTS who_branch(chat_key TEXT NOT NULL, sender TEXT NOT NULL, branch TEXT NOT NULL, head INTEGER NOT NULL DEFAULT 0, mentions INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_key, sender, branch))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS notif_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, chat TEXT NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL, result TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS said(chat_key TEXT NOT NULL, sender TEXT NOT NULL, branch TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(chat_key, sender))")
     }
 
     /** До 4-ї версії була інша (шкільна) схема — починаємо з чистого аркуша. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion in 4..8) {
+        if (oldVersion in 4..9) {
             if (oldVersion == 4) db.execSQL("ALTER TABLE chats ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
             // окремі «Відновлено» більше не показуємо
             if (oldVersion <= 5) db.execSQL("DELETE FROM events WHERE category='resolved'")
@@ -69,7 +70,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
     // ---------- групи ----------
 
     fun upsertChat(app: String, title: String, profile: String?, enabled: Boolean? = null): Chat {
-        val key = chatKey(app, title)
+        // Та сама група з трохи іншою назвою (емодзі, пробіли, регістр) — не плодимо дубль
+        val n = norm(title)
+        val key = chats().firstOrNull { it.key == chatKey(app, title) }?.key
+            ?: chats().firstOrNull { it.app == app && n.isNotEmpty() && norm(it.title) == n }?.key
+            ?: chatKey(app, title)
         val db = writableDatabase
         val exists = db.rawQuery("SELECT 1 FROM chats WHERE key=?", arrayOf(key)).use { it.moveToFirst() }
         val cv = ContentValues().apply {
@@ -88,6 +93,22 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sut.db", nul
             db.insert("chats", null, cv)
         }
         return chat(key)!!
+    }
+
+    /** Журнал отриманих сповіщень (останні 60) — щоб бачити, що дійшло і що з ним сталося. */
+    fun log(chat: String, sender: String, text: String, result: String) {
+        val db = writableDatabase
+        db.insert("notif_log", null, ContentValues().apply {
+            put("ts", System.currentTimeMillis()); put("chat", chat); put("sender", sender)
+            put("text", text.take(160)); put("result", result)
+        })
+        db.execSQL("DELETE FROM notif_log WHERE id NOT IN (SELECT id FROM notif_log ORDER BY id DESC LIMIT 60)")
+    }
+
+    class Log(val ts: Long, val chat: String, val sender: String, val text: String, val result: String)
+
+    fun logs(): List<Log> = readableDatabase.rawQuery("SELECT ts, chat, sender, text, result FROM notif_log ORDER BY id DESC", null).use { c ->
+        buildList { while (c.moveToNext()) add(Log(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4))) }
     }
 
     fun chat(key: String): Chat? = chats().firstOrNull { it.key == key }

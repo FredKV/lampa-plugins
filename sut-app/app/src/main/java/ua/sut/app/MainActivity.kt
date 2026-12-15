@@ -948,6 +948,7 @@ class MainActivity : AppCompatActivity() {
                 }.show()
             },
             ui.row("Значок", right = ui.value(iconNames[currentIcon()])) { iconSheet() },
+            ui.row("Журнал сповіщень", "Що дійшло з месенджерів", right = ui.icon(R.drawable.ic_right, ui.ink3, 18)) { logSheet() },
             ui.row("Видалити всі події", titleColor = ui.red) {
                 confirm("Видалити всі події?", "Групи й налаштування залишаться. Події можна повернути, завантаживши історії груп.", "Видалити") {
                     db.deleteAllEvents(); render(); notice("Події видалено")
@@ -987,6 +988,36 @@ class MainActivity : AppCompatActivity() {
             android.content.pm.PackageManager.DONT_KILL_APP)
         set(iconAliases[i], true)
         iconAliases.forEachIndexed { k, a -> if (k != i) set(a, false) }
+    }
+
+    private fun logSheet() {
+        sheet { box, _ ->
+            box.addView(ui.text("Журнал сповіщень", 21, ui.ink, ui.bold))
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            val state = (if (listenerOn()) "Доступ до сповіщень є" else "Немає доступу до сповіщень") + " · " +
+                (if (pm.isIgnoringBatteryOptimizations(packageName)) "економія заряду вимкнена" else "економія заряду увімкнена")
+            box.addView(ui.text(state, 13.5, ui.ink3), ui.lp(t = 4))
+            val logs = db.logs()
+            if (logs.isEmpty()) {
+                box.addView(ui.text("Ще жодного сповіщення не дійшло. Якщо в групах пишуть, а тут порожньо — сповіщення WhatsApp не показуються на телефоні (група заглушена, відкрита на компʼютері або вимкнені сповіщення).",
+                    14, ui.ink2), ui.lp(t = 18))
+                return@sheet
+            }
+            box.addView(ui.group(logs.take(40).map { l ->
+                val col = ui.vbox().apply { setPadding(0, ui.dp(11), 0, ui.dp(11)) }
+                val top = ui.hbox()
+                top.addView(ui.text(l.chat.ifEmpty { "—" }, 14, ui.ink, ui.medium), ui.lp(0, weight = 1f))
+                val day = Dates.day(l.ts)
+                top.addView(ui.text((if (day == Dates.today()) "" else Dates.dm(day) + " ") + Dates.hm(l.ts), 12.5, ui.ink3))
+                col.addView(top)
+                col.addView(ui.text((if (l.sender.isNotEmpty()) l.sender + ": " else "") + l.text.replace('\n', ' '), 13, ui.ink2).apply {
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                }, ui.lp(t = 3))
+                val ok = l.result.startsWith("нових")
+                col.addView(ui.text(l.result, 12.5, if (ok) ui.c(R.color.green) else ui.ink3, ui.medium), ui.lp(t = 3))
+                col
+            }).apply { background = ui.round(ui.c(R.color.bg), 22) }, ui.lp(t = 18))
+        }
     }
 
     private fun iconSheet() {
