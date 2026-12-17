@@ -18,6 +18,7 @@
 #include <uiautomation.h>
 #include <shlobj.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <wchar.h>
 #include "core.h"
 #include "app.h"
@@ -69,6 +70,25 @@ static int g_langIcon = ICON_UA;
 static volatile LONG g_enabled = 1, g_doubleShift = 1;
 static volatile LONG g_fix = FIX_BASIC | FIX_BRANDS;   /* autocorrect switches, FIX_* */
 static WCHAR g_dir[MAX_PATH], g_ini[MAX_PATH];
+
+/* netamova.log next to the exe: one line per start, tray trouble and crashes, so an autostart
+   that "did not happen" can be told apart from one that started without an icon. */
+static WCHAR g_log[MAX_PATH];
+static void log_line(const WCHAR *fmt, ...) {
+    if (!g_log[0]) return;
+    WCHAR msg[512]; va_list a; va_start(a, fmt); vswprintf(msg, 512, fmt, a); va_end(a);
+    SYSTEMTIME t; GetLocalTime(&t);
+    WCHAR line[600];
+    int n = swprintf(line, 600, L"%04d-%02d-%02d %02d:%02d:%02d  %ls\r\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, msg);
+    char u[1800]; int len = WideCharToMultiByte(CP_UTF8, 0, line, n, u, sizeof u, NULL, NULL);
+    HANDLE f = CreateFileW(g_log, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD w; WriteFile(f, u, len, &w, NULL); CloseHandle(f);
+}
+static LONG WINAPI crash_filter(EXCEPTION_POINTERS *e) {
+    log_line(L"АВАРІЯ: код 0x%08lX за адресою %p", (unsigned long)e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 
 static WCHAR g_menuApp[64];      /* the program the tray menu offers to switch off/on */
 static int g_fgExcluded;         /* UI thread: is the active program excluded */
@@ -414,6 +434,7 @@ static DWORD WINAPI hook_thread(LPVOID arg) {
     (void)arg;
     HHOOK kb = SetWindowsHookExW(WH_KEYBOARD_LL, kb_proc, g_inst, 0);
     HHOOK ms = SetWindowsHookExW(WH_MOUSE_LL, mouse_proc, g_inst, 0);
+    if (!kb) log_line(L"не вдалося перехопити клавіатуру (помилка %lu)", GetLastError());
     if (!kb) { MessageBoxW(NULL, L"Не вдалося встановити перехоплення клавіатури.", APP_NAME, MB_ICONERROR); return 1; }
     MSG m;
     while (GetMessageW(&m, NULL, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
@@ -615,6 +636,19 @@ static void flush_balloon(void) {
     if (Shell_NotifyIconW(NIM_MODIFY, &n)) g_balloonText[0] = 0;
 }
 
+/* At logon Explorer may be slow: NIM_ADD can time out although the icon got added, or succeed
+   and be lost when the tray restarts. Try both ways and say what happened in the log. */
+static void tray_add(void) {
+    static int fails;
+    if (Shell_NotifyIconW(NIM_ADD, &g_nid) || Shell_NotifyIconW(NIM_MODIFY, &g_nid)) {
+        if (!g_trayAdded) log_line(L"значок у треї додано%ls", fails ? L" (після повторних спроб)" : L"");
+        g_trayAdded = 1; fails = 0;
+        return;
+    }
+    g_trayAdded = 0;
+    if (fails++ % 100 == 0) log_line(L"трей ще не готовий (спроба %d, помилка %lu) — повторюю", fails, GetLastError());
+}
+
 static void update_tray(void) {
     int active = g_enabled && !g_fgExcluded;
     HICON ic = g_icons[g_langIcon][active];
@@ -625,8 +659,7 @@ static void update_tray(void) {
     g_shownIcon = ic;
     g_nid.hIcon = ic;
     wcscpy(g_nid.szTip, tip);
-    if (!g_trayAdded) g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
-    else if (!Shell_NotifyIconW(NIM_MODIFY, &g_nid)) g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
+    if (!g_trayAdded || !Shell_NotifyIconW(NIM_MODIFY, &g_nid)) tray_add();
     flush_balloon();
 }
 
@@ -675,8 +708,15 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
         SetTimer(w, 1, 300, NULL);
         return 0;
-    case WM_TIMER:
+    case WM_TIMER: {
+        static int ticks;
+        /* every ~10 s check the icon is still there (Explorer can drop it without TaskbarCreated) */
+        if (++ticks % 33 == 0 && g_trayAdded && !Shell_NotifyIconW(NIM_MODIFY, &g_nid)) {
+            log_line(L"значок зник із трею — додаю знову");
+            g_trayAdded = 0; g_shownIcon = NULL;
+        }
         poll_layout();
+    }
         flush_balloon();
         return 0;
     case WM_SHOWME:   /* the user started the exe again: point at the icon */
@@ -713,11 +753,12 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_DESTROY:
+        log_line(L"вихід");
         Shell_NotifyIconW(NIM_DELETE, &g_nid);
         PostQuitMessage(0);
         return 0;
     }
-    if (msg == taskbarCreated && taskbarCreated) { g_trayAdded = 0; update_tray(); return 0; }
+    if (msg == taskbarCreated && taskbarCreated) { log_line(L"Explorer перезапустився (TaskbarCreated)"); g_trayAdded = 0; update_tray(); return 0; }
     return DefWindowProcW(w, msg, wp, lp);
 }
 
@@ -729,6 +770,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         /* Windows starts it from both the registry and the Startup folder: the second one just leaves.
            Started by hand: the running copy shows where its icon is. */
+        GetModuleFileNameW(NULL, g_log, MAX_PATH);
+        WCHAR *sl = wcsrchr(g_log, L'\\'); if (sl) wcscpy(sl + 1, L"netamova.log");
+        log_line(L"друга копія%ls — вже працює, виходжу", autostart ? L" з автозавантаження" : L"");
+        g_log[0] = 0;
         if (autostart) return 0;
         HWND h = FindWindowW(APP_CLASS, NULL);
         if (h) PostMessageW(h, WM_SHOWME, 0, 0);
@@ -737,7 +782,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     }
 
     GetModuleFileNameW(NULL, g_dir, MAX_PATH);
+    WCHAR exe[MAX_PATH]; wcscpy(exe, g_dir);
     WCHAR *slash = wcsrchr(g_dir, L'\\'); if (slash) slash[1] = 0;
+    swprintf(g_log, MAX_PATH, L"%lsnetamova.log", g_dir);
+    {   /* keep the log small */
+        WIN32_FILE_ATTRIBUTE_DATA fa;
+        if (GetFileAttributesExW(g_log, GetFileExInfoStandard, &fa) && fa.nFileSizeLow > 64 * 1024) DeleteFileW(g_log);
+    }
+    SetUnhandledExceptionFilter(crash_filter);
+    {
+        WCHAR drv[4] = { g_dir[0], L':', L'\\', 0 };
+        UINT dt = g_dir[1] == L':' ? GetDriveTypeW(drv) : DRIVE_REMOTE;
+        log_line(L"старт %ls%ls, %ls (%ls)", APP_VER, autostart ? L" з автозавантаження" : L" вручну", exe,
+                 dt == DRIVE_REMOTE ? L"мережевий диск!" : dt == DRIVE_REMOVABLE ? L"знімний диск!" : L"локальний диск");
+    }
     swprintf(g_ini, MAX_PATH, L"%lssettings.ini", g_dir);
     g_enabled = GetPrivateProfileIntW(L"main", L"Enabled", 1, g_ini);
     g_doubleShift = GetPrivateProfileIntW(L"main", L"DoubleShift", 1, g_ini);
@@ -768,7 +826,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     g_nid.uCallbackMessage = WM_TRAY; g_nid.hIcon = g_icons[ICON_UA][1];
     wcscpy(g_nid.szTip, APP_NAME);
-    g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid);
+    tray_add();
     poll_layout();   /* the timer keeps retrying until the icon is in the tray */
 
     CreateThread(NULL, 0, password_watch_thread, NULL, 0, NULL);

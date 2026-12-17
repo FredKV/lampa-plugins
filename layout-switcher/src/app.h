@@ -4,7 +4,8 @@
 #include <windows.h>
 
 #define APP_NAME   L"НеТаМова"
-#define APP_SUB    L"Перемикач розкладки · версія 1.2"
+#define APP_VER    L"1.3"
+#define APP_SUB    L"Перемикач розкладки · версія " APP_VER
 #define APP_AUTHOR L"Федір Кавінський"
 
 /* One line of a list file (excluded_apps.txt / exceptions.txt). */
