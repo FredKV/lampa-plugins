@@ -108,9 +108,12 @@ object Basket {
         return s
     }
 
+    /** Закінчення для коротких слів: «сир» → сири, сиру, сирок, але не «сироп». */
+    private val shortEnds = setOf("", "а", "и", "і", "у", "ю", "я", "е", "ом", "ок", "ки", "ку", "ах", "ів", "ці")
+
     private fun hit(word: String, q: String): Boolean {
         val st = stem(q)
-        return if (st.length <= 3) word == q || (word.startsWith(st) && word.length <= st.length + 2) else word.startsWith(st)
+        return if (st.length <= 3) word == q || (word.startsWith(st) && word.substring(st.length) in shortEnds) else word.startsWith(st)
     }
 
     private val leading = setOf("крупа", "крупи")
@@ -206,7 +209,7 @@ object Basket {
 
     /** «оливки, сир\nмолоко» → три пункти. */
     fun split(text: String): List<String> =
-        text.split('\n', ',', ';').map { it.trim().trimStart('-', '•', '*', '–', '—', ' ').trim() }
+        text.split(Regex("[\\n;]|(?<!\\d),|,(?!\\d)")).map { it.trim().trimStart('-', '•', '*', '–', '—', ' ').trim() }
             .filter { it.length >= 2 }.distinctBy { it.lowercase() }
 }
 
