@@ -131,6 +131,7 @@ class Shots {
         val b = BasketRepo(a).all().first { it.query == "оливки" }
         MainActivity::class.java.getDeclaredMethod("openBasketItem", BasketItem::class.java).apply { isAccessible = true }.invoke(a, b)
     } }
+    @Config(qualifiers = "w411dp-h2600dp-xxhdpi") @Test fun basketTall() { seedBasket(); shot(5, "25_basket_tall") }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")
     @Test fun stores() = shot(3, "4_stores")

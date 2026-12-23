@@ -126,6 +126,16 @@ class PromoTextTest {
         assertEquals(0, Basket.score("сир", "Сироп Monin ваніль 1л"))
         assertEquals(2, Basket.score("масло вершкове", "Масло Virgilio вершкове 82% 250г"))
         assertEquals(1, Basket.score("молоко", "Печиво Yarych «Марія» з молоком"))
+        assertEquals(2, Basket.score("томатна паста", "Паста томатна Українська Зірка 25% 70г"))
+        assertEquals(2, Basket.score("сміттєві пакети", "Пакети для сміття Фрекен Бок 35л 30шт"))
+        assertEquals(2, Basket.score("грунт для рослин", "Ґрунт для кімнатних рослин 10л"))
+        assertEquals(2, Basket.score("філе курки", "Філе куряче охолоджене"))
+        assertTrue(Basket.score("корм кітікету", "Корм вологий Kitekat з куркою для котів 85г") > 0)
+        assertEquals(0, Basket.score("грунт", "Напій Green Smile 1л"))
+        assertEquals(0, Basket.score("грунт", "Віскі Grant's Triple Wood"))
+        assertEquals(2, Basket.score("фелікс", "Felix корм для котів"))
+        assertEquals(0, Basket.score("кріт", "Шоколад Kit Kat молочний"))
+        assertTrue(Basket.loose("кріт для чищення стоків", "Засіб Bodra Кріт гранули 300г"))
     }
 
     @Test fun basketPrices() {
@@ -143,5 +153,26 @@ class PromoTextTest {
         assertEquals("a", item.copy(pick = a).chosen!!.id)
         assertTrue(item.copy(pick = a.copy(id = "gone")).pickMissing)
         assertEquals(listOf("оливки", "сир", "Молоко 2,5%"), Basket.split("оливки, сир\n- Молоко 2,5%\nсир"))
+    }
+
+    @Test fun basketImport() {
+        val text = """🛒 Список покупок
+☐ Чай чорний
+☐ Корм кітікету
+☐ Яйце куряче — 1 шт (≈60 г)
+☐ Капуста квашена — 300 г
+☐ Томатна паста — 1 ст. л. (≈25 г)
+☐ Мочалки
+☐ Сміттєві пакети
+☐ Мочалка
+
+Надіслано з ЛАД"""
+        val p = Basket.parse(text)
+        assertEquals(listOf("Чай чорний", "Корм кітікету", "Яйце куряче", "Капуста квашена", "Томатна паста", "Мочалки", "Сміттєві пакети"), p.map { it.first })
+        assertEquals("1 шт", p[2].second); assertEquals("1 ст. л.", p[4].second)
+        assertEquals("300 г", p[3].second)
+        assertEquals(listOf("Хліб", "Молоко 2,5%"), Basket.split("1. Хліб\n2) Молоко 2,5%"))
+        assertEquals(listOf("Сир", "Масло"), Basket.split("Сир, Масло"))
+        assertEquals(listOf("Сир", "Молоко"), Basket.split("- [ ] Сир\n✅ Молоко 1 л").let { it })
     }
 }

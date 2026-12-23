@@ -125,6 +125,11 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(i: Intent?) {
         if (i == null) return
         tab = i.getIntExtra("tab", tab)
+        if (i.action == Intent.ACTION_SEND && i.type?.startsWith("text/") == true) {
+            val t = i.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            i.action = null  // щоб не додати вдруге після повороту екрана
+            if (t.isNotBlank()) { tab = 5; page.post { importList(t) } }
+        }
         i.getStringExtra("q")?.let { query = it; chain = null; cat = null; minPercent = 0 }
     }
 
@@ -857,6 +862,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Додає пункти зі списку (з нотаток, месенджера чи «Поділитися»). */
+    private fun importList(text: String): Boolean {
+        val parsed = Basket.parse(text)
+        if (parsed.isEmpty()) { toast("Не знайшов товарів у тексті"); return false }
+        val fresh = basket.addParsed(parsed)
+        if (fresh.isEmpty()) toast("Усе це вже є в кошику")
+        else {
+            if (fresh.size > 1) toast("Додано ${fresh.size} ${Fmt.plural(fresh.size, "товар", "товари", "товарів")} — шукаю ціни")
+            basketSearch(fresh)
+        }
+        return true
+    }
+
     private fun basketPage(): View {
         val scroll = ScrollView(this)
         val col = ui.vbox().apply { setPadding(0, 0, 0, ui.dp(24)) }
@@ -876,11 +894,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(ui.dp(10), ui.dp(14), ui.dp(4), ui.dp(14))
         }
         fun addItems() {
-            val q = Basket.split(et.text.toString())
-            if (q.isEmpty()) return
-            et.setText("")
-            val fresh = basket.add(q)
-            if (fresh.isEmpty()) toast("Вже є в кошику") else basketSearch(fresh)
+            if (importList(et.text.toString())) et.setText("")
         }
         et.setOnEditorActionListener { _, _, _ -> addItems(); true }
         box.addView(et, ui.lp(0, ui.WRAP, weight = 1f))
@@ -892,6 +906,17 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { addItems() }
         }, ui.lp(ui.dp(50), ui.dp(50), l = 8))
         col.addView(add, ui.lp(l = 16, r = 16))
+        col.addView(ui.hbox().apply {
+            background = ui.round(ui.chip, 12)
+            setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11))
+            addView(ui.icon(R.drawable.ic_copy, ui.ink, 18), ui.lp(ui.dp(18), ui.dp(18), r = 10))
+            addView(ui.text("Вставити список із буфера", 14, ui.ink, ui.medium), ui.lp(0, ui.WRAP, weight = 1f))
+            setOnClickListener {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                val t = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString().orEmpty()
+                if (t.isBlank()) toast("Буфер порожній — скопіюйте список у нотатках") else importList(t)
+            }
+        }, ui.lp(l = 16, r = 16, t = 8))
 
         val list = ui.vbox()
         col.addView(list)
@@ -985,10 +1010,10 @@ class MainActivity : AppCompatActivity() {
             busy -> "шукаю…"
             b.pickMissing -> "вибраного нема — найдешевше"
             b.pick != null -> "ваш вибір"
-            o != null -> "найдешевше"
+            o != null && b.ranked.first.isEmpty() -> "схоже — перевірте"
             else -> null
         }
-        mid.addView(ui.text(listOfNotNull(b.query, tag).joinToString(" · "), 12, ui.ink3, ui.medium).lines(1))
+        mid.addView(ui.text(listOfNotNull(b.query.lowercase(), b.note.ifBlank { null }, tag).joinToString(" · "), 12, ui.ink3, ui.medium).lines(1))
         val title = when {
             o != null -> o.title
             busy -> "Порівнюю ціни в магазинах…"
