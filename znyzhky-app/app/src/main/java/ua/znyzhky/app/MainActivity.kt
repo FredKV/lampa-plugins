@@ -141,7 +141,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildNav() {
         nav.removeAllViews()
         val items = listOf(
-            Triple(R.drawable.ic_tag, "Акції", 0), Triple(R.drawable.ic_message, "Розсилки", 1),
+            Triple(R.drawable.ic_tag, "Акції", 0), Triple(R.drawable.ic_cart, "Кошик", 5), Triple(R.drawable.ic_message, "Розсилки", 1),
             Triple(R.drawable.ic_bookmark, "Мій список", 2), Triple(R.drawable.ic_store, "Магазини", 3),
         )
         for ((icon, label, i) in items) {
@@ -164,7 +164,7 @@ class MainActivity : AppCompatActivity() {
         buildNav()
         page.removeAllViews()
         page.requestFocus()
-        page.addView(when (t) { 1 -> promosPage(); 2 -> watchPage(); 3 -> storesPage(); 4 -> settingsPage(); else -> dealsPage() })
+        page.addView(when (t) { 1 -> promosPage(); 2 -> watchPage(); 3 -> storesPage(); 4 -> settingsPage(); 5 -> basketPage(); else -> dealsPage() })
     }
 
     // ---------- Оновлення ----------
@@ -828,6 +828,269 @@ class MainActivity : AppCompatActivity() {
             col.addView(grid(shown, favs.filter { it.id !in current }.map { it.id }.toSet()))
         }
         return scroll
+    }
+
+    // ---------- Кошик: де купити дешевше ----------
+
+    private val basket by lazy { BasketRepo(this) }
+    private val basketBusy = mutableSetOf<String>()
+    private var basketCol: LinearLayout? = null
+
+    /** Шукає ціни для пунктів у фоні й оновлює список без перебудови сторінки. */
+    private fun basketSearch(items: List<BasketItem>) {
+        val todo = items.filter { it.id !in basketBusy }
+        if (todo.isEmpty()) return
+        basketBusy += todo.map { it.id }
+        fillBasket()
+        val snapshot = deals
+        lifecycleScope.launch {
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                // по 4 пункти одночасно, щоб не засипати магазини запитами
+                for (chunk in todo.chunked(4)) for ((item, f) in chunk.map { it to Sources.pool.submit<List<Offer>> { Basket.search(it.query, prefs, snapshot) } }) {
+                    val r = try { Sources.await(f) } catch (e: Exception) { null }
+                    if (r == null) failed++ else basket.update(item.id) { it.copy(offers = r, checked = System.currentTimeMillis()) }
+                    withContext(Dispatchers.Main) { basketBusy -= item.id; fillBasket() }
+                }
+            }
+            if (failed > 0) toast("Немає з'єднання — ціни не оновились")
+        }
+    }
+
+    private fun basketPage(): View {
+        val scroll = ScrollView(this)
+        val col = ui.vbox().apply { setPadding(0, 0, 0, ui.dp(24)) }
+        scroll.addView(col)
+        col.addView(header("Кошик", ui.roundButton(R.drawable.ic_refresh, "Оновити ціни") { basketSearch(basket.all()) }))
+
+        val add = ui.hbox().apply { gravity = Gravity.TOP }
+        val box = ui.hbox().apply { background = ui.round(ui.card, 14); setPadding(ui.dp(14), 0, ui.dp(8), 0) }
+        box.addView(ui.icon(R.drawable.ic_plus, ui.ink3, 20))
+        val et = EditText(this).apply {
+            hint = "Оливки, сир, молоко…"
+            setHintTextColor(ui.ink3); setTextColor(ui.ink); textSize = 15f; typeface = ui.regular; background = null
+            // кнопка «Готово» на клавіатурі, але вставлений список зберігає переноси рядків
+            setRawInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setHorizontallyScrolling(false); maxLines = 5
+            setPadding(ui.dp(10), ui.dp(14), ui.dp(4), ui.dp(14))
+        }
+        fun addItems() {
+            val q = Basket.split(et.text.toString())
+            if (q.isEmpty()) return
+            et.setText("")
+            val fresh = basket.add(q)
+            if (fresh.isEmpty()) toast("Вже є в кошику") else basketSearch(fresh)
+        }
+        et.setOnEditorActionListener { _, _, _ -> addItems(); true }
+        box.addView(et, ui.lp(0, ui.WRAP, weight = 1f))
+        add.addView(box, ui.lp(0, ui.WRAP, weight = 1f))
+        add.addView(FrameLayout(this).apply {
+            background = ui.round(ui.accent, 14)
+            contentDescription = "Додати"
+            addView(ui.icon(R.drawable.ic_plus, ui.onAccent, 22), FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
+            setOnClickListener { addItems() }
+        }, ui.lp(ui.dp(50), ui.dp(50), l = 8))
+        col.addView(add, ui.lp(l = 16, r = 16))
+
+        val list = ui.vbox()
+        col.addView(list)
+        basketCol = list
+        fillBasket()
+        val stale = basket.all().filter { !it.done && System.currentTimeMillis() - it.checked > 6 * 3600_000L }
+        if (stale.isNotEmpty()) basketSearch(stale)
+        return scroll
+    }
+
+    private fun perText(o: Offer): String? =
+        if (o.perUnit <= 0 || o.per.isEmpty() || (o.per == "шт" && o.size.startsWith("1 ")) || o.size == "кг") null
+        else "${if (o.perUnit >= 10) "${Math.round(o.perUnit)} ₴" else Fmt.money(o.perUnit)}/${o.per}"
+
+    private fun offerMeta(o: Offer) = listOfNotNull(Chains.name(o.chain), o.size.ifBlank { null }?.let { if (it == "кг") "за кг" else it }, perText(o)).joinToString(" · ")
+
+    private fun fillBasket() {
+        val col = basketCol ?: return
+        if (tab != 5) return
+        col.removeAllViews()
+        val items = basket.all()
+        if (items.isEmpty()) {
+            col.addView(ui.text("Додайте, що треба купити — «оливки, сир, молоко». Я знайду, де це найдешевше у Франківську, " +
+                "а натиснувши на товар, ви зможете вибрати інший.", 14, ui.ink2, lineMult = 1.4f)
+                .apply { setPadding(ui.dp(18), ui.dp(18), ui.dp(18), 0) })
+            return
+        }
+        val todo = items.filter { !it.done }
+        val chosen = todo.mapNotNull { it.chosen }
+        if (chosen.isNotEmpty()) {
+            val card = ui.card(18, 16)
+            val top = ui.hbox().apply { gravity = Gravity.BOTTOM }
+            top.addView(ui.vbox().apply {
+                addView(ui.text("Разом", 13, ui.ink3))
+                addView(ui.text(Fmt.money(chosen.sumOf { it.price }), 30, ui.ink, ui.head), ui.lp(t = 2))
+            }, ui.lp(0, ui.WRAP, weight = 1f))
+            val saved = chosen.sumOf { if (it.oldPrice > it.price) it.oldPrice - it.price else 0.0 }
+            if (saved >= 1) top.addView(ui.text("економія ${Fmt.money(saved)}", 13, ui.acct, ui.bold), ui.lp(ui.WRAP, ui.WRAP, b = 6))
+            card.addView(top)
+            val byStore = chosen.groupBy { it.chain }.entries.sortedByDescending { e -> e.value.sumOf { it.price } }
+            for ((c, l) in byStore) {
+                val r = ui.hbox().apply { setPadding(0, ui.dp(10), 0, 0) }
+                r.addView(ui.text(Chains.name(c), 14, ui.ink, ui.medium), ui.lp(0, ui.WRAP, weight = 1f))
+                r.addView(ui.text("${l.size} ${Fmt.plural(l.size, "товар", "товари", "товарів")} · ${Fmt.money(l.sumOf { it.price })}", 13.5, ui.ink2))
+                card.addView(r)
+            }
+            val left = todo.size - chosen.size
+            if (left > 0 && basketBusy.isEmpty()) card.addView(ui.text("Не знайдено: $left", 12.5, ui.ink3).apply { setPadding(0, ui.dp(10), 0, 0) })
+            col.addView(card, ui.lp(l = 16, r = 16, t = 14))
+        }
+        col.addView(ui.section("Список", "${todo.size}"))
+        for (it in todo) col.addView(basketRow(it), ui.lp(l = 16, r = 16, b = 8))
+        val done = items.filter { it.done }
+        if (done.isNotEmpty()) {
+            col.addView(ui.section("Куплено", "${done.size}"))
+            for (it in done) col.addView(basketRow(it), ui.lp(l = 16, r = 16, b = 8))
+            col.addView(ui.button("Прибрати куплене", false) { basket.clearDone(); fillBasket() }, ui.lp(l = 16, r = 16, t = 6))
+        }
+    }
+
+    private fun basketRow(b: BasketItem): View {
+        val o = b.chosen
+        val busy = b.id in basketBusy
+        val r = ui.hbox().apply {
+            background = ui.round(ui.card, 18)
+            setPadding(ui.dp(10), ui.dp(10), ui.dp(14), ui.dp(10))
+            alpha = if (b.done) 0.55f else 1f
+        }
+        val check = FrameLayout(this).apply {
+            contentDescription = if (b.done) "Повернути в список" else "Куплено"
+            val ring = FrameLayout(context).apply {
+                background = if (b.done) ui.round(ui.accent, 13) else ui.round(0, 13, ui.ink3, 1.6)
+                if (b.done) addView(ui.icon(R.drawable.ic_tick, ui.onAccent, 16), FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER))
+            }
+            addView(ring, FrameLayout.LayoutParams(ui.dp(26), ui.dp(26), Gravity.CENTER))
+            setOnClickListener { v ->
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                basket.update(b.id) { it.copy(done = !it.done) }; fillBasket()
+            }
+        }
+        r.addView(check, LinearLayout.LayoutParams(ui.dp(40), ui.dp(56)))
+        val tile = FrameLayout(this).apply { background = ui.round(ui.c(R.color.img_bg), 12) }
+        val img = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        tile.addView(img, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH).apply { val m = ui.dp(5); setMargins(m, m, m, m) })
+        if (o != null && o.image.isNotBlank()) Images.load(img, o.image, 160)
+        else tile.addView(ui.icon(R.drawable.ic_cart, ui.onImg, 22), FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
+        r.addView(tile, ui.lp(ui.dp(56), ui.dp(56), l = 2, r = 12))
+
+        val mid = ui.vbox()
+        val tag = when {
+            busy -> "шукаю…"
+            b.pickMissing -> "вибраного нема — найдешевше"
+            b.pick != null -> "ваш вибір"
+            o != null -> "найдешевше"
+            else -> null
+        }
+        mid.addView(ui.text(listOfNotNull(b.query, tag).joinToString(" · "), 12, ui.ink3, ui.medium).lines(1))
+        val title = when {
+            o != null -> o.title
+            busy -> "Порівнюю ціни в магазинах…"
+            b.checked > 0 -> "Не знайшли у франківських магазинах"
+            else -> "Ще не шукали"
+        }
+        mid.addView(ui.text(title, 14, if (o != null) ui.ink else ui.ink2, lineMult = 1.25f).lines(2).apply {
+            if (b.done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        }, ui.lp(t = 3))
+        if (o != null) mid.addView(ui.text(offerMeta(o), 12, ui.ink3).lines(1), ui.lp(t = 3))
+        r.addView(mid, ui.lp(0, ui.WRAP, weight = 1f))
+        if (o != null) r.addView(ui.vbox().apply {
+            gravity = Gravity.END
+            addView(ui.text(Fmt.money(o.price), 17, ui.ink, ui.head))
+            if (o.oldPrice > o.price) addView(ui.text(Fmt.money(o.oldPrice), 12, ui.ink3).apply { paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG })
+        }, ui.lp(ui.WRAP, ui.WRAP, l = 10))
+        r.setOnClickListener { openBasketItem(b) }
+        return r
+    }
+
+    private fun openBasketItem(item: BasketItem) {
+        val b = basket.all().firstOrNull { it.id == item.id } ?: return
+        val dlg = BottomSheetDialog(this)
+        val col = ui.vbox().apply {
+            background = ui.round(ui.card, 28)
+            setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(28))
+        }
+        col.addView(View(this).apply { background = ui.round(ui.c(R.color.box), 2) },
+            LinearLayout.LayoutParams(ui.dp(40), ui.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = ui.dp(14) })
+        val (best, similar) = b.ranked
+        val all = best + similar
+        col.addView(ui.text(b.query.replaceFirstChar { it.uppercase() }, 24, ui.ink, ui.head).apply { setPadding(ui.dp(4), 0, ui.dp(4), 0) })
+        val stores = all.map { it.chain }.distinct()
+        col.addView(ui.text(if (all.isEmpty()) "Нічого не знайшли — спробуйте інше слово" else
+            "${all.size} ${Fmt.plural(all.size, "варіант", "варіанти", "варіантів")} у ${stores.size} ${Fmt.plural(stores.size, "магазині", "магазинах", "магазинах")} · від найдешевшого",
+            13, ui.ink3).apply { setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0) })
+        if (b.pickMissing) col.addView(ui.text("«${b.pick!!.title}» зараз нема в наявності — показую найдешевше", 13, ui.ink2)
+            .apply { background = ui.round(ui.chip, 12); setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12)) }, ui.lp(t = 12))
+
+        val current = b.chosen?.id
+        val listBox = ui.vbox()
+        var store: String? = null
+        val chipsHost = FrameLayout(this)
+        fun pick(o: Offer?) {
+            basket.update(b.id) { it.copy(pick = o) }
+            dlg.dismiss(); fillBasket()
+        }
+        fun offerRow(o: Offer): View {
+            val on = o.id == current
+            val r = ui.hbox().apply {
+                background = if (on) ui.round(ui.chip, 16, ui.accent, 1.5) else ui.round(ui.chip, 16)
+                setPadding(ui.dp(8), ui.dp(8), ui.dp(12), ui.dp(8))
+            }
+            val tile = FrameLayout(this).apply { background = ui.round(ui.c(R.color.img_bg), 11) }
+            val img = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            tile.addView(img, FrameLayout.LayoutParams(ui.MATCH, ui.MATCH).apply { val m = ui.dp(4); setMargins(m, m, m, m) })
+            if (o.image.isNotBlank()) Images.load(img, o.image, 160)
+            r.addView(tile, ui.lp(ui.dp(52), ui.dp(52), r = 12))
+            val mid = ui.vbox()
+            mid.addView(ui.text(o.title, 13.5, ui.ink, lineMult = 1.25f).lines(2))
+            mid.addView(ui.text(offerMeta(o), 12, ui.ink3).lines(1), ui.lp(t = 3))
+            r.addView(mid, ui.lp(0, ui.WRAP, weight = 1f))
+            r.addView(ui.vbox().apply {
+                gravity = Gravity.END
+                addView(ui.text(Fmt.money(o.price), 16, ui.ink, ui.head))
+                if (o.percent > 0) addView(ui.text("−${o.percent}%", 12, ui.acct, ui.bold))
+            }, ui.lp(ui.WRAP, ui.WRAP, l = 8))
+            r.setOnClickListener { v -> v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); pick(o) }
+            r.setOnLongClickListener { openUrl(o.url); true }
+            return r
+        }
+        fun fill() {
+            listBox.removeAllViews()
+            val a = best.filter { store == null || it.chain == store }.take(60)
+            val s = similar.filter { store == null || it.chain == store }.take(40)
+            a.forEach { listBox.addView(offerRow(it), ui.lp(b = 8)) }
+            if (s.isNotEmpty()) {
+                listBox.addView(ui.text("Схожі товари", 14, ui.ink2, ui.bold).apply { setPadding(ui.dp(4), ui.dp(12), 0, ui.dp(8)) })
+                s.forEach { listBox.addView(offerRow(it), ui.lp(b = 8)) }
+            }
+        }
+        fun chips() {
+            chipsHost.removeAllViews()
+            if (stores.size < 2) return
+            chipsHost.addView(chipRow(listOf(chip("Усі", store == null) { store = null; chips(); fill() }) +
+                stores.map { c -> chip(Chains.name(c), store == c) { store = c; chips(); fill() } }))
+        }
+        chips(); fill()
+        col.addView(chipsHost, ui.lp(t = 12, b = 4))
+        if (b.pick != null) col.addView(ui.action("Брати найдешевше автоматично", R.drawable.ic_sort, false) { pick(null) }, ui.lp(t = 8, b = 4))
+        col.addView(listBox, ui.lp(t = 8))
+        col.addView(ui.text("Натисніть, щоб вибрати · утримуйте, щоб відкрити на сайті", 12, ui.ink3)
+            .apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, ui.dp(10)) })
+        val row = ui.hbox()
+        b.chosen?.let { o -> row.addView(ui.action("На сайті", R.drawable.ic_external, false) { openUrl(o.url) }, ui.lp(0, ui.WRAP, r = 4, weight = 1f)) }
+        row.addView(ui.action("Прибрати", R.drawable.ic_trash, false) { basket.remove(b.id); dlg.dismiss(); fillBasket() },
+            ui.lp(0, ui.WRAP, l = if (b.chosen != null) 4 else 0, weight = 1f))
+        col.addView(row)
+        dlg.setContentView(ScrollView(this).apply { addView(col) })
+        dlg.behavior.skipCollapsed = true
+        dlg.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        dlg.show()
     }
 
     // ---------- Магазини ----------

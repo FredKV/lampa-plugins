@@ -144,5 +144,7 @@ object Fmt {
         val a = n % 100; val b = n % 10
         return if (a in 11..14) many else when (b) { 1 -> one; in 2..4 -> few; else -> many }
     }
+    /** 300 → «300», 0.5 → «0,5». */
+    fun num(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.US, "%.2f", v).trimEnd('0').trimEnd('.').replace('.', ',')
     fun moneyShort(v: Double) = if (v % 1.0 == 0.0) "${v.toInt()} ₴" else money(v)
 }

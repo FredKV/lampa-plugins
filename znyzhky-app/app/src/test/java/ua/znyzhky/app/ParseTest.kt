@@ -116,4 +116,32 @@ class PromoTextTest {
         // а справжня знижка з голим мінусом проходить
         assertEquals(30, PromoText.make("sms", "HalfPrice", "-30% на 1 товар у HalfPrice з кодом 3902894192834. Діє 10-13.12.2026", 0L)!!.percent)
     }
+
+    @Test fun basketMatch() {
+        assertEquals(2, Basket.score("оливки", "Оливки Heraclio без кісточки 300г"))
+        assertEquals(1, Basket.score("оливки", "Кетчуп Pripravka Original з оливками"))
+        assertEquals(0, Basket.score("оливки", "Сир Metro Chef Parmigiano"))
+        assertEquals(2, Basket.score("гречка", "Крупа гречана Хуторок 800г"))
+        assertEquals(2, Basket.score("яйця", "Яйце куряче 1шт"))
+        assertEquals(0, Basket.score("сир", "Сироп Monin ваніль 1л"))
+        assertEquals(2, Basket.score("масло вершкове", "Масло Virgilio вершкове 82% 250г"))
+        assertEquals(1, Basket.score("молоко", "Печиво Yarych «Марія» з молоком"))
+    }
+
+    @Test fun basketPrices() {
+        val a = Basket.offer("a", Chains.TAVRIA, "Оливки 300г", 60.0, 0.0, "Оливки 300г", false, "", "")
+        assertEquals(200.0, a.perUnit, 0.01); assertEquals("кг", a.per); assertEquals("300 г", a.size)
+        val b = Basket.offer("b", Chains.SILPO, "Оливки великі", 100.0, 120.0, "1 кг", false, "", "")
+        assertEquals(100.0, b.perUnit, 0.01)
+        val c = Basket.offer("c", Chains.METRO, "Банан", 80.0, 0.0, "", true, "", "")
+        assertEquals("кг", c.size); assertEquals(80.0, c.perUnit, 0.01)
+        assertEquals(1.5, Basket.size("Олія 1,5 л")!!.first, 0.001)
+        // дешевше за кілограм — вище, навіть якщо банка дорожча
+        assertEquals(listOf("b", "a"), Basket.cheapFirst(listOf(a, b)).map { it.id })
+        val item = BasketItem("1", "оливки", offers = listOf(a, b), checked = 1)
+        assertEquals("b", item.chosen!!.id)
+        assertEquals("a", item.copy(pick = a).chosen!!.id)
+        assertTrue(item.copy(pick = a.copy(id = "gone")).pickMissing)
+        assertEquals(listOf("оливки", "сир", "Молоко 2,5%"), Basket.split("оливки, сир\n- Молоко 2,5%\nсир"))
+    }
 }
