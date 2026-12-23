@@ -164,7 +164,7 @@ class Repo(private val ctx: Context) {
 
 /** Пошук і фільтри — чисті функції, щоб легко тестувати. */
 object Filter {
-    fun norm(s: String) = s.lowercase().replace('’', '\'').replace('ʼ', '\'').replace('ё', 'е').replace('ґ', 'г')
+    fun norm(s: String) = s.lowercase().replace('’', '\'').replace('ʼ', '\'').replace('ё', 'е')
 
     /** Усі слова запиту мають бути в назві. */
     fun matches(d: Deal, query: String): Boolean {

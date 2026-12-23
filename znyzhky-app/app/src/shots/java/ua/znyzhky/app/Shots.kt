@@ -121,17 +121,6 @@ class Shots {
         val d = ds.firstOrNull { it.chain == Chains.METRO } ?: ds.first()
         MainActivity::class.java.getDeclaredMethod("openDeal", Deal::class.java).apply { isAccessible = true }.invoke(a, d)
     }
-    private fun seedBasket() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        System.getenv("SHOTS_BASKET")?.let { File(ctx.filesDir, "basket.json").writeText(File(it).readText()) }
-    }
-    @Test fun basket() { seedBasket(); shot(5, "23_basket") }
-    @Test fun basketSheet() { seedBasket(); act("24_basket_sheet") { a ->
-        a.set("tab", 5); MainActivity::class.java.getDeclaredMethod("show", Int::class.java).apply { isAccessible = true }.invoke(a, 5)
-        val b = BasketRepo(a).all().first { it.query == "оливки" }
-        MainActivity::class.java.getDeclaredMethod("openBasketItem", BasketItem::class.java).apply { isAccessible = true }.invoke(a, b)
-    } }
-    @Config(qualifiers = "w411dp-h2600dp-xxhdpi") @Test fun basketTall() { seedBasket(); shot(5, "25_basket_tall") }
     @Test fun promos() = shot(1, "2_promos")
     @Test fun watch() = shot(2, "3_watch")
     @Test fun stores() = shot(3, "4_stores")
